@@ -19,8 +19,11 @@ mtk_datas, mtk_binaries, mtk_hidden = collect_all("mtkclient")
 
 def _is_loader(entry):
     # mtkclient/Loader holds OEM DA and preloader binaries, which SryaTool must
-    # not redistribute. The technician supplies them (see README-drivers.md).
-    return "mtkclient/loader/" in entry[0].replace("\\", "/").lower() + "/"
+    # not redistribute, and Library/Exploit/test holds stray device binaries.
+    # The technician supplies loaders (see README-drivers.md).
+    path = entry[0].replace("\\", "/").lower() + "/"
+    return ("mtkclient/loader/" in path
+            or "mtkclient/library/exploit/test/" in path)
 
 
 mtk_datas = [d for d in mtk_datas if not _is_loader(d)]
