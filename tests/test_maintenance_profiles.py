@@ -95,3 +95,13 @@ def test_ids_are_unique_and_the_section_must_match(tmp_path):
         load(tmp_path, qualcomm=[])
     with pytest.raises(ValueError):
         load(tmp_path, mtk={})
+
+
+def test_tasks_are_shown_in_the_chosen_language(monkeypatch, tmp_path):
+    from sryatool.ui import strings
+    monkeypatch.setattr(strings, "_language", "en")
+    labels = [profile.label for profile in load_profiles(str(SHIPPED))]
+    assert all(label.isascii() for label in labels) and "Exit Fastboot" in labels
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps({"mtk": [ERASE]}), encoding="utf-8")  # no English text
+    assert load_profiles(str(path))[0].label == "L"

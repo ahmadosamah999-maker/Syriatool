@@ -19,8 +19,9 @@ from sryatool.core.support import (
     write_text,
 )
 from sryatool.core.settings import Settings, load_settings, save_settings
-from sryatool.detect.monitor import UsbMonitor
+from sryatool.detect.monitor import Connected, UsbMonitor
 from sryatool.detect.pnp import PnpDevices
+from sryatool.core.types import DeviceMode
 from sryatool.engines.adb_engine import AdbEngine
 from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
@@ -29,7 +30,7 @@ from sryatool.engines.mtp_engine import MtpEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import is_rtl, set_language, tr
-from sryatool.ui.theme import STYLESHEET
+from sryatool.ui.theme import RTL_EXTRA, STYLESHEET
 
 POLL_INTERVAL_MS = 1000
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json")
@@ -133,6 +134,7 @@ def _self_check(app, window, folder: str) -> int:
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
     # The look at work, with nothing connected: sample lines and an open question.
     window.goto("device_info")
+    window.handle_event(Connected(DeviceMode.ADB, 0x04E8, 0x6860))
     window.connection.work.append("Read Info (ADB)\nBrand: samsung\nModel: SM-A145F\n"
                                   "Android version: 14\nBattery: 84%")
     window.connection.progress.setValue(100)
@@ -148,7 +150,7 @@ def main() -> int:
     set_language(settings.language)
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(ICON_PATH))
-    app.setStyleSheet(STYLESHEET)
+    app.setStyleSheet(STYLESHEET + (RTL_EXTRA if is_rtl() else ""))
     app.setLayoutDirection(  # dialogs included
         Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
 

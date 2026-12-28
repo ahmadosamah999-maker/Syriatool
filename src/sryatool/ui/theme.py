@@ -107,6 +107,9 @@ QGroupBox {{
     background: #f7f9fe; border: 1px solid {_LINE}; border-radius: 7px;
     margin-top: 14px; padding: 12px 10px 10px 10px; font-weight: 600; color: {_NAVY};
 }}
+#Auto::indicator {{ width: 13px; height: 13px; border: 2px solid #ffffff; border-radius: 3px;
+    background: transparent; }}
+#Auto::indicator:checked {{ background: #7beb8a; }}
 QGroupBox QLabel {{ font-weight: 400; }}
 QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top left; padding: 0 8px; }}
 
@@ -122,3 +125,5 @@ QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {_FIELD_LINE}; border-radius: 4px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 """
+
+RTL_EXTRA = "QGroupBox::title { subcontrol-position: top right; }"

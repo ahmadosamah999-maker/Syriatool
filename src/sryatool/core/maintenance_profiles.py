@@ -10,11 +10,13 @@ from dataclasses import dataclass
 
 from sryatool.engines import adb_engine, fastboot_engine
 from sryatool.engines.mtk_engine import wipe_problem
+from sryatool.ui.strings import is_rtl
 
 PLATFORMS = ("mtk", "spd", "adb", "fastboot")
 
 _COMMAND_RULES = {"adb": adb_engine.is_allowed, "fastboot": fastboot_engine.is_allowed}
-_COMMON = {"id", "label", "description", "platform", "action_type", "requires_input"}
+_COMMON = {"id", "label", "description", "label_en", "description_en",
+           "platform", "action_type", "requires_input"}
 _FIELDS = {"erase": _COMMON | {"target_partitions"},
            "commands": _COMMON | {"commands", "timeout"}}
 
@@ -70,10 +72,15 @@ def _to_profile(platform: str, number: int, entry) -> Profile:
     for name in ("id", "label", "description"):
         value = entry.get(name)
         check(isinstance(value, str) and bool(value.strip()), f"{name} is missing")
+    for name in ("label", "description"):  # the English text is optional
+        value = entry.get(f"{name}_en", entry[name])
+        check(isinstance(value, str) and bool(value.strip()), f"{name}_en must be text")
     requires_input = entry.get("requires_input")
     check(isinstance(requires_input, bool), "requires_input must be true or false")
-    common = (entry["id"].strip(), entry["label"].strip(), entry["description"].strip(),
-              platform, action)
+    label, description = (
+        entry[name] if is_rtl() else entry.get(f"{name}_en", entry[name])
+        for name in ("label", "description"))
+    common = (entry["id"].strip(), label.strip(), description.strip(), platform, action)
 
     key = "target_partitions" if action == "erase" else "commands"
     items = entry.get(key)

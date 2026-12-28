@@ -141,7 +141,8 @@ BROM تجاوز حماية الاتصال (SLA/DAA/SBC) إن وجدها، وقد
 - **مهام SPD مخفية في هذه النسخة:** لا يوجد محرك يتصل بهواتف SPD بعد.
 
 تُقرأ الأزرار من `config\maintenance_profiles.json` في مجلد البرنامج. لكل مهمة: `id` و `label`
-و `description` و `platform` و `action_type` و `requires_input`، ثم:
+و `description` و `platform` و `action_type` و `requires_input`، واختياريًا
+`label_en` و `description_en` للواجهة الإنجليزية، ثم:
 
 | `action_type` | المنصة | الحقل | المقبول فقط |
 |---|---|---|---|

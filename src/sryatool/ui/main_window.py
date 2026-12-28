@@ -123,9 +123,10 @@ class MainWindow(QMainWindow):
         column.addSpacing(6)
         column.addLayout(tab_row)
         self._stack.setObjectName("Panel")
-        column.addWidget(self._stack, 3)
+        column.addWidget(self._stack, 1)
         column.addSpacing(8)
-        column.addWidget(self.console, 1)
+        self.console.setFixedHeight(190)  # a question must not resize the window
+        column.addWidget(self.console)
 
         # The Connection box is on the left in both languages.
         body = QWidget()
@@ -161,6 +162,7 @@ class MainWindow(QMainWindow):
         self.choose_brand(BRANDS[0])
         self.choose_chip("mtk")
         self.goto("device_info")
+        self.console.say(f"SYRIATOOL {sryatool.__version__} — {tr('ready')}")
 
     def _header(self) -> QFrame:
         header = QFrame()
@@ -192,7 +194,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         row.setSpacing(3)
         for name, label in labels.items():
-            button = QPushButton(label)
+            button = QPushButton(label.replace("&", "&&"))  # a single & marks a shortcut
             button.setObjectName(style)
             button.setCheckable(True)
             button.clicked.connect(lambda _checked=False, n=name: action(n))

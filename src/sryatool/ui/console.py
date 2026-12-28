@@ -95,6 +95,7 @@ class Console(QFrame):
         self.view.setObjectName("ConsoleView")
         self.view.setReadOnly(True)
         self.view.setMaximumBlockCount(1000)
+        self.view.setMinimumHeight(40)
         self.clear_button.clicked.connect(self.view.clear)
 
         self.question = QLabel()

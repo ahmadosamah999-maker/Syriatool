@@ -2,7 +2,7 @@
 
 _STRINGS: dict[str, tuple[str, str]] = {
     # key: (Arabic, English)
-    "connect": ("الاتصال", "Connect"),
+    "connect": ("الاتصال", "Connection"),
     "device_info": ("معلومات الجهاز", "Device info"),
     "backup": ("النسخ الاحتياطي", "Backup"),
     "mtk_flash": ("تفليش MTK", "MTK flash"),
