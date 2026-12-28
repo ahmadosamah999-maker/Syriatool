@@ -28,7 +28,7 @@ _PAGES = {
 class MainWindow(QMainWindow):
     """Application shell; everything it needs is passed in."""
 
-    def __init__(self, engines, monitor, logbus):
+    def __init__(self, engines, monitor, logbus, make_report=None):
         super().__init__()
         self.engines = engines
         self.monitor = monitor
@@ -68,6 +68,9 @@ class MainWindow(QMainWindow):
         info, flash = self.page("device_info"), self.page("mtk_flash")
         info.busy_changed.connect(flash.set_info_busy)
         flash.busy_changed.connect(info.set_flash_busy)
+
+        if make_report is not None:
+            self.page("logs").make_report = make_report
 
         logbus.message.connect(self.statusBar().showMessage)
         self.goto("connect")

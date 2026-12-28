@@ -22,6 +22,18 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "mode_qualcomm_edl": ("وضع Qualcomm EDL", "Qualcomm EDL"),
     "mode_samsung_download": ("وضع تنزيل سامسونج", "Samsung download mode"),
     "usb_error": ("تعذّر فحص منافذ USB", "Could not scan USB"),
+    # Reports
+    "save_support": ("حفظ تقرير للدعم الفني…", "Save a report for support…"),
+    "support_hint": ("عند أي خطأ احفظ التقرير وأرسله للدعم. لا يحتوي IMEI ولا اسم المستخدم.",
+                     "After any error, save the report and send it to support. "
+                     "It holds no IMEI or user name."),
+    "copy_report": ("نسخ", "Copy"),
+    "save_report": ("حفظ التقرير…", "Save report…"),
+    "copied": ("نُسخت معلومات الجهاز", "Device details copied"),
+    "saved_to": ("حُفظ الملف في", "Saved to"),
+    "save_failed": ("تعذّر حفظ الملف", "Could not save the file"),
+    "unexpected_error": ("خطأ غير متوقع (التفاصيل في تقرير الدعم)",
+                         "Unexpected error (details are in the support report)"),
     # Device information
     "read_info": ("قراءة المعلومات", "Read device info"),
     "reading": ("جارٍ القراءة…", "Reading…"),

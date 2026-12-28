@@ -75,4 +75,6 @@ class AdbEngine:
             encoding="utf-8",
             errors="replace",
             timeout=self._timeout,
+            # The program has no console, so Windows would open one per command.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )

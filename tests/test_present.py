@@ -1,5 +1,6 @@
 """UI decisions that need no Qt."""
 
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -11,10 +12,12 @@ from sryatool.ui.present import (
     DevicePresence,
     EventFilter,
     describe_event,
+    device_report,
     engine_for,
     info_lines,
     is_default_selected,
     is_selectable,
+    report_file_name,
     result_lines,
 )
 from sryatool.ui.strings import tr
@@ -171,3 +174,15 @@ def test_result_lines():
     assert ok[0] == tr("flash_ok") and "boot" in ok[1] and "preloader" in ok[2]
     assert result_lines(FlashResult(False, [], "boom")) == [
         f"{tr('flash_failed')}: boom"]
+
+
+def test_device_report_is_dated_and_named_after_the_model():
+    now = datetime(2026, 12, 28, 19, 45, 6)
+    info = DeviceInfo(mode=DeviceMode.ADB, brand="samsung", model="SM-A145P/DS")
+    report = device_report(["الطراز: SM-A145P/DS"], now)
+    assert "2026-12-28 19:45" in report and "الطراز: SM-A145P/DS" in report
+    assert report_file_name(info, now) == "SryaTool-SM-A145P-DS-20261228-1945.txt"
+    assert report_file_name(DeviceInfo(mode=DeviceMode.MTK_BROM, chipset="MT6769"),
+                            now) == "SryaTool-MT6769-20261228-1945.txt"
+    assert report_file_name(DeviceInfo(mode=DeviceMode.ADB, model="هاتف"),
+                            now) == "SryaTool-device-20261228-1945.txt"

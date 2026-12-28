@@ -7,13 +7,16 @@ import pytest
 pytest.importorskip("PySide6")  # skip, rather than break collection, without Qt
 
 from PySide6.QtCore import QEventLoop, Qt, QObject, QThread, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.core.logbus import LogBus
+from sryatool.core.types import DeviceInfo, DeviceMode
+from sryatool.detect.monitor import Connected
 from sryatool.engines.mtk_engine import FlashResult
 from sryatool.scatter.parser import is_protected
 from sryatool.ui.main_window import MainWindow
+from sryatool.ui.strings import tr
 from sryatool.ui.workers import start_in_thread
 
 
@@ -52,6 +55,49 @@ def test_logged_line_reaches_logs_page_and_status_bar(
     logbus.log("سطر تجريبي")
     assert "سطر تجريبي" in w.page("logs").view.toPlainText()
     assert w.statusBar().currentMessage() == "سطر تجريبي"
+
+
+def choose(monkeypatch, path):
+    monkeypatch.setattr(QFileDialog, "getSaveFileName",
+                        lambda *args, **kwargs: (str(path), ""))
+
+
+def test_support_report_is_saved_from_the_logs_page(
+        qapp, fake_engines, fake_monitor, logbus, tmp_path, monkeypatch):
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
+                   make_report=lambda: "تقرير الدعم")
+    choose(monkeypatch, tmp_path / "report.txt")
+    w.page("logs").save_button.click()
+    assert "تقرير الدعم" in (tmp_path / "report.txt").read_text(encoding="utf-8-sig")
+    assert str(tmp_path / "report.txt") in w.page("logs").view.toPlainText()
+
+
+def test_a_report_that_cannot_be_saved_says_so(
+        qapp, fake_engines, fake_monitor, logbus, tmp_path, monkeypatch):
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
+    choose(monkeypatch, tmp_path / "missing" / "report.txt")
+    w.page("logs").save_button.click()
+    assert tr("save_failed") in w.page("logs").view.toPlainText()
+
+
+def test_device_report_can_be_copied_and_saved(
+        qapp, fake_engines, fake_monitor, logbus, tmp_path, monkeypatch):
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
+    page = w.page("device_info")
+    assert not page.copy_button.isEnabled() and not page.save_button.isEnabled()
+
+    page._show(DeviceInfo(mode=DeviceMode.ADB, extra={"status": "unauthorized"}))
+    assert not page.save_button.isEnabled()  # nothing was read
+
+    page._show(DeviceInfo(mode=DeviceMode.ADB, brand="samsung", model="SM-A145P"))
+    page.copy_button.click()
+    assert "SM-A145P" in qapp.clipboard().text()
+    choose(monkeypatch, tmp_path / "device.txt")
+    page.save_button.click()
+    assert "SM-A145P" in (tmp_path / "device.txt").read_text(encoding="utf-8-sig")
+
+    page.on_event(Connected(DeviceMode.ADB, 1, 1))  # another phone
+    assert not page.copy_button.isEnabled() and not page.save_button.isEnabled()
 
 
 def test_flash_page_never_preselects_protected(

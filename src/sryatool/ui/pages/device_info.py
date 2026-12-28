@@ -1,10 +1,21 @@
 """Device information page."""
 
+from datetime import datetime
+
 from PySide6.QtCore import Signal, Slot
-from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from sryatool.core.types import DeviceMode
-from sryatool.ui.present import DevicePresence, engine_for, info_lines, mode_text
+from sryatool.ui.present import (
+    DevicePresence,
+    device_report,
+    engine_for,
+    info_lines,
+    mode_text,
+    report_file_name,
+)
+from sryatool.ui.save import save_text_as
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import InfoWorker, start_in_thread
 
@@ -31,10 +42,21 @@ class DeviceInfoPage(QWidget):
         self.details = QLabel(tr("device_info_hint"))
         self.details.setWordWrap(True)
 
+        self.copy_button = QPushButton(tr("copy_report"))
+        self.copy_button.clicked.connect(self._copy)
+        self.save_button = QPushButton(tr("save_report"))
+        self.save_button.clicked.connect(self._save)
+        self._set_report(None)
+        report_buttons = QHBoxLayout()
+        report_buttons.addWidget(self.copy_button)
+        report_buttons.addWidget(self.save_button)
+        report_buttons.addStretch()
+
         layout = QVBoxLayout(self)
         layout.addWidget(title)
         layout.addWidget(self.read_button)
         layout.addWidget(self.details)
+        layout.addLayout(report_buttons)
         layout.addStretch()
 
     @property
@@ -45,6 +67,7 @@ class DeviceInfoPage(QWidget):
         if not self.presence.update(event):
             return  # some other device: keep the details and any read
         self._changes += 1
+        self._set_report(None)
         self.details.setText(tr("device_info_hint"))
 
     def set_flash_busy(self, flashing: bool) -> None:
@@ -63,6 +86,7 @@ class DeviceInfoPage(QWidget):
 
         self._changes_at_start = self._changes
         self.read_button.setEnabled(False)
+        self._set_report(None)
         self.details.setText(tr("reading"))
         self._worker = InfoWorker(engine, mode or DeviceMode.ADB)
         self._worker.finished.connect(self._show)
@@ -82,7 +106,24 @@ class DeviceInfoPage(QWidget):
             shown = mode if mode not in (None, DeviceMode.UNKNOWN) else info.mode
             lines = [f"{tr('detected_mode')}: {mode_text(shown)}"] + lines
         self.details.setText("\n".join(lines))
+        if not info.extra.get("status"):
+            now = datetime.now()
+            self._set_report((report_file_name(info, now), device_report(lines, now)))
         self.logbus.log(" | ".join(lines))
+
+    def _set_report(self, report: tuple[str, str] | None) -> None:
+        """(file name, text) of the last good read, or None if there is none."""
+        self._report = report
+        self.copy_button.setEnabled(report is not None)
+        self.save_button.setEnabled(report is not None)
+
+    def _copy(self) -> None:
+        QGuiApplication.clipboard().setText(self._report[1])
+        self.logbus.log(tr("copied"))
+
+    def _save(self) -> None:
+        name, text = self._report
+        save_text_as(self, tr("save_report"), name, text, self.logbus.log)
 
     @Slot()
     def _done(self) -> None:

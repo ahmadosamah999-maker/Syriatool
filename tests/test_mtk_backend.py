@@ -149,3 +149,29 @@ def test_engine_flash_and_backup_through_backend(fake, tmp_path):
     assert saved.ok, saved.error
     result = engine.flash([part("boot")], ["boot"], str(tmp_path), ignore)
     assert result.ok and result.written == ["boot"]
+
+
+@pytest.mark.parametrize("fail", [None, "exit"])
+def test_full_command_output_is_traced(fake, tmp_path, fail):
+    fake.fail = fail
+    lines = []
+    mtk = MtkBackend(["mtk"], str(tmp_path / "work"), run=fake, trace=lines.append)
+    try:
+        mtk.read_partition("boot", str(tmp_path / "out.img"), ignore)
+    except MtkError:
+        pass
+    text = "\n".join(lines)
+    assert "mtk gpt" in text and "HW code: 0x707" in text
+    assert ("DA error" in text) == (fail == "exit")
+    assert ("exit code 1" in text) == (fail == "exit")
+
+
+def test_output_before_a_timeout_is_traced(tmp_path):
+    def hang(argv, **kwargs):  # subprocess gives bytes here, even in text mode
+        raise subprocess.TimeoutExpired(argv, 1, output=b"Waiting for device\n")
+
+    lines = []
+    mtk = MtkBackend(["mtk"], str(tmp_path), run=hang, trace=lines.append)
+    with pytest.raises(MtkError):
+        mtk.read_info()
+    assert "Waiting for device" in "\n".join(lines)

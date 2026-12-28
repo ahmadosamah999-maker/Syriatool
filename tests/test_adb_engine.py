@@ -162,3 +162,14 @@ def test_timeout_is_passed_to_run(kwargs, expected):
 
     AdbEngine("adb", run=run, **kwargs).read_info()
     assert seen == [expected] * 3
+
+
+def test_adb_opens_no_console_window():
+    seen = []
+
+    def run(argv, **kwargs):
+        seen.append(kwargs)
+        return subprocess.CompletedProcess(argv, 0, "device\n", "")
+
+    AdbEngine("adb", run=run).state()
+    assert seen[0]["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)

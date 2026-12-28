@@ -103,7 +103,7 @@ class MtkBackend:
 
     def __init__(self, command: list[str], work_dir: str, loader: str | None = None,
                  preloader: str | None = None, allow_write: bool = False,
-                 run=subprocess.run):
+                 run=subprocess.run, trace=lambda text: None):
         self._command = list(command)
         # mtkclient keeps its session state relative to where it runs.
         self._work_dir = os.path.abspath(work_dir)
@@ -114,6 +114,7 @@ class MtkBackend:
             self._options += ["--preloader", os.path.abspath(preloader)]
         self._allow_write = allow_write
         self._run = run
+        self._trace = trace  # gets every command and its full output
 
     def read_info(self) -> dict:
         """Read-only. ``chipset`` comes from the log and may be None."""
@@ -206,6 +207,7 @@ class MtkBackend:
 
     def _mtk(self, args: list[str], timeout: float) -> str:
         os.makedirs(self._work_dir, exist_ok=True)
+        self._trace(f"$ mtk {' '.join(args)}")
         try:
             result = self._run(
                 [*self._command, *args, *self._options],
@@ -220,9 +222,14 @@ class MtkBackend:
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except subprocess.TimeoutExpired as exc:
+            output = exc.output or ""
+            if isinstance(output, bytes):  # even in text mode
+                output = output.decode("utf-8", errors="replace")
+            self._trace(f"{output}\n(timed out)")
             raise MtkError(
                 f"mtk {args[0]} did not finish in {timeout} s; "
                 "reconnect the phone in BROM/Preloader mode") from exc
+        self._trace(f"{result.stdout or ''}\n(exit code {result.returncode})")
         if result.returncode != 0:
             raise MtkError(
                 f"mtk {args[0]} exited with {result.returncode}\n{_tail(result.stdout)}")

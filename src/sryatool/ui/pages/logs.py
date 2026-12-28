@@ -1,7 +1,16 @@
 """Live log page."""
 
-from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+from datetime import datetime
 
+from PySide6.QtWidgets import (
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from sryatool.ui.save import save_text_as
 from sryatool.ui.strings import tr
 
 
@@ -12,14 +21,28 @@ class LogsPage(QWidget):
         super().__init__(parent)
         self.engines = engines
         self.logbus = logbus
+        # Text to save for support; by default just what this page shows.
+        self.make_report = lambda: self.view.toPlainText()
 
         self.view = QPlainTextEdit()
         self.view.setReadOnly(True)
         self.view.setMaximumBlockCount(5000)  # bounds memory in long sessions
 
+        self.save_button = QPushButton(tr("save_support"))
+        self.save_button.clicked.connect(self._save)
+        hint = QLabel(tr("support_hint"))
+        hint.setWordWrap(True)
+
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(tr("logs")))
         layout.addWidget(self.view)
+        layout.addWidget(hint)
+        layout.addWidget(self.save_button)
 
         # A Qt slot, so lines logged from worker threads are queued to the UI thread.
         logbus.message.connect(self.view.appendPlainText)
+
+    def _save(self) -> None:
+        name = f"SryaTool-support-{datetime.now():%Y%m%d-%H%M}.txt"
+        save_text_as(self, tr("save_support"), name, self.make_report(),
+                     self.logbus.log)

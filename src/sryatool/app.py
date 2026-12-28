@@ -7,7 +7,14 @@ from types import SimpleNamespace
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
+from sryatool import __version__
 from sryatool.core.logbus import LogBus
+from sryatool.core.support import (
+    SessionLog,
+    install_crash_hooks,
+    log_native_crashes,
+    support_report,
+)
 from sryatool.detect.monitor import UsbMonitor
 from sryatool.engines.adb_engine import AdbEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
@@ -17,6 +24,7 @@ from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import tr
 
 POLL_INTERVAL_MS = 1000
+LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
@@ -28,7 +36,7 @@ def _adb_path() -> str:
     return bundled if os.path.isfile(bundled) else "adb"
 
 
-def _mtk_engine() -> MtkEngine | None:
+def _mtk_engine(trace) -> MtkEngine | None:
     """None (flashing disabled) if mtkclient is not installed or bundled."""
     command = default_command()
     if command is None:
@@ -37,7 +45,20 @@ def _mtk_engine() -> MtkEngine | None:
         command, SESSION_DIR,
         loader=os.environ.get("SRYATOOL_DA"),
         preloader=os.environ.get("SRYATOOL_PRELOADER"),
-        allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1"))
+        allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
+        trace=trace))
+
+
+def _setup_facts(engines) -> dict[str, str]:
+    """What support asks first; file paths may name a customer, so only yes or no."""
+    checks = {
+        "adb bundled": _adb_path() != "adb",
+        "Flash engine": engines.mtk is not None,
+        "DA file set": os.path.isfile(os.environ.get("SRYATOOL_DA", "")),
+        "Preloader file set": os.path.isfile(os.environ.get("SRYATOOL_PRELOADER", "")),
+        "Writing enabled": os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
+    }
+    return {name: "yes" if value else "no" for name, value in checks.items()}
 
 
 def _load_libusb(log):
@@ -81,11 +102,19 @@ def main() -> int:
     app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # dialogs included
 
     logbus = LogBus()
-    engines = SimpleNamespace(adb=AdbEngine(_adb_path()), mtk=_mtk_engine())
+    session_log = SessionLog(LOG_PATH)
+    session_log.write(f"=== SryaTool {__version__} started ===")
+    logbus.message.connect(session_log.write)
+    install_crash_hooks(
+        session_log, lambda error: logbus.log(f"{tr('unexpected_error')}: {error}"))
+    log_native_crashes(session_log)
+    engines = SimpleNamespace(adb=AdbEngine(_adb_path()), mtk=_mtk_engine(session_log.write))
     backend = None
     monitor = UsbMonitor(lambda: _enumerate_usb(backend))
 
-    window = MainWindow(engines=engines, monitor=monitor, logbus=logbus)
+    window = MainWindow(
+        engines=engines, monitor=monitor, logbus=logbus,
+        make_report=lambda: support_report(session_log.tail(), _setup_facts(engines)))
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

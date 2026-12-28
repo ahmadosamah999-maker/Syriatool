@@ -5,7 +5,7 @@ import os
 import shutil
 import sys
 
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, copy_metadata
 
 sys.path.insert(0, SPECPATH)
 from loader_check import find_loaders
@@ -35,6 +35,10 @@ usb_datas, usb_binaries, usb_hidden = collect_all("libusb_package")
 if not any(os.path.basename(b[0]).lower() == "libusb-1.0.dll" for b in usb_binaries):
     raise SystemExit("libusb-1.0.dll not found in libusb_package (pip install -r requirements.txt)")
 
+# Lets the support report name the exact versions, mtkclient commit included.
+meta = [entry for name in ("PySide6", "mtkclient", "pyusb", "libusb-package")
+        for entry in copy_metadata(name)]
+
 vendor = []
 for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
     path = os.path.join(root, "vendor", "adb", name)
@@ -45,7 +49,7 @@ for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
 app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
-    datas=vendor + usb_datas,
+    datas=vendor + usb_datas + meta,
     binaries=usb_binaries,
     hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )

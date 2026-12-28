@@ -1,5 +1,8 @@
 """UI decisions and texts that need no Qt, so they are unit-testable."""
 
+import re
+from datetime import datetime
+
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.detect.monitor import Connected, Disconnected, Event
 from sryatool.scatter.parser import is_protected
@@ -128,6 +131,17 @@ def info_lines(info: DeviceInfo) -> list[str]:
     lines = [f"{tr('chipset')}: {info.chipset or '—'}",
              f"{tr('storage')}: {info.storage or '—'}"]
     return lines + [f"{key}: {value}" for key, value in info.extra.items()]
+
+
+def device_report(lines: list[str], now: datetime) -> str:
+    """The shown details as a text to copy, print or keep with the repair."""
+    return "\n".join([f"SryaTool — {tr('device_info')}", f"{now:%Y-%m-%d %H:%M}",
+                      "", *lines, ""])
+
+
+def report_file_name(info: DeviceInfo, now: datetime) -> str:
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", info.model or info.chipset or "")
+    return f"SryaTool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
 
 
 def is_selectable(partition: Partition, dead_boot: bool) -> bool:

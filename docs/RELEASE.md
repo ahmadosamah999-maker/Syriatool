@@ -1,7 +1,7 @@
 # SryaTool — المثبّت والإصدارات
 
-> **تنبيه:** ملفات المثبّت والبناء الآلي **لم تُشغَّل بعد** (لا ويندوز ولا Inno Setup ولا
-> GitHub Actions في بيئة كتابتها). توقّع إصلاحًا أو أكثر في أول تشغيل.
+> **الحالة:** نجح البناء الآلي وصنع المثبّت على GitHub Actions يوم 2026-12-28. لم يُجرَّب
+> المثبّت على جهاز ويندوز ولا مع هاتف بعد. دليل الفني: [USER-GUIDE-AR.md](USER-GUIDE-AR.md).
 
 ## ⚠️ رخصة GPLv3 — اقرأ قبل توزيع أو بيع أي نسخة
 
@@ -70,7 +70,7 @@ git push -u origin phase1:main
 
 ## إصدار جديد
 
-1. غيّر `AppVersion` في `packaging/installer.iss` (والرقم في `pyproject.toml`) ثم أودِع وادفع.
+1. غيّر `AppVersion` في `packaging/installer.iss` (والرقم في `pyproject.toml` و`src/sryatool/__init__.py`) ثم أودِع وادفع.
 2. بعد نجاح البناء:
 
 ```bat
