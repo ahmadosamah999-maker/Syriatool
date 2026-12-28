@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("PySide6")  # skip, rather than break collection, without Qt
 
-from PySide6.QtCore import QEventLoop, Qt, QObject, QThread, QTimer
+from PySide6.QtCore import QEventLoop, Qt, QObject, QThread, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from sryatool.core.flash_worker import FlashParams, FlashWorker
@@ -19,7 +19,7 @@ from sryatool.engines.mtk_engine import BackupResult, FlashResult, ReadCancelled
 from sryatool.scatter.parser import is_protected
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.strings import tr
-from sryatool.ui.workers import start_in_thread
+from sryatool.ui.workers import InfoWorker, start_in_thread
 
 
 # Defined here rather than taken from pytest-qt, which the project does not use.
@@ -351,3 +351,32 @@ def test_backup_page_without_a_flash_engine(qapp, fake_monitor, logbus):
     page = w.page("backup")
     page.set_device_busy(False)
     assert not page.read_button.isEnabled() and page.banner.text()
+
+
+class ShortJobs(QObject):
+    """Runs one short worker after another, dropping each the way the pages do."""
+
+    def __init__(self, count):
+        super().__init__()
+        self.left = count
+        self.ended = []  # whether each thread had really ended when on_done ran
+
+    def start(self):
+        engine = SimpleNamespace(read_info=lambda: DeviceInfo(mode=DeviceMode.ADB))
+        self._worker = InfoWorker(engine, DeviceMode.ADB)
+        self._thread = start_in_thread(self._worker, self, self._done)
+
+    @Slot()
+    def _done(self):
+        self.ended.append(self._thread.isFinished())
+        self._worker = self._thread = None
+        self.left -= 1
+        if self.left:
+            self.start()
+
+
+def test_a_worker_is_dropped_only_after_its_thread_has_ended(qapp):
+    jobs = ShortJobs(300)
+    jobs.start()
+    run_until(lambda: not jobs.left)
+    assert all(jobs.ended)
