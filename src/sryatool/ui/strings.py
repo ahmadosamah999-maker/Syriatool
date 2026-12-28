@@ -6,7 +6,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "device_info": ("معلومات الجهاز", "Device info"),
     "backup": ("النسخ الاحتياطي", "Backup"),
     "adb_tasks": ("مهام ADB", "ADB tasks"),
-    "maintenance": ("إصلاح التعليق على الشعار", "Bootloop repair"),
+    "maintenance": ("إصلاح الإقلاع", "Bootloop repair"),
     "mtk_flash": ("تفليش MTK", "MTK flash"),
     "logs": ("السجل", "Logs"),
     "connect_hint": ("وصّل الهاتف بكابل USB.", "Connect the phone with a USB cable."),

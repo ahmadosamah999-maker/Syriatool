@@ -65,6 +65,10 @@ QProgressBar {{ border: 1px solid {_BORDER}; border-radius: 8px; background: {_P
 QProgressBar::chunk {{ background: {_TEAL}; border-radius: 7px; }}
 
 QCheckBox, QRadioButton {{ padding: 4px; spacing: 8px; }}
+/* Drawn here: the native mark is white, so the chosen option looked unmarked. */
+QRadioButton::indicator {{ width: 14px; height: 14px; border-radius: 9px;
+    border: 2px solid {_MUTED}; background: {_PANEL}; }}
+QRadioButton::indicator:checked {{ border: 5px solid {_TEAL}; width: 8px; height: 8px; }}
 QLabel a {{ color: {_TEAL}; }}
 QStatusBar, QStatusBar QLabel {{ background: {_TEAL_DEEP}; color: #ffffff; }}
 QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}

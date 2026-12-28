@@ -534,3 +534,24 @@ def test_a_task_runs_only_after_a_yes_and_logs_its_output(tasks_window, monkeypa
     assert len(adb.ran) == 1 and page.task_buttons[1].isEnabled()
     log = w.page("logs").view.toPlainText()
     assert "level: 84" in log and tr("task_ok") in log
+
+
+def test_the_chosen_wipe_is_visibly_marked(qapp, wipe_window):
+    from sryatool.ui.theme import STYLESHEET
+    w, page, _mtk = wipe_window
+    before = qapp.styleSheet()
+    qapp.setStyleSheet(STYLESHEET)
+    try:
+        w.goto("maintenance")
+        w.show()
+        qapp.processEvents()
+
+        def has_teal(button):
+            picture = button.grab().toImage()
+            return any(picture.pixelColor(x, y).name() == "#0f8f7d"
+                       for x in range(picture.width()) for y in range(picture.height()))
+
+        assert has_teal(page.cache_only) and not has_teal(page.full_reset)
+    finally:
+        w.close()
+        qapp.setStyleSheet(before)
