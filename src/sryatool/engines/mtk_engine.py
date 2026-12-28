@@ -176,9 +176,15 @@ class MtkEngine:
             for key in ("brand", "model")
         )
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        folder = os.path.join(out_dir, f"{brand}_{model}_{stamp}")
-        os.makedirs(folder)  # fails rather than overwrite an earlier backup
-        return folder
+        base = os.path.join(out_dir, f"{brand}_{model}_{stamp}")
+        folder, suffix = base, 1
+        while True:
+            try:
+                os.makedirs(folder)  # never overwrite an earlier backup
+                return folder
+            except FileExistsError:
+                folder = f"{base}-{suffix}"  # same-timestamp collision: make it unique
+                suffix += 1
 
 
 def _selection_problem(partitions: list[Partition], selected_names: list[str],
