@@ -1,0 +1,139 @@
+"""run_flash: the Qt-free core that FlashWorker wraps."""
+
+from pathlib import Path
+
+import pytest
+
+from sryatool.core.flash_worker import run_flash
+from sryatool.core.types import Partition
+from sryatool.engines.mtk_engine import MtkEngine
+
+
+class FakeBackend:
+    """Records device calls in order; ``fail`` is (operation, partition)."""
+
+    def __init__(self, fail=None):
+        self.fail = fail
+        self.calls = []
+
+    def read_info(self):
+        return {"chipset": "MT6765", "storage": "EMMC 64GB"}
+
+    def read_partition(self, name, out_path, progress_cb):
+        self._call("read", name)
+        Path(out_path).write_bytes(b"dump")
+        progress_cb(name, 100)
+
+    def write_partition(self, name, path, size, progress_cb):
+        self._call("write", name)
+        progress_cb(name, 100)
+
+    def _call(self, operation, name):
+        if self.fail == (operation, name):
+            raise OSError("USB disconnected")
+        self.calls.append((operation, name))
+
+
+def part(name, index, is_download=True):
+    return Partition(name=name, start=index * 0x100000, size=0x100000, index=index,
+                     region="EMMC_USER", is_download=is_download,
+                     file_name=f"{name}.img" if is_download else None)
+
+
+@pytest.fixture
+def mtk_parts():
+    return [part("preloader", 0), part("boot", 1), part("system", 2)]
+
+
+@pytest.fixture
+def firmware_dir(tmp_path):
+    directory = tmp_path / "fw"
+    directory.mkdir()
+    for name in ("preloader", "boot", "system"):
+        (directory / f"{name}.img").write_bytes(b"x")
+    return str(directory)
+
+
+def run(backend, parts, names, firmware_dir, **kwargs):
+    events = []
+    res = run_flash(MtkEngine(backend), parts, names, firmware_dir,
+                    on_progress=lambda n, p: events.append((n, p)),
+                    on_line=events.append, **kwargs)
+    return res, events
+
+
+def lines(events):
+    return [e for e in events if isinstance(e, str)]
+
+
+def test_run_flash_streams_progress_and_result(firmware_dir, mtk_parts):
+    res, events = run(FakeBackend(), mtk_parts, ["boot"], firmware_dir)
+    assert res.ok is True and res.written == ["boot"]
+    assert ("boot", 100) in events  # progress reached 100
+    assert lines(events)
+
+
+def test_no_backup_dir_means_no_reads(firmware_dir, mtk_parts):
+    backend = FakeBackend()
+    run(backend, mtk_parts, ["boot"], firmware_dir)
+    assert backend.calls == [("write", "boot")]
+
+
+def test_backup_of_the_planned_names_runs_before_writing(
+        firmware_dir, mtk_parts, tmp_path):
+    backend = FakeBackend()
+    res, _ = run(backend, mtk_parts, ["system", "preloader", "boot"], firmware_dir,
+                 backup_dir=str(tmp_path / "backups"))
+    assert res.ok is True and res.skipped == ["preloader"]
+    assert backend.calls == [("read", "boot"), ("read", "system"),
+                             ("write", "boot"), ("write", "system")]
+
+
+def test_dead_boot_opt_in_is_passed_to_backup_and_flash(
+        firmware_dir, mtk_parts, tmp_path):
+    backend = FakeBackend()
+    res, _ = run(backend, mtk_parts, ["preloader"], firmware_dir,
+                 allow_protected=True, backup_dir=str(tmp_path / "backups"))
+    assert res.ok is True
+    assert backend.calls == [("read", "preloader"), ("write", "preloader")]
+
+
+def test_failed_backup_aborts_the_flash(firmware_dir, mtk_parts, tmp_path):
+    backend = FakeBackend(fail=("read", "system"))
+    res, events = run(backend, mtk_parts, ["preloader", "boot", "system"],
+                      firmware_dir, backup_dir=str(tmp_path / "backups"))
+    assert res.ok is False and res.written == []
+    assert "USB disconnected" in res.error and res.skipped == ["preloader"]
+    assert all(operation == "read" for operation, _ in backend.calls)
+    assert any("USB disconnected" in line for line in lines(events))
+
+
+def test_mid_flash_failure_is_reported_in_result_and_log(firmware_dir, mtk_parts):
+    res, events = run(FakeBackend(fail=("write", "system")), mtk_parts,
+                      ["boot", "system"], firmware_dir)
+    assert res.ok is False and res.written == ["boot"]
+    assert any("USB disconnected" in line for line in lines(events))
+
+
+@pytest.mark.parametrize("backup", [False, True])
+def test_unexpected_exception_becomes_a_failed_result(
+        firmware_dir, mtk_parts, tmp_path, backup):
+    class BrokenEngine(MtkEngine):
+        def backup(self, *args, **kwargs):
+            raise RuntimeError("boom")
+
+        def flash(self, *args, **kwargs):
+            raise RuntimeError("boom")
+
+    events = []
+    res = run_flash(BrokenEngine(FakeBackend()), mtk_parts, ["boot"], firmware_dir,
+                    on_progress=lambda *a: None, on_line=events.append,
+                    backup_dir=str(tmp_path) if backup else None)
+    assert res.ok is False and "boom" in res.error
+    assert any("boom" in line for line in events)
+
+
+def test_missing_engine_becomes_a_failed_result(firmware_dir, mtk_parts):
+    res = run_flash(None, mtk_parts, ["boot"], firmware_dir,
+                    on_progress=lambda *a: None, on_line=lambda m: None)
+    assert res.ok is False and res.error and res.written == []

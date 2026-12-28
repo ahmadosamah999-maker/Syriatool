@@ -64,8 +64,30 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._stack, 1)
         self.setCentralWidget(central)
 
+        # The device is shared, so reading info and flashing exclude each other.
+        info, flash = self.page("device_info"), self.page("mtk_flash")
+        info.busy_changed.connect(flash.set_info_busy)
+        flash.busy_changed.connect(info.set_flash_busy)
+
         logbus.message.connect(self.statusBar().showMessage)
         self.goto("connect")
+
+    def page(self, page_name: str) -> QWidget:
+        """Return the named page; raise KeyError if there is no such page."""
+        return self._pages[page_name]
+
+    def handle_event(self, event) -> None:
+        """Pass a monitor event to every page that follows the device."""
+        for name in ("connect", "device_info", "mtk_flash"):
+            self.page(name).on_event(event)
+
+    def closeEvent(self, event) -> None:
+        # Quitting mid-operation would kill the thread while it drives the phone.
+        if self.page("mtk_flash").busy or self.page("device_info").busy:
+            self.logbus.log(tr("busy_close"))
+            event.ignore()
+            return
+        event.accept()
 
     def goto(self, page_name: str) -> None:
         """Show the named page; raise KeyError if there is no such page."""

@@ -1,14 +1,20 @@
 import os; os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("PySide6")  # skip, rather than break collection, without Qt
 
+from PySide6.QtCore import QEventLoop, QObject, QThread, QTimer
 from PySide6.QtWidgets import QApplication
 
+from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.core.logbus import LogBus
+from sryatool.engines.mtk_engine import FlashResult
+from sryatool.scatter.parser import is_protected
 from sryatool.ui.main_window import MainWindow
+from sryatool.ui.workers import start_in_thread
 
 
 # Defined here rather than taken from pytest-qt, which the project does not use.
@@ -38,3 +44,47 @@ def test_window_builds_and_switches(qapp, fake_engines, fake_monitor, logbus):
         w.goto(page)
         assert w.current_page_name() == page
     assert w.layoutDirection().name == "RightToLeft"   # Arabic-first
+
+
+def test_logged_line_reaches_logs_page_and_status_bar(
+        qapp, fake_engines, fake_monitor, logbus):
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
+    logbus.log("سطر تجريبي")
+    assert "سطر تجريبي" in w.page("logs").view.toPlainText()
+    assert w.statusBar().currentMessage() == "سطر تجريبي"
+
+
+def test_flash_page_never_preselects_protected(
+        qapp, fake_engines, fake_monitor, logbus):
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
+    page = w.page("mtk_flash")
+    page.load_scatter(str(Path(__file__).parent / "fixtures" / "sample_scatter.txt"))
+    assert page.selected_names()
+    assert not any(is_protected(name) for name in page.selected_names())
+    page.dead_boot.setChecked(True)
+    page.select_all()
+    assert not any(is_protected(name) for name in page.selected_names())
+    assert page.backup.isChecked()
+
+
+def test_flash_worker_delivers_result_off_the_ui_thread(qapp):
+    owner = QObject()
+    backend_thread = []
+
+    class Engine:
+        def plan_flash(self, partitions, selected, allow_protected):
+            return []
+
+        def flash(self, *args):
+            backend_thread.append(QThread.currentThread())
+            return FlashResult(True, ["boot"])
+
+    worker = FlashWorker(Engine(), FlashParams([], ["boot"], ""))
+    results = []
+    loop = QEventLoop()
+    worker.finished.connect(results.append)
+    start_in_thread(worker, owner, loop.quit)
+    QTimer.singleShot(5000, loop.quit)
+    loop.exec()
+    assert results and results[0].ok
+    assert backend_thread[0] is not qapp.thread()
