@@ -31,9 +31,11 @@ from sryatool.ui.pages.system_maintenance import SystemMaintenancePage
 from sryatool.ui.present import (
     BRANDS,
     MTK_MODES,
+    SERIAL_MODES,
     brand_of,
     describe_event,
     driver_lines,
+    port_lines,
     why_locked,
 )
 from sryatool.ui.strings import is_rtl, tr
@@ -52,8 +54,8 @@ _MEDIATEK_TABS = ("backup", "mtk_flash")
 _CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc"}
 
 
-class _DriverCheck(QObject):
-    """Asks Windows about a phone's driver without holding up the window."""
+class _WindowsScan(QObject):
+    """Asks Windows about drivers and COM ports without holding up the window."""
 
     found = Signal(object)  # list of (working, text)
 
@@ -61,13 +63,19 @@ class _DriverCheck(QObject):
         super().__init__(parent)
         self._devices = devices
 
-    def start(self, vid: int, pid: int) -> None:
-        # A daemon thread: closing the program must not wait for PowerShell.
-        threading.Thread(target=self._run, args=(vid, pid), daemon=True).start()
+    def drivers(self, vid: int, pid: int) -> None:
+        self._start(lambda: driver_lines(self._devices.drivers(vid, pid)))
 
-    def _run(self, vid: int, pid: int) -> None:
+    def ports(self) -> None:
+        self._start(lambda: port_lines(self._devices.ports()))
+
+    def _start(self, work) -> None:
+        # A daemon thread: closing the program must not wait for PowerShell.
+        threading.Thread(target=self._run, args=(work,), daemon=True).start()
+
+    def _run(self, work) -> None:
         try:
-            lines = driver_lines(self._devices.drivers(vid, pid))
+            lines = work()
         except Exception as exc:
             lines = [(False, f"{tr('driver_error')}: {str(exc) or type(exc).__name__}")]
         try:
@@ -85,8 +93,8 @@ class MainWindow(QMainWindow):
         self.engines = engines
         self.monitor = monitor
         self.logbus = logbus
-        self._usb: dict[tuple[int, int], str] = {}  # connected phones, described
-        self._drivers = None if devices is None else _DriverCheck(devices, self)
+        self._usb: dict[tuple[int, int], Connected] = {}  # connected phones, by ids
+        self._scan = None if devices is None else _WindowsScan(devices, self)
 
         direction = (Qt.LayoutDirection.RightToLeft if is_rtl()
                      else Qt.LayoutDirection.LeftToRight)
@@ -222,8 +230,8 @@ class MainWindow(QMainWindow):
         for name in ("backup", "system_maintenance", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
-        if self._drivers is not None:
-            self._drivers.found.connect(self._show_drivers)
+        if self._scan is not None:
+            self._scan.found.connect(self._show_lines)
 
         if make_report is not None:
             self.page("logs").make_report = make_report
@@ -288,10 +296,10 @@ class MainWindow(QMainWindow):
         key = (event.vid, event.pid)
         text = describe_event(event)
         if isinstance(event, Connected):
-            self._usb[key] = text
+            self._usb[key] = event
             self.console.say(text, "OK")
-            if self._drivers is not None:
-                self._drivers.start(*key)
+            if self._scan is not None:
+                self._scan.drivers(*key)
             if event.mode in MTK_MODES:  # may be the same phone, under the DA's ids
                 self.choose_chip("mtk")
             elif event.mode is not DeviceMode.UNKNOWN and not self._busy():
@@ -306,19 +314,22 @@ class MainWindow(QMainWindow):
             self.page(name).on_event(event)
 
     @Slot(object)
-    def _show_drivers(self, lines) -> None:
+    def _show_lines(self, lines) -> None:
         for working, text in lines:
             self.console.say(text, "OK" if working else "WARN")
             self.logbus.log(text)
 
     def scan_ports(self) -> None:
-        """Say again what is connected, and check each phone's driver."""
-        if not self._usb:
-            self.console.say(f"{tr('scan_done')}: {tr('detected_none')}", "WARN")
-        for key, text in self._usb.items():
-            self.console.say(text, "OK")
-            if self._drivers is not None:
-                self._drivers.start(*key)
+        """Scan COM: find MediaTek/SPD serial ports and report their driver."""
+        if self._scan is not None:
+            self.console.say(tr("scanning_ports"))
+            self._scan.ports()
+            return
+        serial = [event for event in self._usb.values() if event.mode in SERIAL_MODES]
+        for event in serial:
+            self.console.say(describe_event(event), "OK")
+        if not serial:
+            self.console.say(tr("no_port"), "WARN")
 
     def stop(self) -> None:
         """Only waiting can be stopped; cutting a job that drives the phone could harm it."""

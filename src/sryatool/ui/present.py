@@ -11,6 +11,9 @@ from sryatool.scatter.parser import is_protected
 from sryatool.ui.strings import tr
 
 MTK_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER)
+SERIAL_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER,
+                DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL,
+                DeviceMode.SAMSUNG_DOWNLOAD)
 BRANDS = ("Samsung", "Tecno", "Infinix")  # the phones this version is for
 # Audio, HID, printer, storage, hub, smart card, video, wireless: never a phone
 # we serve unless its ids or another interface say so.
@@ -168,6 +171,20 @@ def driver_lines(devices) -> list[tuple[bool, str]]:
         if line not in lines:
             lines.append(line)
     return lines or [(False, tr("driver_unknown"))]
+
+
+def port_lines(devices) -> list[tuple[bool, str]]:
+    """(working, text) for each COM-port device a scan found; one line if none."""
+    if not devices:
+        return [(False, tr("no_port"))]
+    lines = []
+    for device in devices:
+        name = device.name or device.kind or device.ids
+        if device.working:
+            lines.append((True, f"{tr('scan_done')}: {name}"))
+        else:
+            lines.append((False, f"{tr('driver_missing')}: {name} (USB {device.ids})"))
+    return lines
 
 
 def brand_of(info: DeviceInfo) -> str | None:

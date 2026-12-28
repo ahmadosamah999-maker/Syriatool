@@ -7,9 +7,9 @@ import sys
 import pytest
 
 from sryatool.core.types import DeviceMode
-from sryatool.detect.pnp import PnpDevices
+from sryatool.detect.pnp import PnpDevices, UsbDevice
 from sryatool.engines.mtp_engine import MtpEngine
-from sryatool.ui.present import driver_lines, info_lines
+from sryatool.ui.present import driver_lines, info_lines, port_lines
 from sryatool.ui.strings import tr
 
 PHONE = {"name": "TECNO KL4", "maker": "TECNO", "kind": "WPD", "status": "OK",
@@ -81,3 +81,20 @@ def test_the_real_powershell_understands_the_script():
                             capture_output=True, text=True, timeout=120)
     first = devices._query(result.stdout.strip().replace("[", "`[") or "*")
     assert first and all(isinstance(device.name, str) for device in first)
+
+
+def test_ports_asks_windows_for_com_mediatek_and_spd():
+    shell = PowerShell([{**PHONE, "name": "MediaTek USB Port (COM5)", "kind": "Ports"}])
+    ports = PnpDevices(run=shell).ports()
+    assert ports and "COM5" in ports[0].name
+    script = shell.scripts[0]
+    assert "Ports" in script and "VID_0E8D" in script and "VID_1782" in script
+
+
+def test_port_lines_name_the_port_or_the_missing_driver():
+    good = UsbDevice("MediaTek USB Port (COM5)", "MTK", "Ports", "MTK", "3.0", True, "0E8D:2000")
+    bad = UsbDevice("SPRD U2S Diag", "", "Ports", "", "", False, "1782:4D00")
+    assert port_lines([good]) == [(True, f"{tr('scan_done')}: MediaTek USB Port (COM5)")]
+    (working, line), = port_lines([bad])
+    assert not working and tr("driver_missing") in line and "1782:4D00" in line
+    assert port_lines([]) == [(False, tr("no_port"))]

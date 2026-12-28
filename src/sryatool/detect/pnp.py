@@ -56,6 +56,13 @@ class PnpDevices:
         """The phones (and cameras) connected over MTP; not USB drives."""
         return self._query("USB\\VID_*", "-and $_.Class -eq 'WPD' ")
 
+    def ports(self) -> list[UsbDevice]:
+        """COM-port devices: MediaTek VCOM and preloader, and the SPD diag port."""
+        return self._query(
+            "USB\\VID_*",
+            "-and ($_.Class -eq 'Ports' -or $_.InstanceId -like '*VID_0E8D*' "
+            "-or $_.InstanceId -like '*VID_1782*') ")
+
     def _query(self, match: str, also: str = "") -> list[UsbDevice]:
         """Raises OSError, TimeoutExpired or RuntimeError if Windows can't be asked."""
         result = self._run(
