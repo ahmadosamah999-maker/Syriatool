@@ -137,3 +137,19 @@ def test_missing_engine_becomes_a_failed_result(firmware_dir, mtk_parts):
     res = run_flash(None, mtk_parts, ["boot"], firmware_dir,
                     on_progress=lambda *a: None, on_line=lambda m: None)
     assert res.ok is False and res.error and res.written == []
+
+
+@pytest.mark.parametrize("damage", [
+    lambda image: image.unlink(),
+    lambda image: image.write_bytes(b"x" * (0x100000 + 1)),
+])
+def test_bad_image_fails_before_anything_is_dumped(
+        firmware_dir, mtk_parts, tmp_path, damage):
+    damage(Path(firmware_dir) / "system.img")
+    backend = FakeBackend()
+    res, events = run(backend, mtk_parts, ["boot", "system"], firmware_dir,
+                      backup_dir=str(tmp_path / "backups"))
+    assert res.ok is False and "system.img" in res.error and res.written == []
+    assert backend.calls == []
+    assert not (tmp_path / "backups").exists()
+    assert any("system.img" in line for line in lines(events))

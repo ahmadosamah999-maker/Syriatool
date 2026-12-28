@@ -26,8 +26,8 @@ class ConnectPage(QWidget):
         self._render()
 
     def on_event(self, event) -> None:
-        self.presence.update(event)
-        self._render()
+        if self.presence.update(event):
+            self._render()
 
     def _render(self) -> None:
         mode = self.presence.mode

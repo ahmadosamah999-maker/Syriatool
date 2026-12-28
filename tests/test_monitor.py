@@ -37,3 +37,27 @@ def test_failed_enumeration_keeps_previous_snapshot():
     with pytest.raises(OSError):
         mon.poll()
     assert mon.poll() == []
+
+
+ADB_IF = ((0xFF, 0x42, 0x01),)
+
+
+def test_device_identified_by_interface():
+    it = iter([[(0x18D1, 0x4EE7, 0, ADB_IF)]])
+    mon = UsbMonitor(enumerate_fn=lambda: next(it))
+    assert mon.poll() == [Connected(DeviceMode.ADB, 0x18D1, 0x4EE7, 0, ADB_IF)]
+
+
+def test_present_device_is_reported_again_when_its_interfaces_change_mode():
+    mtp = ((0x06, 0x01, 0x01),)
+    snaps = iter([
+        [(1, 2, 0, mtp)],
+        [(1, 2, 0, ADB_IF)],  # debugging switched on, same ids
+        [(1, 2, 0, ())],      # descriptors unreadable: keep what is known
+        [(1, 2, 0, ADB_IF)],
+    ])
+    mon = UsbMonitor(enumerate_fn=lambda: next(snaps))
+    assert mon.poll() == [Connected(DeviceMode.UNKNOWN, 1, 2, 0, mtp)]
+    assert mon.poll() == [Connected(DeviceMode.ADB, 1, 2, 0, ADB_IF)]
+    assert mon.poll() == []
+    assert mon.poll() == []

@@ -6,14 +6,16 @@ import pytest
 
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.detect.monitor import Connected, Disconnected
+from sryatool.engines.mtk_engine import FlashResult
 from sryatool.ui.present import (
     DevicePresence,
+    EventFilter,
     describe_event,
     engine_for,
     info_lines,
     is_default_selected,
     is_selectable,
-    without_startup_noise,
+    result_lines,
 )
 from sryatool.ui.strings import tr
 
@@ -100,7 +102,72 @@ def test_adb_and_flash_mode_fields_differ():
         assert tr(key) not in mtk
 
 
-def test_unknown_devices_present_at_startup_are_ignored():
-    mouse = Connected(DeviceMode.UNKNOWN, 1, 1)
-    phone = Connected(DeviceMode.MTK_PRELOADER, 0x0E8D, 0x2000)
-    assert without_startup_noise([mouse, phone]) == [phone]
+HID = ((0x03, 0x01, 0x02),)
+STORAGE = ((0x08, 0x06, 0x50),)
+ADB_IF = ((0xFF, 0x42, 0x01),)
+
+
+def peripheral(vid, interfaces=HID, usb_class=0):
+    return Connected(DeviceMode.UNKNOWN, vid, 1, usb_class, interfaces)
+
+
+def test_unrelated_device_events_do_not_change_the_target():
+    """So they don't invalidate a read that is in progress."""
+    presence = DevicePresence()
+    assert presence.update(Connected(DeviceMode.ADB, 0x18D1, 1, 0, ADB_IF)) is True
+    for event in (peripheral(2), Disconnected(2, 1),
+                  peripheral(3, STORAGE), Disconnected(3, 1),
+                  Connected(DeviceMode.UNKNOWN, 4, 1), Disconnected(4, 1)):
+        assert presence.update(event) is False
+    assert presence.mode is DeviceMode.ADB
+    assert presence.update(Disconnected(0x18D1, 1)) is True
+
+
+@pytest.mark.parametrize("event", [
+    peripheral(1), peripheral(2, STORAGE), peripheral(3, (), usb_class=0x09)])
+def test_peripherals_never_become_the_device(event):
+    presence = DevicePresence()
+    assert presence.update(event) is False
+    assert presence.mode is None
+
+
+def test_target_changes_when_another_phone_or_mode_takes_over():
+    presence = DevicePresence()
+    assert presence.update(Connected(DeviceMode.ADB, 1, 1)) is True
+    assert presence.update(Connected(DeviceMode.ADB, 1, 1)) is False
+    assert presence.update(Connected(DeviceMode.FASTBOOT, 1, 1)) is True
+    assert presence.update(Connected(DeviceMode.ADB, 2, 2)) is True
+
+
+def test_startup_keeps_recognized_phones_only():
+    events = EventFilter()
+    phone = Connected(DeviceMode.ADB, 5, 5, 0, ADB_IF)
+    fingerprint = Connected(DeviceMode.UNKNOWN, 6, 6, 0, ((0xFF, 0, 0),))
+    assert events([peripheral(1), fingerprint, phone]) == [phone]
+    assert events([Disconnected(1, 1), Disconnected(6, 6)]) == []
+    assert events([Disconnected(5, 5)]) == [Disconnected(5, 5)]
+
+
+def test_later_unknown_phones_are_shown_and_peripherals_are_not():
+    events = EventFilter()
+    events([])
+    odd_phone = Connected(DeviceMode.UNKNOWN, 7, 7, 0, ((0x06, 1, 1),))
+    assert events([peripheral(1), odd_phone]) == [odd_phone]
+    assert events([Disconnected(1, 1)]) == []
+
+
+def test_hidden_device_can_become_visible_and_the_reverse():
+    events = EventFilter()
+    drive = Connected(DeviceMode.UNKNOWN, 8, 8, 0, STORAGE)
+    phone = Connected(DeviceMode.ADB, 8, 8, 0, ADB_IF)
+    assert events([drive]) == []
+    assert events([phone]) == [phone]
+    assert events([drive]) == [Disconnected(8, 8)]
+    assert events([Disconnected(8, 8)]) == []
+
+
+def test_result_lines():
+    ok = result_lines(FlashResult(True, ["boot"], skipped=["preloader"]))
+    assert ok[0] == tr("flash_ok") and "boot" in ok[1] and "preloader" in ok[2]
+    assert result_lines(FlashResult(False, [], "boom")) == [
+        f"{tr('flash_failed')}: boom"]

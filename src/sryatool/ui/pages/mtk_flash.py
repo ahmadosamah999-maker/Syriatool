@@ -19,7 +19,12 @@ from PySide6.QtWidgets import (
 
 from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.scatter.parser import is_protected, parse_scatter
-from sryatool.ui.present import describe_event, is_default_selected, is_selectable
+from sryatool.ui.present import (
+    describe_event,
+    is_default_selected,
+    is_selectable,
+    result_lines,
+)
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import start_in_thread
 
@@ -226,16 +231,10 @@ class MtkFlashPage(QWidget):
         self._worker = self._thread = None
         result = self._result
         if result is not None:
-            text = [tr("flash_ok") if result.ok
-                    else f"{tr('flash_failed')}: {result.error}"]
-            if result.written:
-                text.append(f"{tr('flash_written')}: {', '.join(result.written)}")
-            if result.skipped:
-                text.append(f"{tr('flash_skipped')}: {', '.join(result.skipped)}")
             color = "#2e7d32" if result.ok else "#c62828"
             self.banner.setStyleSheet(
                 f"background: {color}; color: white; padding: 8px;")
-            self.banner.setText("\n".join(text))
+            self.banner.setText("\n".join(result_lines(result)))
         self.current.setText("")
         self.progress.setValue(0)
         self.dead_boot.setChecked(False)  # the opt-in covers one flash only

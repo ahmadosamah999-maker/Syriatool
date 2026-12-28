@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("PySide6")  # skip, rather than break collection, without Qt
 
-from PySide6.QtCore import QEventLoop, QObject, QThread, QTimer
+from PySide6.QtCore import QEventLoop, Qt, QObject, QThread, QTimer
 from PySide6.QtWidgets import QApplication
 
 from sryatool.core.flash_worker import FlashParams, FlashWorker
@@ -61,9 +61,26 @@ def test_flash_page_never_preselects_protected(
     page.load_scatter(str(Path(__file__).parent / "fixtures" / "sample_scatter.txt"))
     assert page.selected_names()
     assert not any(is_protected(name) for name in page.selected_names())
+    row = next(r for r in range(page.list.count())
+               if page.list.item(r).text().startswith("preloader"))
+    item = page.list.item(row)
+    enabled = Qt.ItemFlag.ItemIsEnabled
+
+    # Dead-boot off: greyed out, and even a forced tick is not flashed.
+    assert not item.flags() & enabled
+    item.setCheckState(Qt.CheckState.Checked)
+    assert "preloader" not in page.selected_names()
+
     page.dead_boot.setChecked(True)
     page.select_all()
     assert not any(is_protected(name) for name in page.selected_names())
+    assert item.flags() & enabled
+    item.setCheckState(Qt.CheckState.Checked)
+    assert "preloader" in page.selected_names()
+
+    page.dead_boot.setChecked(False)
+    assert item.checkState() == Qt.CheckState.Unchecked
+    assert "preloader" not in page.selected_names()
     assert page.backup.isChecked()
 
 

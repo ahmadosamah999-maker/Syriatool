@@ -22,7 +22,7 @@ class DeviceInfoPage(QWidget):
         self._worker = None
         self._thread = None
         self._flash_busy = False
-        self._changes = 0  # USB events seen; a read they overlap is stale
+        self._changes = 0  # target changes; a read they overlap is stale
         self._changes_at_start = 0
 
         title = QLabel(tr("device_info"))
@@ -42,7 +42,8 @@ class DeviceInfoPage(QWidget):
         return self._thread is not None
 
     def on_event(self, event) -> None:
-        self.presence.update(event)
+        if not self.presence.update(event):
+            return  # some other device: keep the details and any read
         self._changes += 1
         self.details.setText(tr("device_info_hint"))
 

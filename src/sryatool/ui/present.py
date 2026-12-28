@@ -1,11 +1,14 @@
 """UI decisions and texts that need no Qt, so they are unit-testable."""
 
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
-from sryatool.detect.monitor import Connected, Event
+from sryatool.detect.monitor import Connected, Disconnected, Event
 from sryatool.scatter.parser import is_protected
 from sryatool.ui.strings import tr
 
 MTK_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER)
+# Audio, HID, printer, storage, hub, smart card, video, wireless: never a phone
+# we serve unless its ids or another interface say so.
+_PERIPHERAL_CLASSES = frozenset({0x01, 0x03, 0x07, 0x08, 0x09, 0x0B, 0x0E, 0xE0})
 
 
 def mode_text(mode: DeviceMode) -> str:
@@ -22,33 +25,83 @@ def describe_event(event: Event) -> str:
     return f"{tr('device_disconnected')} (USB {ids})"
 
 
+def is_peripheral(event: Connected) -> bool:
+    """True for an unrecognized mouse, drive, hub and the like."""
+    if event.mode is not DeviceMode.UNKNOWN:
+        return False
+    classes = {triple[0] for triple in event.interfaces}
+    if event.usb_class not in (None, 0x00, 0xEF):  # those defer to interfaces
+        classes.add(event.usb_class)
+    return bool(classes) and classes <= _PERIPHERAL_CLASSES
+
+
 class DevicePresence:
-    """The mode to show, given every connect and disconnect seen so far."""
+    """The device to show, given every connect and disconnect seen so far."""
 
     def __init__(self):
         self._devices: dict[tuple[int, int], DeviceMode] = {}
 
-    def update(self, event: Event) -> None:
+    def update(self, event: Event) -> bool:
+        """Apply ``event``; True if the effective device or its mode changed.
+
+        Pages keep what they show, including a read in progress, on False.
+        """
+        before = self.target
         key = (event.vid, event.pid)
-        if isinstance(event, Connected):
+        if isinstance(event, Connected) and not is_peripheral(event):
             self._devices[key] = event.mode
         else:
             self._devices.pop(key, None)
+        return self.target != before
+
+    @property
+    def target(self) -> tuple[DeviceMode, int, int] | None:
+        """(mode, vid, pid): the latest recognized device, else the latest one."""
+        devices = [(mode, *key) for key, mode in self._devices.items()]
+        known = [d for d in devices if d[0] is not DeviceMode.UNKNOWN]
+        return (known or devices or [None])[-1]
 
     @property
     def mode(self) -> DeviceMode | None:
-        """A recognized mode wins over UNKNOWN; None if nothing is present."""
-        known = [m for m in self._devices.values() if m is not DeviceMode.UNKNOWN]
-        if known:
-            return known[-1]
-        return DeviceMode.UNKNOWN if self._devices else None
+        target = self.target
+        return None if target is None else target[0]
+
+
+class EventFilter:
+    """Keep devices the UI should not mention out of the monitor's events.
+
+    The first batch is what was attached at launch: only recognized phones pass,
+    since internal hardware is often unrecognized too. Later, peripherals are
+    dropped. A dropped device's disconnection is dropped with it.
+    """
+
+    def __init__(self):
+        self._startup = True
+        self._shown: set[tuple[int, int]] = set()
+
+    def __call__(self, events: list[Event]) -> list[Event]:
+        visible: list[Event] = []
+        for event in events:
+            key = (event.vid, event.pid)
+            if isinstance(event, Connected):
+                hidden = (event.mode is DeviceMode.UNKNOWN if self._startup
+                          else is_peripheral(event))
+                if not hidden:
+                    self._shown.add(key)
+                    visible.append(event)
+                    continue
+            if key in self._shown:  # gone, or turned into something hidden
+                self._shown.remove(key)
+                visible.append(Disconnected(*key))
+        self._startup = False
+        return visible
 
 
 def engine_for(mode: DeviceMode | None, engines):
     """The engine that can read a device in ``mode``, or None.
 
-    USB ids don't identify ADB phones yet, so an unknown or absent mode asks
-    adb, which only reads.
+    A phone's interfaces can't always be read, so an unknown or absent mode
+    asks adb too, which only reads.
     """
     if mode in MTK_MODES:
         return engines.mtk
@@ -89,7 +142,12 @@ def is_default_selected(partition: Partition) -> bool:
     return is_selectable(partition, dead_boot=False)
 
 
-def without_startup_noise(events: list[Event]) -> list[Event]:
-    """Drop unrecognized devices found by the first poll: mice, hubs and so on."""
-    return [e for e in events
-            if not (isinstance(e, Connected) and e.mode is DeviceMode.UNKNOWN)]
+def result_lines(result) -> list[str]:
+    """Outcome, then what was written and what was skipped."""
+    lines = [tr("flash_ok") if result.ok
+             else f"{tr('flash_failed')}: {result.error}"]
+    if result.written:
+        lines.append(f"{tr('flash_written')}: {', '.join(result.written)}")
+    if result.skipped:
+        lines.append(f"{tr('flash_skipped')}: {', '.join(result.skipped)}")
+    return lines

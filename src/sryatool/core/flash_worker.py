@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_engine import FlashResult, ProgressCallback
+from sryatool.scatter.parser import validate_images
+from sryatool.ui.present import result_lines
 from sryatool.ui.strings import tr
 
 try:
@@ -24,18 +26,25 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
               backup_dir: str | None = None) -> FlashResult:
     """Back up (if ``backup_dir`` is given), then flash; never raises.
 
-    Nothing is flashed unless the backup succeeded.
+    Images are checked first, so a bad one fails before a long dump. Nothing is
+    flashed unless the backup succeeded.
     """
     skipped: list[str] = []
     flashing = False
     try:
-        names = [p.name for p in engine.plan_flash(
-            partitions, selected_names, allow_protected)]
+        plan = engine.plan_flash(partitions, selected_names, allow_protected)
+        names = [p.name for p in plan]
         skipped = list(dict.fromkeys(
             p.name for p in partitions
             if p.name in selected_names and p.name not in names))
         if skipped:
             on_line(f"{tr('flash_skipped')}: {', '.join(skipped)}")
+
+        problems = validate_images(plan, firmware_dir)
+        if problems:
+            result = FlashResult(False, [], "; ".join(problems), skipped)
+            on_line(result_lines(result)[0])
+            return result
 
         if backup_dir:
             on_line(f"{tr('backup_started')}: {', '.join(names)}")
@@ -57,9 +66,8 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
         result = FlashResult(
             False, [], f"{tr(key)}: {str(exc) or type(exc).__name__}", skipped)
 
-    if result.written:
-        on_line(f"{tr('flash_written')}: {', '.join(result.written)}")
-    on_line(tr("flash_ok") if result.ok else f"{tr('flash_failed')}: {result.error}")
+    for text in result_lines(result):
+        on_line(text)
     return result
 
 

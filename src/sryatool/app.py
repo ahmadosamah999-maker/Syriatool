@@ -10,18 +10,27 @@ from sryatool.core.logbus import LogBus
 from sryatool.detect.monitor import UsbMonitor
 from sryatool.engines.adb_engine import AdbEngine
 from sryatool.ui.main_window import MainWindow
-from sryatool.ui.present import describe_event, without_startup_noise
+from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import tr
 
 POLL_INTERVAL_MS = 1000
 
 
-def _enumerate_usb() -> list[tuple[int, int, int | None]]:
+def _enumerate_usb() -> list[tuple]:
     # Imported here so that a missing pyusb or libusb is logged, not fatal.
     import usb.core
 
-    return [(d.idVendor, d.idProduct, d.bDeviceClass)
-            for d in usb.core.find(find_all=True)]
+    devices = []
+    for device in usb.core.find(find_all=True):
+        try:
+            interfaces = tuple(
+                (i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol)
+                for configuration in device for i in configuration)
+        except Exception:  # one unreadable device must not hide the others
+            interfaces = ()
+        devices.append(
+            (device.idVendor, device.idProduct, device.bDeviceClass, interfaces))
+    return devices
 
 
 def main() -> int:
@@ -37,11 +46,11 @@ def main() -> int:
     window = MainWindow(engines=engines, monitor=monitor, logbus=logbus)
     window.show()
 
-    startup = True
+    visible = EventFilter()
     last_error = None
 
     def poll() -> None:
-        nonlocal startup, last_error
+        nonlocal last_error
         try:
             events = monitor.poll()
         except Exception as exc:
@@ -51,10 +60,7 @@ def main() -> int:
             last_error = error
             return
         last_error = None
-        if startup:
-            events = without_startup_noise(events)
-            startup = False
-        for event in events:
+        for event in visible(events):
             logbus.log(describe_event(event))
             window.handle_event(event)
 

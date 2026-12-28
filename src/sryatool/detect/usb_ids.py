@@ -1,5 +1,7 @@
 """Identify a phone's mode from its USB identifiers."""
 
+from collections.abc import Sequence
+
 from sryatool.core.types import DeviceMode
 
 _USB_MODES: dict[tuple[int, int], DeviceMode] = {
@@ -12,10 +14,29 @@ _USB_MODES: dict[tuple[int, int], DeviceMode] = {
 }
 
 
-def identify_mode(vid: int, pid: int, usb_class: int | None = None) -> DeviceMode:
-    """Return the mode for a (vid, pid) pair, or UNKNOWN if it is not listed.
+# (bInterfaceClass, bInterfaceSubClass, bInterfaceProtocol) of Android's own
+# interfaces; every vendor uses them, whatever its vid/pid.
+_INTERFACE_MODES: dict[tuple[int, int, int], DeviceMode] = {
+    (0xFF, 0x42, 0x01): DeviceMode.ADB,
+    (0xFF, 0x42, 0x03): DeviceMode.FASTBOOT,
+}
 
-    ADB and Fastboot are told apart by USB class, which is not handled here:
-    ``usb_class`` is accepted but not yet used.
+
+def identify_mode(
+    vid: int,
+    pid: int,
+    usb_class: int | None = None,
+    interfaces: Sequence[tuple[int, int, int]] = (),
+) -> DeviceMode:
+    """Return the mode of a device, or UNKNOWN if nothing identifies it.
+
+    A listed (vid, pid) wins; otherwise any of the device's ``interfaces`` may
+    identify ADB or Fastboot. ``usb_class`` (the device class) is not used:
+    Android phones declare their class per interface.
     """
-    return _USB_MODES.get((vid, pid), DeviceMode.UNKNOWN)
+    if (vid, pid) in _USB_MODES:
+        return _USB_MODES[(vid, pid)]
+    for triple in interfaces:
+        if triple in _INTERFACE_MODES:
+            return _INTERFACE_MODES[triple]
+    return DeviceMode.UNKNOWN
