@@ -21,6 +21,9 @@ class MtkBackend(Protocol):
 
     Every method must raise on failure and return only once the operation has
     completed. A ``False`` return is also treated as failure.
+
+    A backend may also offer ``check_writes([(name, path, size), ...])``, which
+    raises before anything is written if any of those writes can't be done.
     """
 
     def read_info(self) -> dict:
@@ -146,6 +149,10 @@ class MtkEngine:
             problems = validate_images(plan, firmware_dir)
             if problems:
                 return failed("; ".join(problems))
+            check = getattr(self._backend, "check_writes", None)
+            if check is not None:
+                check([(p.name, os.path.join(firmware_dir, p.file_name), p.size)
+                       for p in plan])
 
             for part in plan:
                 current = part.name

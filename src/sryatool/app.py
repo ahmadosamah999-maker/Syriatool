@@ -1,5 +1,6 @@
 """Entry point: build the real objects, show the window, poll for devices."""
 
+import os
 import sys
 from types import SimpleNamespace
 
@@ -9,17 +10,44 @@ from PySide6.QtWidgets import QApplication
 from sryatool.core.logbus import LogBus
 from sryatool.detect.monitor import UsbMonitor
 from sryatool.engines.adb_engine import AdbEngine
+from sryatool.engines.mtk_backend import MtkBackend, default_command
+from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import tr
 
 POLL_INTERVAL_MS = 1000
+SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
+# PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
+BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _adb_path() -> str:
+    bundled = os.path.join(BUNDLE_DIR, "vendor", "adb", "adb.exe")
+    return bundled if os.path.isfile(bundled) else "adb"
+
+
+def _mtk_engine() -> MtkEngine | None:
+    """None (flashing disabled) if mtkclient is not installed or bundled."""
+    command = default_command()
+    if command is None:
+        return None
+    return MtkEngine(MtkBackend(
+        command, SESSION_DIR,
+        loader=os.environ.get("SRYATOOL_DA"),
+        preloader=os.environ.get("SRYATOOL_PRELOADER"),
+        allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1"))
 
 
 def _enumerate_usb() -> list[tuple]:
     # Imported here so that a missing pyusb or libusb is logged, not fatal.
     import usb.core
 
+    # pyusb looks for libusb-1.0.dll on PATH.
+    libusb = os.path.join(BUNDLE_DIR, "vendor", "libusb")
+    if libusb not in os.environ["PATH"]:
+        os.environ["PATH"] = libusb + os.pathsep + os.environ["PATH"]
     devices = []
     for device in usb.core.find(find_all=True):
         try:
@@ -38,9 +66,7 @@ def main() -> int:
     app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # dialogs included
 
     logbus = LogBus()
-    # TODO(Task 8): use the bundled adb.exe path. mtk stays None, which disables
-    # flashing, until a real MtkBackend exists (see engines/mtk_backend.py).
-    engines = SimpleNamespace(adb=AdbEngine("adb"), mtk=None)
+    engines = SimpleNamespace(adb=AdbEngine(_adb_path()), mtk=_mtk_engine())
     monitor = UsbMonitor(_enumerate_usb)
 
     window = MainWindow(engines=engines, monitor=monitor, logbus=logbus)

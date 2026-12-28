@@ -1,0 +1,2 @@
+Put the 64-bit libusb-1.0.dll here, from the official libusb Windows release
+(https://github.com/libusb/libusb/releases). pyusb needs it to detect phones.

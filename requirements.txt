@@ -1,0 +1,8 @@
+# Runtime. Keep in step with pyproject.toml.
+PySide6>=6.4
+# From the upstream repository (needs git). Pin a commit once validated on hardware.
+mtkclient @ git+https://github.com/bkerler/mtkclient
+pyusb
+PyYAML
+# Development
+pytest

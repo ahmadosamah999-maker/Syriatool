@@ -1,13 +1,283 @@
-"""Placeholder for the real mtkclient adapter. Contains no code yet.
+"""mtkclient adapter for ``MtkEngine`` (see ``mtk_engine.MtkBackend``).
 
-TODO: on the Windows build machine, implement ``MtkBackend`` (see
-``mtk_engine``) here, against the installed mtkclient version:
+!!! UNTESTED AGAINST HARDWARE. IT HAS NEVER RUN AGAINST mtkclient ITSELF. !!!
+Validate on a non-critical device first, read-only operations (``read_info``,
+backup) before any write. Writing stays disabled unless ``allow_write`` is set.
 
-* ``read_info`` returns "chipset" and "storage", optionally "brand"/"model".
-* ``read_partition`` and ``write_partition`` raise on any failure, including
-  the cases where mtkclient only returns False or logs an error.
-* ``preloader`` lives in a boot region, not the user area: check how the
-  installed version addresses it before enabling dead-boot writes.
+It drives the ``mtk`` command line in a subprocess instead of importing
+mtkclient: the internal API is undocumented and changes between versions, parts
+of the library call ``sys.exit``, and its write calls report failure only by
+return value. Neither the exit code nor the log text is trusted as proof:
 
-Verify on real hardware; the engine tests use fake backends only.
+* the layout comes from the GPT bytes saved by ``mtk gpt`` (CRC checked);
+* a dump must be exactly the partition's size;
+* a write is read back and its first ``len(image)`` bytes compared by SHA-256.
 """
+
+import hashlib
+import importlib.util
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+from dataclasses import dataclass
+
+READ_TIMEOUT = 2 * 60 * 60  # seconds; large partitions are slow
+INFO_TIMEOUT = 3 * 60  # mtkclient waits for a device for as long as we let it
+# Killing a write part-way corrupts the partition, so this is only a last resort.
+WRITE_TIMEOUT = 6 * 60 * 60
+
+_SPARSE_MAGIC = b"\x3a\xff\x26\xed"
+_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
+_CPU = re.compile(r"CPU:\s*(MT\d+[^\s(]*)")
+_HWCODE = re.compile(r"HW code:\s*(0x[0-9A-Fa-f]+)")
+_CHUNK = 1024 * 1024
+
+
+class MtkError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class GptLayout:
+    sector_size: int
+    disk_size: int
+    partitions: dict[str, int]  # lower-case name -> size in bytes
+
+
+def parse_gpt(data: bytes) -> GptLayout:
+    """Parse a primary GPT read from sector 0; raise MtkError unless it is intact."""
+    for sector_size in (512, 4096):
+        if data[sector_size:sector_size + 8] == b"EFI PART":
+            break
+    else:
+        raise MtkError("no GPT header found")
+    header = bytearray(data[sector_size:sector_size + 92])
+    if len(header) < 92:
+        raise MtkError("truncated GPT header")
+    header_size, header_crc = struct.unpack_from("<II", header, 12)
+    header = bytearray(data[sector_size:sector_size + header_size])
+    header[16:20] = bytes(4)
+    if header_size < 92 or zlib.crc32(header) != header_crc:
+        raise MtkError("GPT header checksum mismatch")
+    backup_lba = struct.unpack_from("<Q", header, 32)[0]
+    entries_lba, count, entry_size, entries_crc = struct.unpack_from("<QIII", header, 72)
+    start = entries_lba * sector_size
+    entries = data[start:start + count * entry_size]
+    if entry_size < 128 or len(entries) != count * entry_size:
+        raise MtkError("truncated GPT entry table")
+    if zlib.crc32(entries) != entries_crc:
+        raise MtkError("GPT entry table checksum mismatch")
+
+    partitions: dict[str, int] = {}
+    for offset in range(0, len(entries), entry_size):
+        entry = entries[offset:offset + entry_size]
+        if entry[:16] == bytes(16):
+            continue
+        first, last = struct.unpack_from("<QQ", entry, 32)
+        name = entry[56:128].decode("utf-16-le", "replace").split("\0")[0].lower()
+        if name in partitions or last < first:
+            raise MtkError(f"ambiguous or invalid GPT entry: {name!r}")
+        partitions[name] = (last - first + 1) * sector_size
+    if not partitions:
+        raise MtkError("the GPT lists no partitions")
+    return GptLayout(sector_size, (backup_lba + 1) * sector_size, partitions)
+
+
+def default_command() -> list[str] | None:
+    """How to start the mtk CLI here, or None if it is not available."""
+    if getattr(sys, "frozen", False):
+        # Built by packaging/sryatool.spec next to SryaTool.exe.
+        exe = os.path.join(os.path.dirname(sys.executable), "mtk.exe")
+        return [exe] if os.path.isfile(exe) else None
+    if importlib.util.find_spec("mtkclient") is None:
+        return None
+    return [sys.executable, "-m", "mtkclient.mtk"]
+
+
+class MtkBackend:
+    """``MtkBackend`` over the mtk CLI; every method raises on any failure."""
+
+    def __init__(self, command: list[str], work_dir: str, loader: str | None = None,
+                 preloader: str | None = None, allow_write: bool = False,
+                 run=subprocess.run):
+        self._command = list(command)
+        # mtkclient keeps its session state relative to where it runs.
+        self._work_dir = os.path.abspath(work_dir)
+        self._options = []
+        if loader:
+            self._options += ["--loader", os.path.abspath(loader)]
+        if preloader:
+            self._options += ["--preloader", os.path.abspath(preloader)]
+        self._allow_write = allow_write
+        self._run = run
+
+    def read_info(self) -> dict:
+        """Read-only. ``chipset`` comes from the log and may be None."""
+        layout, log = self._read_layout()
+        cpu, hwcode = _CPU.search(log), _HWCODE.search(log)
+        kind = "UFS" if layout.sector_size == 4096 else "eMMC"
+        info = {
+            "chipset": cpu.group(1) if cpu else None,
+            "storage": f"{kind} {layout.disk_size / 1024 ** 3:.1f} GiB",
+        }
+        if hwcode:
+            info["hwcode"] = hwcode.group(1)
+        return info
+
+    def read_partition(self, name: str, out_path: str, progress_cb) -> bool:
+        layout, _log = self._read_layout()
+        size = _size_of(layout, name)
+        progress_cb(name, 0)
+        self._dump(name, out_path, size)
+        progress_cb(name, 100)
+        return True
+
+    def check_writes(self, items: list[tuple[str, str, int]]) -> None:
+        """Raise unless every ``(name, path, size)`` can be written and verified.
+
+        Writes nothing. The engine calls it before the first write, so that a
+        later partition can't stop a flash half-way for a predictable reason.
+        """
+        self._checked_layout(items)
+
+    def _checked_layout(self, items: list[tuple[str, str, int]]) -> GptLayout:
+        if not self._allow_write:
+            raise MtkError(
+                "writing is disabled: validate reading on this device first, "
+                "then set SRYATOOL_ENABLE_WRITE=1")
+        layout, _log = self._read_layout()
+        for name, path, size in items:
+            _check_image(layout, name, path, size)
+        return layout
+
+    def write_partition(self, name: str, path: str, size: int, progress_cb) -> bool:
+        """Write and verify by read-back; returns True only if both succeeded."""
+        layout = self._checked_layout([(name, path, size)])
+        length = os.path.getsize(path)
+        expected = _sha256(path, length)
+        partition_size = _size_of(layout, name)
+
+        progress_cb(name, 0)
+        self._mtk(["w", name, _cli_path(path)], WRITE_TIMEOUT)
+        progress_cb(name, 50)
+        try:
+            os.makedirs(self._work_dir, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
+                copy = os.path.join(folder, "readback.bin")
+                self._dump(name, copy, partition_size)
+                actual = _sha256(copy, length)
+        except Exception as exc:
+            raise MtkError(f"{name} was written but could not be verified: {exc}") from exc
+        if actual != expected:
+            raise MtkError(f"verification failed: {name} differs from {path}")
+        progress_cb(name, 100)
+        return True
+
+    def _read_layout(self) -> tuple[GptLayout, str]:
+        """Ask the device for its GPT; also return the command's log."""
+        os.makedirs(self._work_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
+            log = self._mtk(["gpt", _cli_path(folder)], INFO_TIMEOUT)
+            problem = "mtk saved no GPT file"
+            # File names differ between versions, so go by the content.
+            for entry in sorted(os.listdir(folder)):
+                with open(os.path.join(folder, entry), "rb") as handle:
+                    data = handle.read(4 * _CHUNK)
+                try:
+                    return parse_gpt(data), log
+                except MtkError as exc:
+                    problem = str(exc)
+        raise MtkError(f"could not read the partition table: {problem}\n{_tail(log)}")
+
+    def _dump(self, name: str, out_path: str, size: int) -> None:
+        target = _cli_path(out_path)
+        if os.path.exists(target):
+            os.unlink(target)  # a stale file must not pass for a new dump
+        log = self._mtk(["r", name, target], READ_TIMEOUT)
+        got = os.path.getsize(target) if os.path.isfile(target) else 0
+        if got != size:
+            raise MtkError(
+                f"short read of {name}: {got} of {size} bytes\n{_tail(log)}")
+
+    def _mtk(self, args: list[str], timeout: float) -> str:
+        os.makedirs(self._work_dir, exist_ok=True)
+        try:
+            result = self._run(
+                [*self._command, *args, *self._options],
+                cwd=self._work_dir,
+                stdin=subprocess.DEVNULL,  # never sit at a prompt
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                encoding="utf-8",
+                errors="replace",
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                timeout=timeout,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise MtkError(
+                f"mtk {args[0]} did not finish in {timeout} s; "
+                "reconnect the phone in BROM/Preloader mode") from exc
+        if result.returncode != 0:
+            raise MtkError(
+                f"mtk {args[0]} exited with {result.returncode}\n{_tail(result.stdout)}")
+        return result.stdout or ""
+
+
+def _cli_path(path: str) -> str:
+    path = os.path.abspath(path)
+    if "," in path:  # mtk reads a comma as a list of several files
+        raise MtkError(f"path must not contain a comma: {path}")
+    return path
+
+
+def _size_of(layout: GptLayout, name: str) -> int:
+    if not _SAFE_NAME.fullmatch(name):
+        raise MtkError(f"unsafe partition name: {name!r}")
+    if name.lower().startswith("preloader"):
+        # It lives in a boot region; addressing it has not been verified.
+        raise MtkError("reading or writing the preloader is not supported")
+    try:
+        return layout.partitions[name.lower()]
+    except KeyError:
+        raise MtkError(f"the device has no partition named {name}") from None
+
+
+def _check_image(layout: GptLayout, name: str, path: str, size: int) -> None:
+    actual = _size_of(layout, name)
+    _cli_path(path)
+    if size != actual:
+        raise MtkError(
+            f"{name}: the scatter says {size} bytes but the device has {actual}; "
+            "is this firmware for this device?")
+    if not os.path.isfile(path) or not os.path.getsize(path):
+        raise MtkError(f"{name}: image is missing or empty")
+    # mtk silently truncates an image to the partition size.
+    if os.path.getsize(path) > actual:
+        raise MtkError(f"{name}: image is larger than the partition")
+    with open(path, "rb") as handle:
+        if handle.read(4) == _SPARSE_MAGIC:
+            raise MtkError(
+                f"{name}: Android sparse images are not supported "
+                "(the write could not be verified)")
+
+
+def _sha256(path: str, length: int) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        remaining = length
+        while remaining:
+            chunk = handle.read(min(_CHUNK, remaining))
+            if not chunk:
+                raise MtkError(f"{path} is shorter than expected")
+            digest.update(chunk)
+            remaining -= len(chunk)
+    return digest.hexdigest()
+
+
+def _tail(log: str | None) -> str:
+    return "\n".join((log or "").strip().splitlines()[-5:])

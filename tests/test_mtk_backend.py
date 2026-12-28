@@ -1,0 +1,151 @@
+"""MtkBackend against a fake ``mtk`` command; real mtkclient is never run here."""
+
+import struct
+import subprocess
+import zlib
+from pathlib import Path
+
+import pytest
+
+from sryatool.core.types import Partition
+from sryatool.engines.mtk_backend import MtkBackend, MtkError, parse_gpt
+from sryatool.engines.mtk_engine import MtkEngine
+
+SS = 512
+SIZE = 8 * SS
+
+
+def make_gpt(names=("boot", "system"), sectors=8):
+    entries = bytearray(128 * 4)
+    for i, name in enumerate(names):
+        struct.pack_into("<16s16sQQQ72s", entries, i * 128, b"t" * 16, b"u" * 16,
+                         100 + i * sectors, 99 + (i + 1) * sectors, 0,
+                         name.encode("utf-16-le"))
+    header = bytearray(92)
+    struct.pack_into("<8sII", header, 0, b"EFI PART", 0x10000, 92)
+    struct.pack_into("<QQ", header, 24, 1, 2047)
+    struct.pack_into("<QIII", header, 72, 2, 4, 128, zlib.crc32(entries))
+    struct.pack_into("<I", header, 16, zlib.crc32(header))
+    return bytes(SS) + bytes(header).ljust(SS, b"\0") + bytes(entries)
+
+
+class FakeMtk:
+    def __init__(self):
+        self.flash = {"boot": bytes(SIZE), "system": bytes(SIZE)}
+        self.calls = []
+        self.fail = None  # "exit", "timeout", "short" or "ignore_write"
+
+    def __call__(self, argv, **kwargs):
+        cmd, args = argv[1], argv[2:]
+        self.calls.append(cmd)
+        if self.fail == "timeout":
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        if cmd == "gpt":
+            Path(args[0], "gpt_main.bin").write_bytes(make_gpt())
+        elif self.fail == "exit":
+            return subprocess.CompletedProcess(argv, 1, "DA error")
+        elif cmd == "r":
+            data = self.flash[args[0]]
+            Path(args[1]).write_bytes(data[:-1] if self.fail == "short" else data)
+        elif cmd == "w" and self.fail != "ignore_write":
+            image = Path(args[1]).read_bytes()
+            self.flash[args[0]] = image + self.flash[args[0]][len(image):]
+        return subprocess.CompletedProcess(argv, 0, "CPU: MT6769(Helio)\nHW code: 0x707\n")
+
+
+@pytest.fixture
+def fake():
+    return FakeMtk()
+
+
+def backend(fake, tmp_path, allow_write=True):
+    return MtkBackend(["mtk"], str(tmp_path / "work"), allow_write=allow_write, run=fake)
+
+
+def image(tmp_path, data=b"new image", name="boot.img"):
+    path = tmp_path / name
+    path.write_bytes(data)
+    return str(path)
+
+
+def part(name, size=SIZE):
+    return Partition(name, 0, size, 0, "EMMC_USER", True, f"{name}.img")
+
+
+def ignore(*args):
+    pass
+
+
+def test_read_info(fake, tmp_path):
+    info = backend(fake, tmp_path).read_info()
+    assert info == {"chipset": "MT6769", "storage": "eMMC 0.0 GiB", "hwcode": "0x707"}
+    assert fake.calls == ["gpt"]
+
+
+def test_parse_gpt_rejects_damage():
+    good = make_gpt()
+    assert parse_gpt(good).partitions == {"boot": SIZE, "system": SIZE}
+    for bad in (b"", good[:-1], good[:-1] + b"x", good.replace(b"EFI PART", b"EFI PARX")):
+        with pytest.raises(MtkError):
+            parse_gpt(bad)
+
+
+def test_write_is_verified_by_read_back(fake, tmp_path):
+    progress = []
+    assert backend(fake, tmp_path).write_partition(
+        "boot", image(tmp_path), SIZE, lambda *a: progress.append(a)) is True
+    assert fake.calls[-2:] == ["w", "r"]
+    assert progress[-1] == ("boot", 100)
+
+
+@pytest.mark.parametrize("fail", ["exit", "timeout", "short", "ignore_write"])
+def test_write_failures_raise(fake, tmp_path, fail):
+    fake.fail = fail
+    with pytest.raises(MtkError):
+        backend(fake, tmp_path).write_partition("boot", image(tmp_path), SIZE, ignore)
+
+
+@pytest.mark.parametrize("fail", ["exit", "timeout", "short"])
+def test_read_failures_raise(fake, tmp_path, fail):
+    fake.fail = fail
+    with pytest.raises(MtkError):
+        backend(fake, tmp_path).read_partition("boot", str(tmp_path / "d"), ignore)
+
+
+@pytest.mark.parametrize("name, data, size", [
+    ("vendor", b"x", SIZE),                    # not on the device
+    ("preloader", b"x", SIZE),                 # boot region
+    ("boot,system", b"x", SIZE),               # would be read as a list
+    ("boot", b"x", 2 * SIZE),                  # scatter for another layout
+    ("boot", bytes(SIZE + 1), SIZE),           # mtk would truncate it
+    ("boot", b"\x3a\xff\x26\xed" + b"x", SIZE),  # sparse
+])
+def test_unsafe_write_is_refused(fake, tmp_path, name, data, size):
+    with pytest.raises(MtkError):
+        backend(fake, tmp_path).write_partition(name, image(tmp_path, data), size, ignore)
+    assert "w" not in fake.calls
+
+
+def test_writing_is_disabled_by_default(fake, tmp_path):
+    with pytest.raises(MtkError, match="disabled"):
+        backend(fake, tmp_path, allow_write=False).write_partition(
+            "boot", image(tmp_path), SIZE, ignore)
+    assert fake.calls == []
+
+
+def test_engine_checks_every_partition_before_the_first_write(fake, tmp_path):
+    image(tmp_path)
+    image(tmp_path, b"\x3a\xff\x26\xed", "system.img")
+    result = MtkEngine(backend(fake, tmp_path)).flash(
+        [part("boot"), part("system")], ["boot", "system"], str(tmp_path), ignore)
+    assert not result.ok and "sparse" in result.error
+    assert result.written == [] and "w" not in fake.calls
+
+
+def test_engine_flash_and_backup_through_backend(fake, tmp_path):
+    image(tmp_path)
+    engine = MtkEngine(backend(fake, tmp_path))
+    saved = engine.backup([part("boot")], ["boot"], str(tmp_path / "bk"), ignore)
+    assert saved.ok, saved.error
+    result = engine.flash([part("boot")], ["boot"], str(tmp_path), ignore)
+    assert result.ok and result.written == ["boot"]
