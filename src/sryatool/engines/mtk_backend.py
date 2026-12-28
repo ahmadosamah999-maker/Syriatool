@@ -11,7 +11,10 @@ return value. Neither the exit code nor the log text is trusted as proof:
 
 * the layout comes from the GPT bytes saved by ``mtk gpt`` (CRC checked);
 * a dump must be exactly the partition's size;
-* a write is read back and its first ``len(image)`` bytes compared by SHA-256.
+* a write is read back and its first ``len(image)`` bytes compared by SHA-256;
+* an erased partition is sampled at its start, middle and end, and must be blank.
+
+Erasing is limited to ``SAFE_WIPE_PARTITIONS`` here as well as in the engine.
 """
 
 import contextlib
@@ -27,7 +30,8 @@ import threading
 import zlib
 from dataclasses import dataclass
 
-from sryatool.engines.mtk_engine import ReadCancelled
+from sryatool.engines.mtk_engine import ReadCancelled, unsafe_to_wipe
+from sryatool.scatter.parser import is_protected
 
 READ_TIMEOUT = 2 * 60 * 60  # seconds; large partitions are slow
 INFO_TIMEOUT = 3 * 60  # mtkclient waits for a device for as long as we let it
@@ -39,6 +43,7 @@ _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _CPU = re.compile(r"CPU:\s*(MT\d+[^\s(]*)")
 _HWCODE = re.compile(r"HW code:\s*(0x[0-9A-Fa-f]+)")
 _CHUNK = 1024 * 1024
+_SAMPLE = 1024 * 1024  # a multiple of any sector size
 
 
 class MtkError(RuntimeError):
@@ -50,6 +55,7 @@ class GptLayout:
     sector_size: int
     disk_size: int
     partitions: dict[str, int]  # lower-case name -> size in bytes
+    starts: dict[str, int]  # lower-case name -> byte offset on the storage
 
 
 def parse_gpt(data: bytes) -> GptLayout:
@@ -71,12 +77,18 @@ def parse_gpt(data: bytes) -> GptLayout:
     entries_lba, count, entry_size, entries_crc = struct.unpack_from("<QIII", header, 72)
     start = entries_lba * sector_size
     entries = data[start:start + count * entry_size]
+    missing = count * entry_size - len(entries)
+    if entry_size >= 128 and 0 < missing <= sector_size and missing % sector_size == 0:
+        # mtk saves 33 sectors, one short of the usual 128 entries on eMMC. They are
+        # normally unused; if they were not, the checksum below fails.
+        entries += bytes(missing)
     if entry_size < 128 or len(entries) != count * entry_size:
         raise MtkError("truncated GPT entry table")
     if zlib.crc32(entries) != entries_crc:
         raise MtkError("GPT entry table checksum mismatch")
 
     partitions: dict[str, int] = {}
+    starts: dict[str, int] = {}
     for offset in range(0, len(entries), entry_size):
         entry = entries[offset:offset + entry_size]
         if entry[:16] == bytes(16):
@@ -86,9 +98,11 @@ def parse_gpt(data: bytes) -> GptLayout:
         if name in partitions or last < first:
             raise MtkError(f"ambiguous or invalid GPT entry: {name!r}")
         partitions[name] = (last - first + 1) * sector_size
+        starts[name] = first * sector_size
     if not partitions:
         raise MtkError("the GPT lists no partitions")
-    return GptLayout(sector_size, (backup_lba + 1) * sector_size, partitions)
+    return GptLayout(sector_size, (backup_lba + 1) * sector_size, partitions,
+                     starts)
 
 
 def default_command() -> list[str] | None:
@@ -135,14 +149,14 @@ class MtkBackend:
             info["hwcode"] = hwcode.group(1)
         return info
 
-    def list_partitions(self) -> dict[str, int]:
-        """Read-only: name -> size of each partition ``read_partition`` accepts."""
+    def list_partitions(self) -> dict[str, tuple[int, int]]:
+        """Read-only: name -> (start, size) of what ``read_partition`` accepts."""
         with self._cancellable():
             layout, _log = self._read_layout()
         readable, refused = {}, []
         for name in layout.partitions:
             try:
-                readable[name] = _size_of(layout, name)
+                readable[name] = (layout.starts[name], _size_of(layout, name))
             except MtkError:
                 refused.append(name)
         if refused:
@@ -180,11 +194,21 @@ class MtkBackend:
         """
         self._checked_layout(items)
 
-    def _checked_layout(self, items: list[tuple[str, str, int]]) -> GptLayout:
+    @property
+    def writing_enabled(self) -> bool:
+        return self._allow_write
+
+    def _require_writing(self) -> None:
         if not self._allow_write:
             raise MtkError(
                 "writing is disabled: validate reading on this device first, "
                 "then set SRYATOOL_ENABLE_WRITE=1")
+
+    def _checked_layout(self, items: list[tuple[str, str, int]]) -> GptLayout:
+        self._require_writing()
+        refused = [name for name, _path, _size in items if is_protected(name)]
+        if refused:
+            raise MtkError(f"writing a protected partition: {', '.join(refused)}")
         layout, _log = self._read_layout()
         for name, path, size in items:
             _check_image(layout, name, path, size)
@@ -213,27 +237,85 @@ class MtkBackend:
         progress_cb(name, 100)
         return True
 
+    def erasable(self, names: list[str]) -> list[str]:
+        """Which of ``names`` the phone has; raises if any may not be erased.
+
+        Erases nothing. The engine calls it before the first erase.
+        """
+        self._require_erasable(names)
+        layout, _log = self._read_layout()
+        return [name for name in names if name in layout.partitions]
+
+    def erase_partition(self, name: str, progress_cb) -> bool:
+        """Erase and verify; the phone makes a new file system when it starts."""
+        self._require_erasable([name])
+        layout, _log = self._read_layout()
+        size = _size_of(layout, name)
+        progress_cb(name, 0)
+        self._mtk(["e", name], WRITE_TIMEOUT)
+        progress_cb(name, 50)
+        # mtk exits with 0 even when it prints "Failed to format".
+        for offset in _sample_offsets(size):
+            if not self._is_blank(name, offset, min(_SAMPLE, size)):
+                raise MtkError(f"erasing {name} failed: it still holds data at {offset:#x}")
+        progress_cb(name, 100)
+        return True
+
+    def _require_erasable(self, names: list[str]) -> None:
+        refused = unsafe_to_wipe(names)
+        if refused:
+            raise MtkError(f"erasing is not allowed for: {', '.join(map(repr, refused))}")
+        self._require_writing()
+
+    def _is_blank(self, name: str, offset: int, length: int) -> bool:
+        try:
+            with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
+                copy = os.path.join(folder, "sample.bin")
+                self._dump(name, copy, length,
+                           "--offset", hex(offset), "--length", hex(length))
+                with open(copy, "rb") as handle:
+                    data = handle.read()
+        except Exception as exc:
+            raise MtkError(f"{name} was erased but could not be verified: {exc}") from exc
+        # Erased flash reads as all zeros or all ones, depending on the chip.
+        return data in (bytes(length), b"\xff" * length)
+
     def _read_layout(self) -> tuple[GptLayout, str]:
         """Ask the device for its GPT; also return the command's log."""
         os.makedirs(self._work_dir, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
-            log = self._mtk(["gpt", _cli_path(folder)], INFO_TIMEOUT)
-            problem = "mtk saved no GPT file"
-            # File names differ between versions, so go by the content.
-            for entry in sorted(os.listdir(folder)):
-                with open(os.path.join(folder, entry), "rb") as handle:
-                    data = handle.read(4 * _CHUNK)
-                try:
-                    return parse_gpt(data), log
-                except MtkError as exc:
-                    problem = str(exc)
+        for path in self._saved_tables():
+            os.unlink(path)  # another phone's table must not pass for this one's
+        # mtk keeps its session (.state) in the folder given to "gpt" and, for the
+        # other commands, in the current one. Both must be the same folder, or the
+        # next command can't talk to a phone that already runs the DA.
+        try:
+            log = self._mtk(["gpt", _cli_path(self._work_dir)], INFO_TIMEOUT)
+        except MtkError:
+            # The session may be a previous phone's; the next try starts afresh.
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.join(self._work_dir, ".state"))
+            raise
+        problem = "mtk saved no GPT file"
+        for path in self._saved_tables():
+            with open(path, "rb") as handle:
+                data = handle.read(4 * _CHUNK)
+            try:
+                return parse_gpt(data), log
+            except MtkError as exc:
+                problem = str(exc)
         raise MtkError(f"could not read the partition table: {problem}\n{_tail(log)}")
 
-    def _dump(self, name: str, out_path: str, size: int) -> None:
+    def _saved_tables(self) -> list[str]:
+        """mtk's GPT files; their names differ between versions."""
+        return [os.path.join(self._work_dir, entry)
+                for entry in sorted(os.listdir(self._work_dir))
+                if "gpt" in entry.lower() and entry.lower().endswith(".bin")]
+
+    def _dump(self, name: str, out_path: str, size: int, *options: str) -> None:
         target = _cli_path(out_path)
         if os.path.exists(target):
             os.unlink(target)  # a stale file must not pass for a new dump
-        log = self._mtk(["r", name, target], READ_TIMEOUT)
+        log = self._mtk(["r", name, target, *options], READ_TIMEOUT)
         got = os.path.getsize(target) if os.path.isfile(target) else 0
         if got != size:
             raise MtkError(
@@ -326,6 +408,13 @@ def _size_of(layout: GptLayout, name: str) -> int:
         return layout.partitions[name.lower()]
     except KeyError:
         raise MtkError(f"the device has no partition named {name}") from None
+
+
+def _sample_offsets(size: int) -> list[int]:
+    """Where to look for leftovers: the start, the middle and the end."""
+    last = max(0, size - _SAMPLE)
+    middle = last // 2 // _SAMPLE * _SAMPLE
+    return sorted({0, middle, last})
 
 
 def _check_image(layout: GptLayout, name: str, path: str, size: int) -> None:

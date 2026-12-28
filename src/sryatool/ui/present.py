@@ -145,16 +145,17 @@ def report_file_name(info: DeviceInfo, now: datetime) -> str:
     return f"SryaTool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
 
 
-def is_selectable(partition: Partition, dead_boot: bool) -> bool:
+def why_locked(engine) -> str:
+    """Why this phone engine can't write, for the pages that do; "" if it can."""
+    if engine is None:
+        return tr("flash_no_engine")
+    return "" if getattr(engine, "writing_enabled", True) else tr("writing_locked")
+
+
+def is_selectable(partition: Partition) -> bool:
     """Whether the technician may tick this partition for flashing."""
-    if not partition.is_download or not partition.file_name:
-        return False
-    return dead_boot or not is_protected(partition.name)
-
-
-def is_default_selected(partition: Partition) -> bool:
-    """What "select all" ticks: never a protected partition."""
-    return is_selectable(partition, dead_boot=False)
+    return (partition.is_download and bool(partition.file_name)
+            and not is_protected(partition.name))
 
 
 def is_backup_default(name: str) -> bool:
@@ -177,6 +178,24 @@ def backup_result_lines(result) -> list[str]:
     if result.saved:
         lines.append(f"{tr('backup_count')}: {len(result.saved)} — "
                      f"{os.path.dirname(result.saved[0])}")
+    return lines
+
+
+def task_result_text(result) -> str:
+    """One line for a finished adb task."""
+    if result.ok:
+        return tr("task_ok")
+    reason = tr(f"status_{result.status}") if result.status else result.error
+    return f"{tr('task_failed')}: {reason}"
+
+
+def wipe_result_lines(result) -> list[str]:
+    """Outcome, then what was erased and what the phone does not have."""
+    lines = [tr("wipe_ok") if result.ok else f"{tr('wipe_failed')}: {result.error}"]
+    if result.erased:
+        lines.append(f"{tr('wipe_erased')}: {', '.join(result.erased)}")
+    if result.skipped:
+        lines.append(f"{tr('wipe_skipped')}: {', '.join(result.skipped)}")
     return lines
 
 

@@ -32,6 +32,7 @@ SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
+TASKS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "adb_tasks.json")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
@@ -114,7 +115,7 @@ def _self_check(app, window, folder: str) -> int:
     """Picture every page, so a build can be checked where nobody can look at it."""
     os.makedirs(folder, exist_ok=True)
     saved = []
-    for name in ("connect", "device_info", "backup", "mtk_flash", "logs", "settings"):
+    for name in window.page_names():
         window.goto(name)
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
@@ -159,6 +160,7 @@ def main() -> int:
         engines=engines, monitor=monitor, logbus=logbus,
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
         settings=settings, on_settings=apply_settings)
+    window.page("adb_tasks").load(TASKS_PATH)
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

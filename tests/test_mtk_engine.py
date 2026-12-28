@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from sryatool.core.types import DeviceMode, Partition
-from sryatool.engines.mtk_engine import MtkEngine
+from sryatool.engines.mtk_engine import SAFE_WIPE_PARTITIONS, MtkEngine
+from sryatool.scatter.parser import PROTECTED_PARTITIONS, is_protected
 
 
 class FakeBackend:
@@ -105,12 +106,6 @@ def test_plan_flash_drops_protected(mtk_parts):
     assert "preloader" not in names and "nvram" not in names
 
 
-def test_plan_flash_allows_protected_when_optin(mtk_parts):
-    eng = MtkEngine(backend=FakeBackend())
-    plan = eng.plan_flash(mtk_parts, ["preloader"], allow_protected=True)
-    assert [p.name for p in plan] == ["preloader"]
-
-
 def test_flash_writes_plan_in_scatter_order(mtk_parts, firmware_dir):
     progress = []
     res = MtkEngine(FakeBackend()).flash(
@@ -125,10 +120,13 @@ def test_flash_writes_plan_in_scatter_order(mtk_parts, firmware_dir):
     assert progress == [("boot", 100), ("system", 100)]
 
 
-def test_flash_writes_protected_only_with_optin(mtk_parts, firmware_dir):
-    res = MtkEngine(FakeBackend()).flash(
-        mtk_parts, ["preloader"], firmware_dir, ignore, allow_protected=True)
-    assert res.ok is True and res.written == ["preloader"]
+@pytest.mark.parametrize("name", [*sorted(PROTECTED_PARTITIONS), "nvram_a", "protect_f"])
+def test_a_protected_partition_is_never_flashed(tmp_path, name):
+    # Even if the firmware marks it as downloadable and ships an image for it.
+    (tmp_path / f"{name}.img").write_bytes(b"x")
+    res = MtkEngine(FakeBackend()).flash([part(name, 0)], [name], str(tmp_path), ignore)
+    assert res.ok is False and res.skipped == [name]
+    assert FakeBackend.writes == []
 
 
 def test_flash_aborts_on_missing_image(mtk_parts, tmp_path):
@@ -151,16 +149,15 @@ def test_flash_ignores_images_of_unselected_partitions(mtk_parts, firmware_dir):
     assert res.ok is True and res.written == ["boot"]
 
 
-@pytest.mark.parametrize("selected, allow, message", [
-    (["boot", "metadata"], False, "metadata"),      # not a download partition
-    (["nvram"], True, "nvram"),                      # protected, no image
-    (["boot", "vendor"], False, "vendor"),           # not in the scatter
-    (["preloader", "nvram"], False, "nothing"),      # all guarded away
-    ([], False, "nothing"),
+@pytest.mark.parametrize("selected, message", [
+    (["boot", "metadata"], "metadata"),      # not a download partition
+    (["boot", "vendor"], "vendor"),           # not in the scatter
+    (["preloader", "nvram"], "nothing"),      # all guarded away
+    ([], "nothing"),
 ])
-def test_flash_refuses_before_writing(mtk_parts, firmware_dir, selected, allow, message):
+def test_flash_refuses_before_writing(mtk_parts, firmware_dir, selected, message):
     res = MtkEngine(FakeBackend()).flash(
-        mtk_parts, selected, firmware_dir, ignore, allow_protected=allow)
+        mtk_parts, selected, firmware_dir, ignore)
     assert res.ok is False and message in res.error
     assert FakeBackend.writes == []
 
@@ -284,12 +281,6 @@ def test_flash_reports_skipped_protected_partitions(mtk_parts, firmware_dir):
     assert res.skipped == ["preloader"]
 
 
-def test_flash_skips_nothing_with_optin(mtk_parts, firmware_dir):
-    res = MtkEngine(FakeBackend()).flash(
-        mtk_parts, ["preloader"], firmware_dir, ignore, allow_protected=True)
-    assert res.ok is True and res.skipped == []
-
-
 def test_flash_refuses_oversized_image(mtk_parts, firmware_dir):
     (Path(firmware_dir) / "system.img").write_bytes(b"x" * (0x100000 + 1))
     res = MtkEngine(FakeBackend()).flash(
@@ -300,14 +291,93 @@ def test_flash_refuses_oversized_image(mtk_parts, firmware_dir):
 
 class ListingBackend(FakeBackend):
     def list_partitions(self):
-        return {"nvram": 0x500000, "boot": 0x2000000}
+        return {"nvram": (0x8000, 0x500000), "boot": (0x508000, 0x2000000)}
 
 
 def test_listed_partitions_can_be_backed_up_but_never_flashed(tmp_path):
     engine = MtkEngine(ListingBackend())
     parts = engine.list_partitions()
-    assert [(p.name, p.size) for p in parts] == [("nvram", 0x500000), ("boot", 0x2000000)]
+    assert [(p.name, p.start, p.size) for p in parts] == [
+        ("nvram", 0x8000, 0x500000), ("boot", 0x508000, 0x2000000)]
     assert engine.backup(parts, ["nvram", "boot"], str(tmp_path), lambda *a: None).ok
-    res = engine.flash(parts, ["nvram", "boot"], str(tmp_path), lambda *a: None,
-                       allow_protected=True)
+    res = engine.flash(parts, ["nvram", "boot"], str(tmp_path), lambda *a: None)
     assert not res.ok and FakeBackend.writes == []
+
+
+class ErasingBackend(FakeBackend):
+    """A careless one: it would erase whatever it is told to."""
+
+    def __init__(self, present=("cache", "userdata", "metadata"), fail_at=None):
+        super().__init__()
+        self.present, self.fail_at, self.erased = present, fail_at, []
+
+    def erasable(self, names):
+        return [n for n in names if n in self.present]
+
+    def erase_partition(self, name, progress_cb):
+        if name == self.fail_at:
+            raise OSError("USB disconnected")
+        self.erased.append(name)
+        progress_cb(name, 100)
+
+
+def test_the_safe_list_is_exactly_the_data_partitions():
+    assert SAFE_WIPE_PARTITIONS == ("cache", "userdata", "metadata")
+    assert not any(is_protected(name) for name in SAFE_WIPE_PARTITIONS)
+    assert not PROTECTED_PARTITIONS & set(SAFE_WIPE_PARTITIONS)
+
+
+def test_wipe_erases_only_what_was_asked_for():
+    backend = ErasingBackend()
+    result = MtkEngine(backend).wipe(["cache"], ignore)
+    assert result.ok and result.erased == ["cache"] == backend.erased
+
+
+@pytest.mark.parametrize("name", [*sorted(PROTECTED_PARTITIONS), "nvram_a", "frp",
+                                  "persist", "boot", "CACHE", "cache,nvram"])
+def test_wipe_refuses_the_whole_request_if_one_name_is_not_safe(name):
+    backend = ErasingBackend(present=("cache", name))
+    result = MtkEngine(backend).wipe(["cache", name], ignore)
+    assert not result.ok and name in result.error
+    assert backend.erased == [] and result.erased == []
+
+
+def test_wipe_still_obeys_is_protected_if_the_safe_list_is_ever_wrong(monkeypatch):
+    monkeypatch.setattr("sryatool.engines.mtk_engine.SAFE_WIPE_PARTITIONS",
+                        ("cache", "nvram"))
+    backend = ErasingBackend(present=("cache", "nvram"))
+    assert not MtkEngine(backend).wipe(["cache", "nvram"], ignore).ok
+    assert backend.erased == []
+
+
+@pytest.mark.parametrize("names", [["userdata"], ["metadata"], ["cache", "metadata"]])
+def test_userdata_and_metadata_go_together(names):
+    # metadata holds the keys of userdata: one without the other is unusable.
+    backend = ErasingBackend()
+    result = MtkEngine(backend).wipe(names, ignore)
+    assert not result.ok and "together" in result.error and backend.erased == []
+
+
+def test_wipe_skips_and_names_what_the_phone_does_not_have():
+    backend = ErasingBackend(present=("userdata",))
+    result = MtkEngine(backend).wipe(["cache", "userdata", "metadata"], ignore)
+    assert result.ok and result.erased == ["userdata"]
+    assert result.skipped == ["cache", "metadata"]
+
+
+@pytest.mark.parametrize("names, present", [([], ("cache",)), (["cache"], ())])
+def test_wiping_nothing_is_not_a_success(names, present):
+    assert not MtkEngine(ErasingBackend(present=present)).wipe(names, ignore).ok
+
+
+def test_wipe_failure_says_what_was_erased_before_it():
+    result = MtkEngine(ErasingBackend(fail_at="userdata")).wipe(
+        ["cache", "userdata", "metadata"], ignore)
+    assert not result.ok and result.erased == ["cache"]
+    assert "userdata" in result.error and "USB disconnected" in result.error
+
+
+def test_a_false_return_from_an_erase_is_a_failure():
+    backend = ErasingBackend()
+    backend.erase_partition = lambda name, cb: False
+    assert not MtkEngine(backend).wipe(["cache"], ignore).ok

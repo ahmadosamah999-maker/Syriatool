@@ -6,10 +6,11 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from sryatool.core.backup_worker import free_bytes
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_engine import FlashResult, ProgressCallback
 from sryatool.scatter.parser import validate_images
-from sryatool.ui.present import result_lines
+from sryatool.ui.present import result_lines, size_text
 from sryatool.ui.strings import tr
 
 try:
@@ -22,17 +23,16 @@ LineCallback = Callable[[str], None]
 
 def run_flash(engine, partitions: list[Partition], selected_names: list[str],
               firmware_dir: str, on_progress: ProgressCallback,
-              on_line: LineCallback, allow_protected: bool = False,
-              backup_dir: str | None = None) -> FlashResult:
+              on_line: LineCallback, backup_dir: str | None = None) -> FlashResult:
     """Back up (if ``backup_dir`` is given), then flash; never raises.
 
-    Images are checked first, so a bad one fails before a long dump. Nothing is
-    flashed unless the backup succeeded.
+    Whatever would stop the flash is looked for first, on the phone too, so it fails
+    before a long dump. Nothing is flashed unless the backup succeeded.
     """
     skipped: list[str] = []
     flashing = False
     try:
-        plan = engine.plan_flash(partitions, selected_names, allow_protected)
+        plan = engine.plan_flash(partitions, selected_names)
         names = [p.name for p in plan]
         skipped = list(dict.fromkeys(
             p.name for p in partitions
@@ -47,6 +47,14 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
             return result
 
         if backup_dir:
+            problem = engine.flash_problem(partitions, selected_names, firmware_dir)
+            needed, free = sum(p.size for p in plan), free_bytes(backup_dir)
+            if not problem and free < needed:
+                problem = f"{tr('disk_full')} ({size_text(needed)} / {size_text(free)})"
+            if problem:
+                result = FlashResult(False, [], problem, skipped)
+                on_line(result_lines(result)[0])
+                return result
             on_line(f"{tr('backup_started')}: {', '.join(names)}")
             backup = engine.backup(partitions, names, backup_dir, on_progress)
             if not backup.ok:
@@ -58,8 +66,7 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
 
         on_line(f"{tr('flash_started')}: {', '.join(names)}")
         flashing = True
-        result = engine.flash(partitions, selected_names, firmware_dir,
-                              on_progress, allow_protected)
+        result = engine.flash(partitions, selected_names, firmware_dir, on_progress)
     except Exception as exc:
         # After flash() has started, what reached the device is unknown.
         key = "flash_crashed" if flashing else "flash_not_started"
@@ -78,7 +85,6 @@ class FlashParams:
     partitions: list[Partition]
     selected_names: list[str]
     firmware_dir: str
-    allow_protected: bool = False
     backup_dir: str | None = None
 
 
@@ -102,4 +108,4 @@ if QObject is not None:
             self.finished.emit(run_flash(
                 self._engine, p.partitions, p.selected_names, p.firmware_dir,
                 on_progress=self.progress.emit, on_line=self.line.emit,
-                allow_protected=p.allow_protected, backup_dir=p.backup_dir))
+                backup_dir=p.backup_dir))

@@ -22,9 +22,9 @@ from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.scatter.parser import is_protected, parse_scatter
 from sryatool.ui.present import (
     describe_event,
-    is_default_selected,
     is_selectable,
     result_lines,
+    why_locked,
 )
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import start_in_thread
@@ -56,9 +56,6 @@ class MtkFlashPage(QWidget):
         self.all_button.clicked.connect(self.select_all)
         self.none_button = QPushButton(tr("select_none"))
         self.none_button.clicked.connect(self.select_none)
-        self.dead_boot = QCheckBox(tr("dead_boot"))
-        self.dead_boot.setObjectName("Danger")
-        self.dead_boot.toggled.connect(lambda _on: self._apply_guard())
         self.backup = QCheckBox(f"{tr('backup_first')} ({BACKUP_DIR})")
         self.backup.setChecked(True)
         self.flash_button = QPushButton(tr("flash_selected"))
@@ -88,7 +85,6 @@ class MtkFlashPage(QWidget):
         layout.addWidget(self.path_label)
         layout.addWidget(self.list, 2)
         layout.addLayout(selection)
-        layout.addWidget(self.dead_boot)
         layout.addWidget(self.backup)
         layout.addWidget(self.flash_button)
         layout.addWidget(self.current)
@@ -112,8 +108,7 @@ class MtkFlashPage(QWidget):
 
     def _reset_banner(self) -> None:
         self.banner.setStyleSheet("")
-        self.banner.setText(
-            tr("flash_no_engine") if self.engines.mtk is None else "")
+        self.banner.setText(why_locked(self.engines.mtk))
 
     def _pick_scatter(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
@@ -128,7 +123,6 @@ class MtkFlashPage(QWidget):
         self._partitions = []
         self._reset_banner()
         self.progress.setValue(0)
-        self.dead_boot.setChecked(False)  # opted into for one firmware only
         try:
             with open(path, encoding="utf-8-sig") as handle:
                 partitions = parse_scatter(handle.read())
@@ -143,13 +137,13 @@ class MtkFlashPage(QWidget):
         self.path_label.setText(path)
         for part in partitions:
             item = QListWidgetItem(_label(part))
-            item.setCheckState(Qt.CheckState.Checked if is_default_selected(part)
+            item.setCheckState(Qt.CheckState.Checked if is_selectable(part)
                                else Qt.CheckState.Unchecked)
             self.list.addItem(item)
         self._apply_guard()
 
     def select_all(self) -> None:
-        self._set_checks(is_default_selected)
+        self._set_checks(is_selectable)
 
     def select_none(self) -> None:
         self._set_checks(lambda _part: False)
@@ -162,10 +156,9 @@ class MtkFlashPage(QWidget):
 
     def _apply_guard(self) -> None:
         """Enable what may be ticked, and untick everything else."""
-        dead_boot = self.dead_boot.isChecked()
         for row, part in enumerate(self._partitions):
             item = self.list.item(row)
-            if is_selectable(part, dead_boot):
+            if is_selectable(part):
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled
                               | Qt.ItemFlag.ItemIsUserCheckable)
             else:
@@ -174,31 +167,29 @@ class MtkFlashPage(QWidget):
         self._update_controls()
 
     def selected_names(self) -> list[str]:
-        dead_boot = self.dead_boot.isChecked()
         return [
             part.name for row, part in enumerate(self._partitions)
             if self.list.item(row).checkState() == Qt.CheckState.Checked
-            and is_selectable(part, dead_boot)
+            and is_selectable(part)
         ]
 
     def _update_controls(self) -> None:
         idle = not self.busy
         for widget in (self.pick_button, self.list, self.all_button,
-                       self.none_button, self.dead_boot, self.backup):
+                       self.none_button, self.backup):
             widget.setEnabled(idle)
         self.flash_button.setEnabled(
-            idle and not self._device_busy and self.engines.mtk is not None
+            idle and not self._device_busy and not why_locked(self.engines.mtk)
             and bool(self.selected_names()))
 
     def start_flash(self) -> None:
         names = self.selected_names()
-        if self.busy or self._device_busy or self.engines.mtk is None or not names:
+        if self.busy or self._device_busy or why_locked(self.engines.mtk) or not names:
             return
         params = FlashParams(
             partitions=list(self._partitions),
             selected_names=names,
             firmware_dir=self._firmware_dir,
-            allow_protected=self.dead_boot.isChecked(),
             backup_dir=BACKUP_DIR if self.backup.isChecked() else None,
         )
         self._result = None
@@ -240,7 +231,6 @@ class MtkFlashPage(QWidget):
             self.banner.setText("\n".join(result_lines(result)))
         self.current.setText("")
         self.progress.setValue(0)
-        self.dead_boot.setChecked(False)  # the opt-in covers one flash only
         self._update_controls()
         self.busy_changed.emit(False)
 

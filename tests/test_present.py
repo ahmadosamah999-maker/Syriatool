@@ -15,7 +15,6 @@ from sryatool.ui.present import (
     device_report,
     engine_for,
     info_lines,
-    is_default_selected,
     is_selectable,
     report_file_name,
     result_lines,
@@ -28,18 +27,17 @@ def part(name, is_download=True, file_name="x.img"):
                      is_download=is_download, file_name=file_name)
 
 
-@pytest.mark.parametrize("partition, normal, dead_boot, default", [
-    (part("boot"), True, True, True),
-    (part("preloader"), False, True, False),
-    (part("seccfg"), False, True, False),
-    (part("userdata", is_download=False), False, False, False),
-    (part("nvram", is_download=False), False, False, False),
-    (part("vendor", file_name=None), False, False, False),
+@pytest.mark.parametrize("partition, selectable", [
+    (part("boot"), True),
+    (part("preloader"), False),
+    (part("seccfg"), False),
+    (part("userdata", is_download=False), False),
+    (part("nvram", is_download=False), False),
+    (part("nvram"), False),
+    (part("vendor", file_name=None), False),
 ])
-def test_partition_selection_rules(partition, normal, dead_boot, default):
-    assert is_selectable(partition, dead_boot=False) is normal
-    assert is_selectable(partition, dead_boot=True) is dead_boot
-    assert is_default_selected(partition) is default
+def test_partition_selection_rules(partition, selectable):
+    assert is_selectable(partition) is selectable
 
 
 def test_events_are_described_in_arabic_not_repr():
@@ -199,3 +197,13 @@ def test_size_text():
     assert size_text(512) == "1 KB"  # never shown as nothing
     assert size_text(5 * 1024 ** 2) == "5.0 MB"
     assert size_text(int(7.5 * 1024 ** 3)) == "7.5 GB"
+
+
+def test_task_result_text_explains_every_reason_no_phone_was_used():
+    from sryatool.engines.adb_engine import TaskResult
+    from sryatool.ui.present import task_result_text
+    assert task_result_text(TaskResult(True, 1)) == tr("task_ok")
+    for status in ("none", "unauthorized", "offline", "several"):
+        text = task_result_text(TaskResult(False, 0, status=status))
+        assert tr(f"status_{status}") in text
+    assert "boom" in task_result_text(TaskResult(False, 0, "boom"))

@@ -14,10 +14,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sryatool.ui.pages.adb_tasks import AdbTasksPage
 from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
 from sryatool.ui.pages.logs import LogsPage
+from sryatool.ui.pages.maintenance import MaintenancePage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
 from sryatool.ui.pages.settings import SettingsPage
 from sryatool.ui.strings import is_rtl, tr
@@ -25,12 +27,15 @@ from sryatool.ui.strings import is_rtl, tr
 _PAGES = {
     "connect": ConnectPage,
     "device_info": DeviceInfoPage,
+    "adb_tasks": AdbTasksPage,
     "backup": BackupPage,
+    "maintenance": MaintenancePage,
     "mtk_flash": MtkFlashPage,
     "logs": LogsPage,
     "settings": SettingsPage,
 }
-_DEVICE_PAGES = ("device_info", "backup", "mtk_flash")  # the ones that drive the phone
+# The ones that drive the phone.
+_DEVICE_PAGES = ("device_info", "adb_tasks", "backup", "maintenance", "mtk_flash")
 
 
 class MainWindow(QMainWindow):
@@ -100,6 +105,9 @@ class MainWindow(QMainWindow):
     def page(self, page_name: str) -> QWidget:
         """Return the named page; raise KeyError if there is no such page."""
         return self._pages[page_name]
+
+    def page_names(self) -> list[str]:
+        return list(self._pages)
 
     def handle_event(self, event) -> None:
         """Pass a monitor event to every page that follows the device."""

@@ -18,8 +18,8 @@ SS = 512
 SIZE = 8 * SS
 
 
-def make_gpt(names=("boot", "system"), sectors=8):
-    entries = bytearray(128 * 4)
+def make_gpt(names=("boot", "system"), sectors=8, count=16):
+    entries = bytearray(128 * count)
     for i, name in enumerate(names):
         struct.pack_into("<16s16sQQQ72s", entries, i * 128, b"t" * 16, b"u" * 16,
                          100 + i * sectors, 99 + (i + 1) * sectors, 0,
@@ -27,7 +27,7 @@ def make_gpt(names=("boot", "system"), sectors=8):
     header = bytearray(92)
     struct.pack_into("<8sII", header, 0, b"EFI PART", 0x10000, 92)
     struct.pack_into("<QQ", header, 24, 1, 2047)
-    struct.pack_into("<QIII", header, 72, 2, 4, 128, zlib.crc32(entries))
+    struct.pack_into("<QIII", header, 72, 2, count, 128, zlib.crc32(entries))
     struct.pack_into("<I", header, 16, zlib.crc32(header))
     return bytes(SS) + bytes(header).ljust(SS, b"\0") + bytes(entries)
 
@@ -250,7 +250,7 @@ def gpt_only(names):
 
 def test_list_partitions_only_reads_the_gpt(fake, tmp_path):
     assert backend(fake, tmp_path, allow_write=False).list_partitions() == {
-        "boot": SIZE, "system": SIZE}
+        "boot": (100 * SS, SIZE), "system": (108 * SS, SIZE)}
     assert fake.calls == ["gpt"]
 
 
@@ -258,7 +258,7 @@ def test_list_partitions_leaves_out_what_cannot_be_read_and_traces_it(tmp_path):
     traced = []
     device = MtkBackend(["mtk"], str(tmp_path / "work"),
                         run=gpt_only(("preloader_a", "boot", "a,b")), trace=traced.append)
-    assert device.list_partitions() == {"boot": SIZE}
+    assert device.list_partitions() == {"boot": (108 * SS, SIZE)}
     assert any("preloader_a" in text and "a,b" in text for text in traced)
 
 
@@ -271,3 +271,188 @@ def test_list_partitions_can_be_cancelled(tmp_path):
     with pytest.raises(ReadCancelled):
         device.list_partitions()
     assert time.monotonic() - started < 10
+
+
+class ErasablePhone:
+    """An mtk over a phone with user data; ``e`` really blanks, ``r`` really reads."""
+
+    def __init__(self, names=("nvram", "boot", "cache", "userdata", "metadata"),
+                 size=SIZE, blank=b"\0"):
+        self.names, self.size, self.blank = names, size, blank
+        self.flash = {name: b"\xa5" * size for name in names}
+        self.calls = []
+        self.erase = lambda name: self.blank * self.size
+
+    def __call__(self, argv, **kwargs):
+        cmd, args = argv[1], argv[2:]
+        self.calls.append((cmd, *args[:1]))
+        if cmd == "gpt":
+            Path(args[0], "gpt.bin").write_bytes(make_gpt(self.names, self.size // SS))
+        elif cmd == "e":
+            self.flash[args[0]] = self.erase(args[0])
+        elif cmd == "r":
+            options = dict(zip(args[2::2], args[3::2]))
+            start = int(options.get("--offset", "0"), 16)
+            length = int(options.get("--length", hex(self.size)), 16)
+            Path(args[1]).write_bytes(self.flash[args[0]][start:start + length])
+        return subprocess.CompletedProcess(argv, 0, "")  # 0 even when it failed
+
+    def did(self, cmd):
+        return [call[1] for call in self.calls if call[0] == cmd]
+
+
+@pytest.mark.parametrize("blank", [b"\0", b"\xff"])
+def test_erase_blanks_the_partition_and_nothing_else(tmp_path, blank):
+    phone = ErasablePhone(blank=blank)
+    progress = []
+    backend(phone, tmp_path).erase_partition("cache", lambda *a: progress.append(a))
+    assert phone.did("e") == ["cache"]
+    assert progress[0] == ("cache", 0) and progress[-1] == ("cache", 100)
+
+
+def test_erase_that_mtk_reports_as_done_but_did_nothing_raises(tmp_path):
+    phone = ErasablePhone()
+    phone.erase = lambda name: phone.flash[name]
+    with pytest.raises(MtkError, match="still holds data"):
+        backend(phone, tmp_path).erase_partition("cache", ignore)
+
+
+@pytest.mark.parametrize("kept", ["middle", "end"])
+def test_erase_that_stopped_part_way_raises(tmp_path, kept):
+    size = 8 * 1024 * 1024
+    phone = ErasablePhone(names=("cache",), size=size)
+    done = size // 4 if kept == "middle" else size - SS
+    phone.erase = lambda name: bytes(done) + b"\xa5" * (size - done)
+    with pytest.raises(MtkError, match="still holds data"):
+        backend(phone, tmp_path).erase_partition("cache", ignore)
+
+
+def test_a_large_partition_is_sampled_rather_than_read_whole(tmp_path):
+    phone = ErasablePhone(names=("userdata",), size=16 * 1024 * 1024)
+    sizes = []
+
+    def run(argv, **kwargs):
+        result = phone(argv, **kwargs)
+        if argv[1] == "r":
+            sizes.append(Path(argv[3]).stat().st_size)
+        return result
+
+    backend(run, tmp_path).erase_partition("userdata", ignore)
+    assert sizes == [1024 * 1024] * 3
+
+
+PROTECTED = ["preloader", "nvram", "nvdata", "protect1", "protect2", "nvcfg",
+             "proinfo", "seccfg"]
+
+
+@pytest.mark.parametrize("name", [
+    *PROTECTED, "nvram_a", "NVRAM", "frp", "persist", "boot", "super", "vbmeta", "gpt",
+    "cache,nvram", "cache ", "", "Cache"])
+def test_erase_refuses_everything_off_the_safe_list(tmp_path, name):
+    phone = ErasablePhone(names=("cache", *PROTECTED, "frp", "persist", "boot"), size=SS)
+    with pytest.raises(MtkError, match="not allowed"):
+        backend(phone, tmp_path).erase_partition(name, ignore)
+    with pytest.raises(MtkError, match="not allowed"):
+        backend(phone, tmp_path).erasable(["cache", name])
+    assert phone.calls == []
+
+
+def test_erase_is_disabled_by_default(tmp_path):
+    phone = ErasablePhone()
+    device = backend(phone, tmp_path, allow_write=False)
+    with pytest.raises(MtkError, match="disabled"):
+        device.erase_partition("cache", ignore)
+    with pytest.raises(MtkError, match="disabled"):
+        device.erasable(["cache"])
+    assert phone.calls == []
+
+
+def test_erasable_tells_what_the_phone_has_without_erasing(tmp_path):
+    phone = ErasablePhone(names=("boot", "userdata"))
+    assert backend(phone, tmp_path).erasable(["cache", "userdata"]) == ["userdata"]
+    assert phone.calls == [("gpt", phone.calls[0][1])]
+
+
+def test_erasing_a_partition_the_phone_lacks_raises(tmp_path):
+    phone = ErasablePhone(names=("boot",))
+    with pytest.raises(MtkError, match="no partition"):
+        backend(phone, tmp_path).erase_partition("cache", ignore)
+    assert phone.did("e") == []
+
+
+# --- what the pinned mtkclient really does (checked against its source) -------
+
+def test_the_table_mtk_saves_for_emmc_lacks_its_last_sector():
+    # mtk saves 33 sectors, but 128 entries end at sector 34. The missing entries
+    # are unused, which the table's own checksum proves.
+    full = make_gpt(count=128)
+    assert len(full) == 34 * SS
+    assert parse_gpt(full[:33 * SS]).partitions == {"boot": SIZE, "system": SIZE}
+
+
+def test_a_missing_sector_that_held_a_partition_is_still_refused():
+    names = [f"p{i}" for i in range(126)]  # reaches into the last sector
+    with pytest.raises(MtkError, match="checksum"):
+        parse_gpt(make_gpt(names, count=128)[:33 * SS])
+
+
+class SessionMtk(FakeMtk):
+    """Keeps its session like mtk: a ``.state`` file in the folder given to ``gpt``,
+    else in the current one. Without it, a phone already running the DA is lost."""
+
+    def __init__(self):
+        super().__init__()
+        self.phone_in_da = False
+
+    def __call__(self, argv, **kwargs):
+        folder = Path(argv[2] if argv[1] == "gpt" else kwargs["cwd"])
+        if self.phone_in_da and not (folder / ".state").exists():
+            return subprocess.CompletedProcess(argv, 1, "Please disconnect and reconnect.")
+        (folder / ".state").write_text("{}")
+        self.phone_in_da = True
+        return super().__call__(argv, **kwargs)
+
+
+def test_one_connection_serves_a_whole_backup_and_flash(tmp_path):
+    image(tmp_path)
+    phone = SessionMtk()
+    engine = MtkEngine(backend(phone, tmp_path))
+    saved = engine.backup([part("boot"), part("system")], ["boot", "system"],
+                          str(tmp_path / "bk"), ignore)
+    assert saved.ok, saved.error
+    result = engine.flash([part("boot")], ["boot"], str(tmp_path), ignore)
+    assert result.ok, result.error
+
+
+def test_a_table_left_from_another_phone_is_never_used(fake, tmp_path):
+    device = backend(fake, tmp_path)
+    device.read_info()
+
+    def silent(argv, **kwargs):  # exits with 0 but saves nothing
+        return subprocess.CompletedProcess(argv, 0, "")
+
+    device._run = silent
+    with pytest.raises(MtkError, match="partition table"):
+        device.read_info()
+
+
+def test_a_failed_connection_forgets_the_old_session(tmp_path):
+    # Otherwise the next phone is taken for the previous one until it is deleted by hand.
+    state = tmp_path / "work" / ".state"
+    state.parent.mkdir()
+    state.write_text("{}")
+
+    def lost(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 1, "no answer")
+
+    with pytest.raises(MtkError):
+        backend(lost, tmp_path).read_info()
+    assert not state.exists()
+
+
+@pytest.mark.parametrize("name", ["nvram", "nvdata", "proinfo", "seccfg", "protect1"])
+def test_writing_a_protected_partition_is_refused(tmp_path, name):
+    phone = ErasablePhone(names=(name,))
+    with pytest.raises(MtkError, match="protected"):
+        backend(phone, tmp_path).write_partition(name, image(tmp_path), SIZE, ignore)
+    assert phone.calls == []

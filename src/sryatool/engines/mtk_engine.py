@@ -1,4 +1,4 @@
-"""MediaTek flash-mode info, backup and guarded flash-from-scatter."""
+"""MediaTek flash-mode info, backup, guarded flash-from-scatter and data wipe."""
 
 import contextlib
 import os
@@ -12,8 +12,18 @@ from sryatool.scatter.parser import is_protected, validate_images
 
 ProgressCallback = Callable[[str, int], None]
 
+# The only partitions that may ever be erased. All hold data that Android recreates
+# at the next start; none holds identity, boot code or a lock (frp, persist, ...).
+SAFE_WIPE_PARTITIONS = ("cache", "userdata", "metadata")
+
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+def unsafe_to_wipe(names: list[str]) -> list[str]:
+    """The names that may not be erased; exact match only, nothing is normalized."""
+    return [name for name in names
+            if name not in SAFE_WIPE_PARTITIONS or is_protected(name)]
 
 
 class ReadCancelled(Exception):
@@ -35,8 +45,8 @@ class MtkBackend(Protocol):
     def read_info(self) -> dict:
         """Return "chipset" and "storage"; other keys end up in ``extra``."""
 
-    def list_partitions(self) -> dict[str, int]:
-        """Return name -> size in bytes of every partition that can be read."""
+    def list_partitions(self) -> dict[str, tuple[int, int]]:
+        """Return name -> (start, size) in bytes of every readable partition."""
 
     def read_partition(self, name: str, out_path: str,
                        progress_cb: ProgressCallback) -> None:
@@ -46,13 +56,19 @@ class MtkBackend(Protocol):
                         progress_cb: ProgressCallback) -> None:
         """Write the image at ``path``; ``size`` is the partition size."""
 
+    def erasable(self, names: list[str]) -> list[str]:
+        """Return those the phone has; raise if erasing any is not allowed."""
+
+    def erase_partition(self, name: str, progress_cb: ProgressCallback) -> None:
+        """Erase the whole partition and check that it is blank."""
+
 
 @dataclass
 class FlashResult:
     ok: bool
     written: list[str]
     error: str | None = None
-    skipped: list[str] = field(default_factory=list)  # protected, not opted in
+    skipped: list[str] = field(default_factory=list)  # protected, never written
 
 
 @dataclass
@@ -60,6 +76,14 @@ class BackupResult:
     ok: bool
     saved: list[str]
     error: str | None = None
+
+
+@dataclass
+class WipeResult:
+    ok: bool
+    erased: list[str]
+    error: str | None = None
+    skipped: list[str] = field(default_factory=list)  # not on this phone
 
 
 class MtkEngine:
@@ -92,33 +116,35 @@ class MtkEngine:
         """The phone's own partitions, to pass to ``backup``; raises on failure.
 
         They carry no image and are not downloadable, so ``flash`` refuses them.
-        ``start`` is not known here and stays 0.
         """
-        return [Partition(name=name, start=0, size=size, index=index, region="",
+        return [Partition(name=name, start=start, size=size, index=index, region="",
                           is_download=False, file_name=None)
-                for index, (name, size)
+                for index, (name, (start, size))
                 in enumerate(self._backend.list_partitions().items())]
 
-    def plan_flash(self, partitions: list[Partition], selected_names: list[str],
-                   allow_protected: bool = False) -> list[Partition]:
-        """Return the partitions that would be written, in scatter order."""
-        selected = set(selected_names)
-        return [
-            p for p in partitions
-            if p.name in selected and (allow_protected or not is_protected(p.name))
-        ]
+    @property
+    def writing_enabled(self) -> bool:
+        return getattr(self._backend, "writing_enabled", True)
+
+    def plan_flash(self, partitions: list[Partition],
+                   selected_names: list[str]) -> list[Partition]:
+        """Return the partitions that would be written, in scatter order.
+
+        Protected ones are never among them, and there is no option to add them.
+        """
+        return [p for p in partitions
+                if p.name in selected_names and not is_protected(p.name)]
 
     def backup(self, partitions: list[Partition], selected_names: list[str],
                out_dir: str, progress_cb: ProgressCallback) -> BackupResult:
         """Dump every selected partition into a new folder under ``out_dir``.
 
-        Protected partitions are included: reading them is harmless, and a
-        dead-boot flash must not overwrite one that was never saved.
+        Protected partitions are included: reading them is harmless.
         """
         saved: list[str] = []
         current = None
         try:
-            plan = self.plan_flash(partitions, selected_names, allow_protected=True)
+            plan = [p for p in partitions if p.name in selected_names]
             problem = _selection_problem(partitions, selected_names, plan)
             if problem:
                 return BackupResult(False, saved, problem)
@@ -148,9 +174,31 @@ class MtkEngine:
             return BackupResult(False, saved, f"{where}: {_describe(exc)}")
         return BackupResult(True, saved)
 
+    def flash_problem(self, partitions: list[Partition], selected_names: list[str],
+                      firmware_dir: str) -> str | None:
+        """Why ``flash`` would refuse this, or None. Asks the phone; writes nothing."""
+        plan = self.plan_flash(partitions, selected_names)
+        problem = _selection_problem(partitions, selected_names, plan)
+        if problem:
+            return problem
+        # Refused rather than skipped, so success means all was written.
+        refused = [p.name for p in plan if not p.is_download]
+        if refused:
+            return f"not downloadable according to the scatter: {', '.join(refused)}"
+        problems = validate_images(plan, firmware_dir)
+        if problems:
+            return "; ".join(problems)
+        check = getattr(self._backend, "check_writes", None)
+        if check is not None:
+            try:
+                check([(p.name, os.path.join(firmware_dir, p.file_name), p.size)
+                       for p in plan])
+            except Exception as exc:
+                return _describe(exc)
+        return None
+
     def flash(self, partitions: list[Partition], selected_names: list[str],
-              firmware_dir: str, progress_cb: ProgressCallback,
-              allow_protected: bool = False) -> FlashResult:
+              firmware_dir: str, progress_cb: ProgressCallback) -> FlashResult:
         """Write the planned partitions; nothing is written if any check fails."""
         written: list[str] = []
         skipped: list[str] = []
@@ -160,26 +208,14 @@ class MtkEngine:
             return FlashResult(False, written, error, skipped)
 
         try:
-            plan = self.plan_flash(partitions, selected_names, allow_protected)
+            plan = self.plan_flash(partitions, selected_names)
             planned = {p.name for p in plan}
             skipped = list(dict.fromkeys(
                 p.name for p in partitions
                 if p.name in selected_names and p.name not in planned))
-            problem = _selection_problem(partitions, selected_names, plan)
+            problem = self.flash_problem(partitions, selected_names, firmware_dir)
             if problem:
                 return failed(problem)
-            # Refused rather than skipped, so success means all was written.
-            refused = [p.name for p in plan if not p.is_download]
-            if refused:
-                return failed(
-                    f"not downloadable according to the scatter: {', '.join(refused)}")
-            problems = validate_images(plan, firmware_dir)
-            if problems:
-                return failed("; ".join(problems))
-            check = getattr(self._backend, "check_writes", None)
-            if check is not None:
-                check([(p.name, os.path.join(firmware_dir, p.file_name), p.size)
-                       for p in plan])
 
             for part in plan:
                 current = part.name
@@ -193,6 +229,42 @@ class MtkEngine:
                      if current else "flash failed")
             return failed(f"{where}: {_describe(exc)}")
         return FlashResult(True, written, skipped=skipped)
+
+    def wipe(self, names: list[str], progress_cb: ProgressCallback) -> WipeResult:
+        """Erase data partitions, for a phone that hangs at its logo.
+
+        One name outside ``SAFE_WIPE_PARTITIONS`` refuses the whole request.
+        Partitions the phone does not have are skipped (many have no cache).
+        """
+        erased: list[str] = []
+        skipped: list[str] = []
+        current = None
+
+        def failed(error: str) -> WipeResult:
+            return WipeResult(False, erased, error, skipped)
+
+        refused = unsafe_to_wipe(names)
+        if refused:
+            return failed(f"erasing is not allowed for: {', '.join(refused)}")
+        # metadata holds the keys of userdata, so Android resets both or neither.
+        if ("userdata" in names) != ("metadata" in names):
+            return failed("userdata and metadata must be erased together")
+        try:
+            present = self._backend.erasable(list(names))
+            skipped = [name for name in names if name not in present]
+            plan = [name for name in names if name in present]
+            if not plan:
+                return failed("nothing to erase: no such partition on this phone")
+            for name in plan:
+                current = name
+                if self._backend.erase_partition(name, progress_cb) is False:
+                    raise RuntimeError("the device rejected the erase")
+                erased.append(name)
+        except Exception as exc:
+            where = (f"erasing {current} failed (it may be partly erased)"
+                     if current else "nothing was erased")
+            return failed(f"{where}: {_describe(exc)}")
+        return WipeResult(True, erased, skipped=skipped)
 
     def _new_backup_folder(self, out_dir: str) -> str:
         info = self.read_info()

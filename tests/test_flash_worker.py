@@ -7,6 +7,7 @@ import pytest
 from sryatool.core.flash_worker import run_flash
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_engine import MtkEngine
+from sryatool.ui.strings import tr
 
 
 class FakeBackend:
@@ -89,13 +90,26 @@ def test_backup_of_the_planned_names_runs_before_writing(
                              ("write", "boot"), ("write", "system")]
 
 
-def test_dead_boot_opt_in_is_passed_to_backup_and_flash(
+def test_what_the_phone_would_refuse_is_found_before_the_long_backup(
         firmware_dir, mtk_parts, tmp_path):
+    class Locked(FakeBackend):
+        def check_writes(self, items):
+            raise OSError("writing is disabled")
+
+    backend = Locked()
+    res, events = run(backend, mtk_parts, ["boot"], firmware_dir,
+                      backup_dir=str(tmp_path / "backups"))
+    assert res.ok is False and "writing is disabled" in res.error
+    assert backend.calls == [] and not (tmp_path / "backups").exists()
+    assert any("writing is disabled" in line for line in lines(events))
+
+
+def test_a_backup_that_does_not_fit_stops_the_flash_before_it_starts(
+        firmware_dir, mtk_parts, tmp_path, monkeypatch):
+    monkeypatch.setattr("sryatool.core.flash_worker.free_bytes", lambda _path: 0x100000 - 1)
     backend = FakeBackend()
-    res, _ = run(backend, mtk_parts, ["preloader"], firmware_dir,
-                 allow_protected=True, backup_dir=str(tmp_path / "backups"))
-    assert res.ok is True
-    assert backend.calls == [("read", "preloader"), ("write", "preloader")]
+    res, _events = run(backend, mtk_parts, ["boot"], firmware_dir, backup_dir=str(tmp_path))
+    assert res.ok is False and tr("disk_full") in res.error and backend.calls == []
 
 
 def test_failed_backup_aborts_the_flash(firmware_dir, mtk_parts, tmp_path):

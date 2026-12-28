@@ -1,4 +1,4 @@
-; UNRUN: written for Inno Setup 6.5 or later, needed by Arabic.isl (CI pins 6.7.1); never compiled.
+; Needs Inno Setup 6.5 or later, for Arabic.isl (CI pins 6.7.1). Compiled by CI; never installed yet.
 ; Wraps the PyInstaller one-folder build (dist\SryaTool) into one Setup.exe.
 ; Build the folder first (packaging\build.bat). Paths are relative to this file.
 ; The installer sets no environment variables: device writes stay disabled.
