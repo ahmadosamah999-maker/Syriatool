@@ -7,21 +7,39 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 from sryatool.core.types import DeviceInfo, DeviceMode
 
 
+class _Ending(QObject):
+    """Tidies up after a worker's thread, on the thread of the page that owns it."""
+
+    def __init__(self, owner: QObject, thread: QThread, on_done: Callable[[], None]):
+        super().__init__(owner)
+        self._thread = thread
+        self._on_done = on_done
+
+    @Slot()
+    def run(self) -> None:
+        # ``finished`` is emitted by a thread that is still shutting down; freeing
+        # it or its worker now would abort the whole program.
+        self._thread.wait()
+        try:
+            self._on_done()
+        finally:
+            self._thread.deleteLater()
+            self.deleteLater()
+
+
 def start_in_thread(worker: QObject, owner: QObject,
                     on_done: Callable[[], None]) -> QThread:
     """Start ``worker.run`` on a new thread that ends when the worker finishes.
 
-    ``on_done`` runs once the thread has ended. The caller must connect to the
-    worker's signals first, and keep a reference to both the worker and the
-    returned thread until ``on_done``.
+    ``on_done`` runs on the owner's thread once the new thread has ended. The
+    caller must connect to the worker's signals first, and keep a reference to the
+    worker until ``on_done``: dropping that reference is what deletes the worker.
     """
     thread = QThread(owner)
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
     worker.finished.connect(thread.quit)
-    thread.finished.connect(worker.deleteLater)
-    thread.finished.connect(thread.deleteLater)
-    thread.finished.connect(on_done)
+    thread.finished.connect(_Ending(owner, thread, on_done).run)
     thread.start()
     return thread
 
