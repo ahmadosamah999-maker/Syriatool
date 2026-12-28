@@ -31,6 +31,7 @@ import zlib
 from dataclasses import dataclass
 
 from sryatool.engines.mtk_engine import ReadCancelled, unsafe_to_wipe
+from sryatool.scatter.parser import is_protected
 
 READ_TIMEOUT = 2 * 60 * 60  # seconds; large partitions are slow
 INFO_TIMEOUT = 3 * 60  # mtkclient waits for a device for as long as we let it
@@ -76,6 +77,11 @@ def parse_gpt(data: bytes) -> GptLayout:
     entries_lba, count, entry_size, entries_crc = struct.unpack_from("<QIII", header, 72)
     start = entries_lba * sector_size
     entries = data[start:start + count * entry_size]
+    missing = count * entry_size - len(entries)
+    if entry_size >= 128 and 0 < missing <= sector_size and missing % sector_size == 0:
+        # mtk saves 33 sectors, one short of the usual 128 entries on eMMC. They are
+        # normally unused; if they were not, the checksum below fails.
+        entries += bytes(missing)
     if entry_size < 128 or len(entries) != count * entry_size:
         raise MtkError("truncated GPT entry table")
     if zlib.crc32(entries) != entries_crc:
@@ -188,6 +194,10 @@ class MtkBackend:
         """
         self._checked_layout(items)
 
+    @property
+    def writing_enabled(self) -> bool:
+        return self._allow_write
+
     def _require_writing(self) -> None:
         if not self._allow_write:
             raise MtkError(
@@ -196,6 +206,9 @@ class MtkBackend:
 
     def _checked_layout(self, items: list[tuple[str, str, int]]) -> GptLayout:
         self._require_writing()
+        refused = [name for name, _path, _size in items if is_protected(name)]
+        if refused:
+            raise MtkError(f"writing a protected partition: {', '.join(refused)}")
         layout, _log = self._read_layout()
         for name, path, size in items:
             _check_image(layout, name, path, size)
@@ -270,18 +283,33 @@ class MtkBackend:
     def _read_layout(self) -> tuple[GptLayout, str]:
         """Ask the device for its GPT; also return the command's log."""
         os.makedirs(self._work_dir, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
-            log = self._mtk(["gpt", _cli_path(folder)], INFO_TIMEOUT)
-            problem = "mtk saved no GPT file"
-            # File names differ between versions, so go by the content.
-            for entry in sorted(os.listdir(folder)):
-                with open(os.path.join(folder, entry), "rb") as handle:
-                    data = handle.read(4 * _CHUNK)
-                try:
-                    return parse_gpt(data), log
-                except MtkError as exc:
-                    problem = str(exc)
+        for path in self._saved_tables():
+            os.unlink(path)  # another phone's table must not pass for this one's
+        # mtk keeps its session (.state) in the folder given to "gpt" and, for the
+        # other commands, in the current one. Both must be the same folder, or the
+        # next command can't talk to a phone that already runs the DA.
+        try:
+            log = self._mtk(["gpt", _cli_path(self._work_dir)], INFO_TIMEOUT)
+        except MtkError:
+            # The session may be a previous phone's; the next try starts afresh.
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.join(self._work_dir, ".state"))
+            raise
+        problem = "mtk saved no GPT file"
+        for path in self._saved_tables():
+            with open(path, "rb") as handle:
+                data = handle.read(4 * _CHUNK)
+            try:
+                return parse_gpt(data), log
+            except MtkError as exc:
+                problem = str(exc)
         raise MtkError(f"could not read the partition table: {problem}\n{_tail(log)}")
+
+    def _saved_tables(self) -> list[str]:
+        """mtk's GPT files; their names differ between versions."""
+        return [os.path.join(self._work_dir, entry)
+                for entry in sorted(os.listdir(self._work_dir))
+                if "gpt" in entry.lower() and entry.lower().endswith(".bin")]
 
     def _dump(self, name: str, out_path: str, size: int, *options: str) -> None:
         target = _cli_path(out_path)

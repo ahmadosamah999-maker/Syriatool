@@ -145,16 +145,17 @@ def report_file_name(info: DeviceInfo, now: datetime) -> str:
     return f"SryaTool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
 
 
-def is_selectable(partition: Partition, dead_boot: bool) -> bool:
+def why_locked(engine) -> str:
+    """Why this phone engine can't write, for the pages that do; "" if it can."""
+    if engine is None:
+        return tr("flash_no_engine")
+    return "" if getattr(engine, "writing_enabled", True) else tr("writing_locked")
+
+
+def is_selectable(partition: Partition) -> bool:
     """Whether the technician may tick this partition for flashing."""
-    if not partition.is_download or not partition.file_name:
-        return False
-    return dead_boot or not is_protected(partition.name)
-
-
-def is_default_selected(partition: Partition) -> bool:
-    """What "select all" ticks: never a protected partition."""
-    return is_selectable(partition, dead_boot=False)
+    return (partition.is_download and bool(partition.file_name)
+            and not is_protected(partition.name))
 
 
 def is_backup_default(name: str) -> bool:

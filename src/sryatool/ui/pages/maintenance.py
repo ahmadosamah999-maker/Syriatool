@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from sryatool.core.wipe_worker import WipeWorker
 from sryatool.engines.mtk_engine import SAFE_WIPE_PARTITIONS
 from sryatool.ui.confirm import confirm
-from sryatool.ui.present import describe_event, wipe_result_lines
+from sryatool.ui.present import describe_event, why_locked, wipe_result_lines
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import start_in_thread
 
@@ -50,7 +50,7 @@ class MaintenancePage(QWidget):
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(2000)
-        self.banner = QLabel(tr("flash_no_engine") if engines.mtk is None else "")
+        self.banner = QLabel(why_locked(engines.mtk))
         self.banner.setWordWrap(True)
 
         layout = QVBoxLayout(self)
@@ -82,10 +82,10 @@ class MaintenancePage(QWidget):
         self.cache_only.setEnabled(idle)
         self.full_reset.setEnabled(idle)
         self.wipe_button.setEnabled(
-            idle and not self._device_busy and self.engines.mtk is not None)
+            idle and not self._device_busy and not why_locked(self.engines.mtk))
 
     def start_wipe(self) -> None:
-        if self.busy or self._device_busy or self.engines.mtk is None:
+        if self.busy or self._device_busy or why_locked(self.engines.mtk):
             return
         names = self.names()
         text = f"{tr('wipe_confirm')}\n{', '.join(names)}"

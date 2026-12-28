@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# UNRUN: written for PyInstaller on Windows; never executed.
+# Built and started by .github/workflows/build-windows.yml.
 # One-folder build: dist/SryaTool/{SryaTool.exe, mtk.exe, _internal/}
 import os
 import shutil

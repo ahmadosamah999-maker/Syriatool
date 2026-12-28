@@ -120,21 +120,12 @@ def test_flash_page_never_preselects_protected(
     item = page.list.item(row)
     enabled = Qt.ItemFlag.ItemIsEnabled
 
-    # Dead-boot off: greyed out, and even a forced tick is not flashed.
+    # Greyed out, and even a forced tick is not flashed.
     assert not item.flags() & enabled
     item.setCheckState(Qt.CheckState.Checked)
     assert "preloader" not in page.selected_names()
-
-    page.dead_boot.setChecked(True)
     page.select_all()
     assert not any(is_protected(name) for name in page.selected_names())
-    assert item.flags() & enabled
-    item.setCheckState(Qt.CheckState.Checked)
-    assert "preloader" in page.selected_names()
-
-    page.dead_boot.setChecked(False)
-    assert item.checkState() == Qt.CheckState.Unchecked
-    assert "preloader" not in page.selected_names()
     assert page.backup.isChecked()
 
 
@@ -143,7 +134,7 @@ def test_flash_worker_delivers_result_off_the_ui_thread(qapp):
     backend_thread = []
 
     class Engine:
-        def plan_flash(self, partitions, selected, allow_protected):
+        def plan_flash(self, partitions, selected):
             return []
 
         def flash(self, *args):
@@ -555,3 +546,14 @@ def test_the_chosen_wipe_is_visibly_marked(qapp, wipe_window):
     finally:
         w.close()
         qapp.setStyleSheet(before)
+
+
+def test_pages_that_write_are_locked_while_writing_is(qapp, fake_monitor, logbus):
+    mtk = SimpleNamespace(writing_enabled=False)
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=mtk),
+                   monitor=fake_monitor, logbus=logbus)
+    flash, wipe = w.page("mtk_flash"), w.page("maintenance")
+    flash.load_scatter(str(Path(__file__).parent / "fixtures" / "sample_scatter.txt"))
+    assert flash.selected_names() and not flash.flash_button.isEnabled()
+    assert not wipe.wipe_button.isEnabled()
+    assert flash.banner.text() == wipe.banner.text() == tr("writing_locked")

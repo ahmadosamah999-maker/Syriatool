@@ -166,13 +166,16 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "scatter_error": ("تعذّرت قراءة ملف scatter", "Could not read the scatter file"),
     "select_all": ("تحديد الكل", "Select all"),
     "select_none": ("إلغاء التحديد", "Select none"),
-    "dead_boot": ("إحياء ميت (السماح بالأقسام المحمية — خطر)",
-                  "Dead-boot (allow protected partitions — dangerous)"),
     "protected_mark": ("⚠ محمي", "⚠ protected"),
     "not_download_mark": ("غير قابل للتفليش", "not downloadable"),
     "no_image_mark": ("لا توجد صورة", "no image"),
     "backup_first": ("نسخة احتياطية قبل التفليش", "Back up before flashing"),
     "flash_selected": ("تفليش المحدد", "Flash selected"),
+    "writing_locked": (
+        "الكتابة على الهاتف مقفلة في هذه النسخة حتى تنجح اختبارات العتاد. "
+        "القراءة والنسخ الاحتياطي يعملان.",
+        "Writing to the phone is locked in this build until the hardware tests pass. "
+        "Reading and backup work."),
     "flash_no_engine": ("محرك التفليش غير متوفر في هذه النسخة.",
                         "The flash engine is not available in this build."),
     "flash_skipped": ("أقسام محمية لن تُكتب", "Protected partitions not written"),

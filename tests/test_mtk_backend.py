@@ -18,8 +18,8 @@ SS = 512
 SIZE = 8 * SS
 
 
-def make_gpt(names=("boot", "system"), sectors=8):
-    entries = bytearray(128 * 16)
+def make_gpt(names=("boot", "system"), sectors=8, count=16):
+    entries = bytearray(128 * count)
     for i, name in enumerate(names):
         struct.pack_into("<16s16sQQQ72s", entries, i * 128, b"t" * 16, b"u" * 16,
                          100 + i * sectors, 99 + (i + 1) * sectors, 0,
@@ -27,7 +27,7 @@ def make_gpt(names=("boot", "system"), sectors=8):
     header = bytearray(92)
     struct.pack_into("<8sII", header, 0, b"EFI PART", 0x10000, 92)
     struct.pack_into("<QQ", header, 24, 1, 2047)
-    struct.pack_into("<QIII", header, 72, 2, 16, 128, zlib.crc32(entries))
+    struct.pack_into("<QIII", header, 72, 2, count, 128, zlib.crc32(entries))
     struct.pack_into("<I", header, 16, zlib.crc32(header))
     return bytes(SS) + bytes(header).ljust(SS, b"\0") + bytes(entries)
 
@@ -378,3 +378,81 @@ def test_erasing_a_partition_the_phone_lacks_raises(tmp_path):
     with pytest.raises(MtkError, match="no partition"):
         backend(phone, tmp_path).erase_partition("cache", ignore)
     assert phone.did("e") == []
+
+
+# --- what the pinned mtkclient really does (checked against its source) -------
+
+def test_the_table_mtk_saves_for_emmc_lacks_its_last_sector():
+    # mtk saves 33 sectors, but 128 entries end at sector 34. The missing entries
+    # are unused, which the table's own checksum proves.
+    full = make_gpt(count=128)
+    assert len(full) == 34 * SS
+    assert parse_gpt(full[:33 * SS]).partitions == {"boot": SIZE, "system": SIZE}
+
+
+def test_a_missing_sector_that_held_a_partition_is_still_refused():
+    names = [f"p{i}" for i in range(126)]  # reaches into the last sector
+    with pytest.raises(MtkError, match="checksum"):
+        parse_gpt(make_gpt(names, count=128)[:33 * SS])
+
+
+class SessionMtk(FakeMtk):
+    """Keeps its session like mtk: a ``.state`` file in the folder given to ``gpt``,
+    else in the current one. Without it, a phone already running the DA is lost."""
+
+    def __init__(self):
+        super().__init__()
+        self.phone_in_da = False
+
+    def __call__(self, argv, **kwargs):
+        folder = Path(argv[2] if argv[1] == "gpt" else kwargs["cwd"])
+        if self.phone_in_da and not (folder / ".state").exists():
+            return subprocess.CompletedProcess(argv, 1, "Please disconnect and reconnect.")
+        (folder / ".state").write_text("{}")
+        self.phone_in_da = True
+        return super().__call__(argv, **kwargs)
+
+
+def test_one_connection_serves_a_whole_backup_and_flash(tmp_path):
+    image(tmp_path)
+    phone = SessionMtk()
+    engine = MtkEngine(backend(phone, tmp_path))
+    saved = engine.backup([part("boot"), part("system")], ["boot", "system"],
+                          str(tmp_path / "bk"), ignore)
+    assert saved.ok, saved.error
+    result = engine.flash([part("boot")], ["boot"], str(tmp_path), ignore)
+    assert result.ok, result.error
+
+
+def test_a_table_left_from_another_phone_is_never_used(fake, tmp_path):
+    device = backend(fake, tmp_path)
+    device.read_info()
+
+    def silent(argv, **kwargs):  # exits with 0 but saves nothing
+        return subprocess.CompletedProcess(argv, 0, "")
+
+    device._run = silent
+    with pytest.raises(MtkError, match="partition table"):
+        device.read_info()
+
+
+def test_a_failed_connection_forgets_the_old_session(tmp_path):
+    # Otherwise the next phone is taken for the previous one until it is deleted by hand.
+    state = tmp_path / "work" / ".state"
+    state.parent.mkdir()
+    state.write_text("{}")
+
+    def lost(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 1, "no answer")
+
+    with pytest.raises(MtkError):
+        backend(lost, tmp_path).read_info()
+    assert not state.exists()
+
+
+@pytest.mark.parametrize("name", ["nvram", "nvdata", "proinfo", "seccfg", "protect1"])
+def test_writing_a_protected_partition_is_refused(tmp_path, name):
+    phone = ErasablePhone(names=(name,))
+    with pytest.raises(MtkError, match="protected"):
+        backend(phone, tmp_path).write_partition(name, image(tmp_path), SIZE, ignore)
+    assert phone.calls == []

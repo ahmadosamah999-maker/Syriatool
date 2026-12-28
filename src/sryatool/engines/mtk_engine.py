@@ -68,7 +68,7 @@ class FlashResult:
     ok: bool
     written: list[str]
     error: str | None = None
-    skipped: list[str] = field(default_factory=list)  # protected, not opted in
+    skipped: list[str] = field(default_factory=list)  # protected, never written
 
 
 @dataclass
@@ -122,26 +122,29 @@ class MtkEngine:
                 for index, (name, (start, size))
                 in enumerate(self._backend.list_partitions().items())]
 
-    def plan_flash(self, partitions: list[Partition], selected_names: list[str],
-                   allow_protected: bool = False) -> list[Partition]:
-        """Return the partitions that would be written, in scatter order."""
-        selected = set(selected_names)
-        return [
-            p for p in partitions
-            if p.name in selected and (allow_protected or not is_protected(p.name))
-        ]
+    @property
+    def writing_enabled(self) -> bool:
+        return getattr(self._backend, "writing_enabled", True)
+
+    def plan_flash(self, partitions: list[Partition],
+                   selected_names: list[str]) -> list[Partition]:
+        """Return the partitions that would be written, in scatter order.
+
+        Protected ones are never among them, and there is no option to add them.
+        """
+        return [p for p in partitions
+                if p.name in selected_names and not is_protected(p.name)]
 
     def backup(self, partitions: list[Partition], selected_names: list[str],
                out_dir: str, progress_cb: ProgressCallback) -> BackupResult:
         """Dump every selected partition into a new folder under ``out_dir``.
 
-        Protected partitions are included: reading them is harmless, and a
-        dead-boot flash must not overwrite one that was never saved.
+        Protected partitions are included: reading them is harmless.
         """
         saved: list[str] = []
         current = None
         try:
-            plan = self.plan_flash(partitions, selected_names, allow_protected=True)
+            plan = [p for p in partitions if p.name in selected_names]
             problem = _selection_problem(partitions, selected_names, plan)
             if problem:
                 return BackupResult(False, saved, problem)
@@ -171,9 +174,31 @@ class MtkEngine:
             return BackupResult(False, saved, f"{where}: {_describe(exc)}")
         return BackupResult(True, saved)
 
+    def flash_problem(self, partitions: list[Partition], selected_names: list[str],
+                      firmware_dir: str) -> str | None:
+        """Why ``flash`` would refuse this, or None. Asks the phone; writes nothing."""
+        plan = self.plan_flash(partitions, selected_names)
+        problem = _selection_problem(partitions, selected_names, plan)
+        if problem:
+            return problem
+        # Refused rather than skipped, so success means all was written.
+        refused = [p.name for p in plan if not p.is_download]
+        if refused:
+            return f"not downloadable according to the scatter: {', '.join(refused)}"
+        problems = validate_images(plan, firmware_dir)
+        if problems:
+            return "; ".join(problems)
+        check = getattr(self._backend, "check_writes", None)
+        if check is not None:
+            try:
+                check([(p.name, os.path.join(firmware_dir, p.file_name), p.size)
+                       for p in plan])
+            except Exception as exc:
+                return _describe(exc)
+        return None
+
     def flash(self, partitions: list[Partition], selected_names: list[str],
-              firmware_dir: str, progress_cb: ProgressCallback,
-              allow_protected: bool = False) -> FlashResult:
+              firmware_dir: str, progress_cb: ProgressCallback) -> FlashResult:
         """Write the planned partitions; nothing is written if any check fails."""
         written: list[str] = []
         skipped: list[str] = []
@@ -183,26 +208,14 @@ class MtkEngine:
             return FlashResult(False, written, error, skipped)
 
         try:
-            plan = self.plan_flash(partitions, selected_names, allow_protected)
+            plan = self.plan_flash(partitions, selected_names)
             planned = {p.name for p in plan}
             skipped = list(dict.fromkeys(
                 p.name for p in partitions
                 if p.name in selected_names and p.name not in planned))
-            problem = _selection_problem(partitions, selected_names, plan)
+            problem = self.flash_problem(partitions, selected_names, firmware_dir)
             if problem:
                 return failed(problem)
-            # Refused rather than skipped, so success means all was written.
-            refused = [p.name for p in plan if not p.is_download]
-            if refused:
-                return failed(
-                    f"not downloadable according to the scatter: {', '.join(refused)}")
-            problems = validate_images(plan, firmware_dir)
-            if problems:
-                return failed("; ".join(problems))
-            check = getattr(self._backend, "check_writes", None)
-            if check is not None:
-                check([(p.name, os.path.join(firmware_dir, p.file_name), p.size)
-                       for p in plan])
 
             for part in plan:
                 current = part.name
