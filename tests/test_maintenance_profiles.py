@@ -16,8 +16,6 @@ def test_the_shipped_file_holds_the_agreed_tasks():
         ("mtk", ("userdata", "metadata")),
         ("spd", ("cache",)),
         ("spd", ("userdata", "metadata", "misc")),
-        ("adb", (("shell", "dumpsys", "battery"),)),
-        ("adb", (("reboot",),)),
         ("fastboot", (("getvar", "all"),)),
         ("fastboot", (("reboot",),)),
     }

@@ -39,28 +39,6 @@
       "requires_input": false
     }
   ],
-  "adb": [
-    {
-      "id": "adb_battery",
-      "label": "فحص البطارية",
-      "description": "يقرأ حالة البطارية ونسبة الشحن والحرارة والجهد.",
-      "platform": "adb",
-      "action_type": "commands",
-      "commands": ["shell dumpsys battery"],
-      "requires_input": false,
-      "timeout": 15
-    },
-    {
-      "id": "adb_reboot",
-      "label": "إعادة تشغيل الجهاز",
-      "description": "إعادة تشغيل عادية لهاتف يعمل بوضع ADB.",
-      "platform": "adb",
-      "action_type": "commands",
-      "commands": ["reboot"],
-      "requires_input": false,
-      "timeout": 30
-    }
-  ],
   "fastboot": [
     {
       "id": "fastboot_getvar_all",

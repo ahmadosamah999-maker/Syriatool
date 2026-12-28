@@ -11,6 +11,7 @@ from sryatool.scatter.parser import is_protected
 from sryatool.ui.strings import tr
 
 MTK_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER)
+BRANDS = ("Samsung", "Tecno", "Infinix")  # the phones this version is for
 # Audio, HID, printer, storage, hub, smart card, video, wireless: never a phone
 # we serve unless its ids or another interface say so.
 _PERIPHERAL_CLASSES = frozenset({0x01, 0x03, 0x07, 0x08, 0x09, 0x0B, 0x0E, 0xE0})
@@ -154,6 +155,27 @@ def engine_for(mode: DeviceMode | None, engines):
     return None
 
 
+def driver_lines(devices) -> list[tuple[bool, str]]:
+    """(working, text) for each driver of a phone that was just connected."""
+    lines = []
+    for device in devices:
+        name = device.name or device.kind or device.ids
+        if device.working:
+            text = f"{tr('driver')}: {name} — {device.provider} {device.version}"
+            line = (True, text.rstrip(" —"))
+        else:
+            line = (False, f"{tr('driver_missing')}: {name} (USB {device.ids})")
+        if line not in lines:
+            lines.append(line)
+    return lines or [(False, tr("driver_unknown"))]
+
+
+def brand_of(info: DeviceInfo) -> str | None:
+    """Which of ``BRANDS`` made the phone, or None."""
+    text = f"{info.brand or ''} {info.model or ''}".lower()
+    return next((brand for brand in BRANDS if brand.lower() in text), None)
+
+
 def info_lines(info: DeviceInfo) -> list[str]:
     """The lines to show for ``info``; only fields its mode can expose."""
     status = info.extra.get("status")
@@ -168,6 +190,9 @@ def info_lines(info: DeviceInfo) -> list[str]:
             ("security_patch", info.security_patch), ("battery", battery),
             ("imei", info.imei),
         ]
+        return [f"{tr(key)}: {value or '—'}" for key, value in fields]
+    if info.mode is DeviceMode.MTP:
+        fields = [("brand", info.brand), ("model", info.model), ("usb", info.extra.get("usb"))]
         return [f"{tr(key)}: {value or '—'}" for key, value in fields]
     lines = [f"{tr('chipset')}: {info.chipset or '—'}",
              f"{tr('storage')}: {info.storage or '—'}"]

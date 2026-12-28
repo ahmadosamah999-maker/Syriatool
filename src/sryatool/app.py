@@ -20,10 +20,12 @@ from sryatool.core.support import (
 )
 from sryatool.core.settings import Settings, load_settings, save_settings
 from sryatool.detect.monitor import UsbMonitor
+from sryatool.detect.pnp import PnpDevices
 from sryatool.engines.adb_engine import AdbEngine
 from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
+from sryatool.engines.mtp_engine import MtpEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import is_rtl, set_language, tr
@@ -34,7 +36,6 @@ SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
-TASKS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "adb_tasks.json")
 LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
@@ -130,6 +131,14 @@ def _self_check(app, window, folder: str) -> int:
         window.goto(name)
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
+    # The look at work, with nothing connected: sample lines and an open question.
+    window.goto("device_info")
+    window.connection.work.append("Read Info (ADB)\nBrand: samsung\nModel: SM-A145F\n"
+                                  "Android version: 14\nBattery: 84%")
+    window.connection.progress.setValue(100)
+    window.console.ask(tr("ask_reboot"), lambda: None)
+    app.processEvents()
+    saved.append(window.grab().save(os.path.join(folder, "sample.png")))
     write_text(os.path.join(folder, "support.txt"), window.page("logs").make_report())
     return 0 if all(saved) and not app.windowIcon().isNull() else 1
 
@@ -155,9 +164,11 @@ def main() -> int:
     except OSError as exc:
         logbus.log(f"{tr('loader_error')}: {exc}")
     mtk = _mtk_backend(settings, session_log.write)
+    devices = PnpDevices() if sys.platform == "win32" else None
     engines = SimpleNamespace(
         adb=AdbEngine(_tool_path("adb")), mtk=None if mtk is None else MtkEngine(mtk),
         fastboot=FastbootEngine(_tool_path("fastboot")),
+        mtp=None if devices is None else MtpEngine(devices),
         spd=None)  # no backend can talk to an SPD phone yet; see spd_engine
 
     def apply_settings(changed: Settings) -> None:
@@ -176,8 +187,7 @@ def main() -> int:
     window = MainWindow(
         engines=engines, monitor=monitor, logbus=logbus,
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
-        settings=settings, on_settings=apply_settings)
-    window.page("adb_tasks").load(TASKS_PATH)
+        settings=settings, on_settings=apply_settings, devices=devices)
     window.page("system_maintenance").load(PROFILES_PATH)
     window.page("settings").loaders_dir = LOADERS_DIR
     window.show()

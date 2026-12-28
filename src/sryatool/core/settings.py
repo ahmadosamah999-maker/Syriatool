@@ -9,7 +9,7 @@ LANGUAGES = ("ar", "en")
 
 @dataclass(frozen=True)
 class Settings:
-    language: str = "ar"
+    language: str = "en"
     da_file: str = ""  # the technician's own DA and preloader; none are shipped
     preloader_file: str = ""
     auto_connect: bool = False  # read a phone as soon as it is plugged in

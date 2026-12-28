@@ -1,12 +1,20 @@
-"""Device information page."""
+"""Tools tab: read a phone's details and restart it."""
 
 from datetime import datetime
 
 from PySide6.QtCore import Signal, Slot
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from sryatool.core.types import DeviceMode
+from sryatool.engines.adb_engine import (
+    READ_BATTERY,
+    REBOOT_RECOVERY,
+    REBOOT_SYSTEM,
+    AdbTask,
+    TaskResult,
+)
+from sryatool.ui.icons import icon
 from sryatool.ui.present import (
     DevicePresence,
     device_report,
@@ -14,16 +22,20 @@ from sryatool.ui.present import (
     info_lines,
     mode_text,
     report_file_name,
+    task_result_text,
 )
 from sryatool.ui.save import save_text_as
 from sryatool.ui.strings import tr
-from sryatool.ui.workers import InfoWorker, start_in_thread
+from sryatool.ui.workers import InfoWorker, TaskWorker, start_in_thread
 
 
 class DeviceInfoPage(QWidget):
-    """Read details with the engine that matches the current mode."""
+    """Read details over ADB, MTP or MediaTek, and run the short ADB commands."""
 
     busy_changed = Signal(bool)
+    notice = Signal(str)  # what is going on, for the Connection box
+    progress = Signal(int)
+    ask = Signal(str, object)  # question, and what to call on a yes
     info_read = Signal(object)  # DeviceInfo of a successful read
 
     def __init__(self, engines, logbus, parent=None):
@@ -38,16 +50,19 @@ class DeviceInfoPage(QWidget):
         self._changes = 0  # target changes; a read they overlap is stale
         self._changes_at_start = 0
 
-        title = QLabel(tr("device_info"))
+        title = QLabel(tr("tools"))
         title.setObjectName("PageTitle")
-        self.read_button = QPushButton(tr("read_info"))
-        self.read_button.setObjectName("Primary")
-        self.read_button.clicked.connect(self.read)
-        self.wait_button = QPushButton(tr("wait_mtk"))
-        self.wait_button.clicked.connect(self._toggle_wait)
-        self.wait_button.setEnabled(engines.mtk is not None)
+        hint = QLabel(tr("tools_hint"))
+        hint.setWordWrap(True)
+        self.read_button = _tool("read_info", "info", self.read)
+        self.mtp_button = _tool("read_mtp", "phone", self.read_mtp)
+        self.battery_button = _tool("battery_info", "battery", self.read_battery)
+        self.wait_button = _tool("wait_mtk", "chip", self._toggle_wait)
+        self.reboot_button = _tool("reboot_system", "power", self.reboot_system)
+        self.recovery_button = _tool("reboot_recovery", "restart", self.reboot_recovery)
         self.details = QLabel(tr("device_info_hint"))
         self.details.setWordWrap(True)
+        self.details.hide()  # shown in the Connection box; kept for the report
 
         self.copy_button = QPushButton(tr("copy_report"))
         self.copy_button.clicked.connect(self._copy)
@@ -59,13 +74,21 @@ class DeviceInfoPage(QWidget):
         report_buttons.addWidget(self.save_button)
         report_buttons.addStretch()
 
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        tools = (self.read_button, self.mtp_button, self.battery_button,
+                 self.wait_button, self.reboot_button, self.recovery_button)
+        for number, button in enumerate(tools):
+            grid.addWidget(button, number // 2, number % 2)
+
         layout = QVBoxLayout(self)
         layout.addWidget(title)
-        layout.addWidget(self.read_button)
-        layout.addWidget(self.wait_button)
-        layout.addWidget(self.details)
+        layout.addWidget(hint)
+        layout.addLayout(grid)
         layout.addLayout(report_buttons)
+        layout.addWidget(self.details)
         layout.addStretch()
+        self._update_buttons()
 
     @property
     def busy(self) -> bool:
@@ -94,9 +117,53 @@ class DeviceInfoPage(QWidget):
         engine = engine_for(mode, self.engines)
         if engine is None:
             self.details.setText(f"{mode_text(mode)}\n{tr('no_engine')}")
+            self.notice.emit(self.details.text())
             return
 
         self._start(engine, mode or DeviceMode.ADB, tr("reading"))
+
+    def read_mtp(self) -> None:
+        engine = getattr(self.engines, "mtp", None)
+        if engine is not None and not self.busy and not self._device_busy:
+            self._start(engine, DeviceMode.MTP, tr("reading"))
+
+    def read_battery(self) -> None:
+        self._run(tr("battery_info"), READ_BATTERY)
+
+    def reboot_system(self) -> None:
+        self.ask.emit(tr("ask_reboot"), lambda: self._run(tr("reboot_system"), REBOOT_SYSTEM))
+
+    def reboot_recovery(self) -> None:
+        self.ask.emit(tr("ask_recovery"),
+                      lambda: self._run(tr("reboot_recovery"), REBOOT_RECOVERY))
+
+    def _run(self, name: str, command: tuple[str, ...]) -> None:
+        # The question stays open while the technician works, so check again here.
+        if self.busy or self._device_busy:
+            return
+        engine = self.engines.adb
+        fastboot = getattr(self.engines, "fastboot", None)
+        if self.presence.mode is DeviceMode.FASTBOOT and command != READ_BATTERY and fastboot:
+            engine = fastboot
+        self._worker = TaskWorker(engine, AdbTask(name, "", (command,), timeout=30))
+        self._worker.line.connect(self._on_line)
+        self._worker.progress.connect(self.progress)
+        self._worker.finished.connect(self._on_task)
+        self._thread = start_in_thread(self._worker, self, self._done)
+        self._update_buttons()
+        self.busy_changed.emit(True)
+        self._on_line(f"{tr('task_started')}: {name}")
+
+    @Slot(str)
+    def _on_line(self, line: str) -> None:
+        self.logbus.log(line)
+
+    @Slot(object)
+    def _on_task(self, result: TaskResult) -> None:
+        self.logbus.log(task_result_text(result))
+
+    def show_mediatek(self, shown: bool) -> None:
+        self.wait_button.setVisible(shown)
 
     def _toggle_wait(self) -> None:
         if self.waiting:
@@ -113,7 +180,10 @@ class DeviceInfoPage(QWidget):
 
     def _update_buttons(self) -> None:
         idle = not self.busy and not self._device_busy
-        self.read_button.setEnabled(idle)
+        for button in (self.read_button, self.battery_button, self.reboot_button,
+                       self.recovery_button):
+            button.setEnabled(idle)
+        self.mtp_button.setEnabled(idle and getattr(self.engines, "mtp", None) is not None)
         self.wait_button.setEnabled(self.waiting or (idle and self.engines.mtk is not None))
         self.wait_button.setText(tr("cancel" if self.waiting else "wait_mtk"))
 
@@ -126,6 +196,7 @@ class DeviceInfoPage(QWidget):
         self._thread = start_in_thread(self._worker, self, self._done)
         self._update_buttons()
         self.busy_changed.emit(True)
+        self.notice.emit(message)
 
     @Slot(object)
     def _show(self, info) -> None:
@@ -137,7 +208,8 @@ class DeviceInfoPage(QWidget):
             lines = [mode_text(mode)] + lines
         elif not info.extra.get("status"):
             # The detected mode: the MTK engine always reports BROM.
-            shown = mode if mode not in (None, DeviceMode.UNKNOWN) else info.mode
+            known = mode not in (None, DeviceMode.UNKNOWN) and info.mode is not DeviceMode.MTP
+            shown = mode if known else info.mode
             lines = [f"{tr('detected_mode')}: {mode_text(shown)}"] + lines
         self.details.setText("\n".join(lines))
         if not info.extra.get("status"):
@@ -167,3 +239,10 @@ class DeviceInfoPage(QWidget):
         self.waiting = False
         self._update_buttons()
         self.busy_changed.emit(False)
+
+
+def _tool(key: str, picture: str, action) -> QPushButton:
+    button = QPushButton(icon(picture), tr(key))
+    button.setObjectName("Primary")
+    button.clicked.connect(lambda _checked=False: action())
+    return button

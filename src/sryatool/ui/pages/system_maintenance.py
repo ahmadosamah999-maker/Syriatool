@@ -158,14 +158,19 @@ class SystemMaintenancePage(QWidget):
             self._groups[platform], self.notes[platform] = box, note
         column.addStretch()
         self._scroll.setWidget(content)  # deletes the previous one
+        for platform in PLATFORMS:
+            self.filters[platform].setVisible(
+                platform in self._groups and not self.service.why_locked(platform))
         self._apply_filter()
         self._update_controls()
 
     @Slot()
     def _apply_filter(self) -> None:
+        """Show the chosen platform's tasks, and never a platform that can't run any."""
         chosen = next(name for name, button in self.filters.items() if button.isChecked())
         for platform, box in self._groups.items():
-            box.setVisible(chosen in ("all", platform))
+            box.setVisible(chosen in ("all", platform)
+                           and not self.service.why_locked(platform))
 
     def _update_controls(self) -> None:
         free = not self.busy and not self._device_busy
