@@ -119,10 +119,11 @@ class MtkBackend:
         """Read-only. ``chipset`` comes from the log and may be None."""
         layout, log = self._read_layout()
         cpu, hwcode = _CPU.search(log), _HWCODE.search(log)
+        # A heuristic, not a device report: UFS uses 4096-byte sectors, eMMC 512.
         kind = "UFS" if layout.sector_size == 4096 else "eMMC"
         info = {
             "chipset": cpu.group(1) if cpu else None,
-            "storage": f"{kind} {layout.disk_size / 1024 ** 3:.1f} GiB",
+            "storage": f"{kind} (inferred) {layout.disk_size / 1024 ** 3:.1f} GiB",
         }
         if hwcode:
             info["hwcode"] = hwcode.group(1)

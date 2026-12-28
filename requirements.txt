@@ -1,7 +1,10 @@
 # Runtime. Keep in step with pyproject.toml.
 PySide6>=6.4
-# From the upstream repository (needs git). Pin a commit once validated on hardware.
-mtkclient @ git+https://github.com/bkerler/mtkclient
+# From the upstream repository (needs git). Same ref as pyproject.toml.
+# REPLACE with the hardware-validated commit. The backend depends on mtk's observed
+# behaviour: before building a release, pin the exact commit that passed validation.
+# This one is a placeholder (upstream HEAD on 2026-12-28), never run or validated.
+mtkclient @ git+https://github.com/bkerler/mtkclient@f591dcffa90684ea6e6973c373dd06a8a0a5c640
 pyusb
 PyYAML
 # Development

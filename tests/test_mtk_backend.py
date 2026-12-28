@@ -78,7 +78,7 @@ def ignore(*args):
 
 def test_read_info(fake, tmp_path):
     info = backend(fake, tmp_path).read_info()
-    assert info == {"chipset": "MT6769", "storage": "eMMC 0.0 GiB", "hwcode": "0x707"}
+    assert info == {"chipset": "MT6769", "storage": "eMMC (inferred) 0.0 GiB", "hwcode": "0x707"}
     assert fake.calls == ["gpt"]
 
 

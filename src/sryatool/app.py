@@ -46,8 +46,9 @@ def _enumerate_usb() -> list[tuple]:
 
     # pyusb looks for libusb-1.0.dll on PATH.
     libusb = os.path.join(BUNDLE_DIR, "vendor", "libusb")
-    if libusb not in os.environ["PATH"]:
-        os.environ["PATH"] = libusb + os.pathsep + os.environ["PATH"]
+    path = os.environ.get("PATH", "")
+    if libusb not in path:
+        os.environ["PATH"] = libusb + os.pathsep + path
     devices = []
     for device in usb.core.find(find_all=True):
         try:

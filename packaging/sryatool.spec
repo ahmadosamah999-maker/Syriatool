@@ -2,8 +2,13 @@
 # UNRUN: written for PyInstaller on Windows; never executed.
 # One-folder build: dist/SryaTool/{SryaTool.exe, mtk.exe, _internal/}
 import os
+import shutil
+import sys
 
 from PyInstaller.utils.hooks import collect_all
+
+sys.path.insert(0, SPECPATH)
+from loader_check import find_loaders
 
 root = os.path.dirname(SPECPATH)
 src = os.path.join(root, "src")
@@ -48,6 +53,12 @@ app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True,
 mtk_exe = EXE(PYZ(mtk.pure), mtk.scripts, [], exclude_binaries=True,
               name="mtk", console=True)
 
-COLLECT(app_exe, app.binaries, app.datas,
+dist = COLLECT(app_exe, app.binaries, app.datas,
         mtk_exe, mtk.binaries, mtk.datas,
         name="SryaTool")
+
+# The filter above relies on mtkclient's current layout, so check the result too.
+loaders = find_loaders(dist.name)
+if loaders:
+    shutil.rmtree(dist.name)  # a tainted build must not be shippable
+    raise SystemExit("BUILD FAILED, loader files were collected:\n" + "\n".join(loaders))
