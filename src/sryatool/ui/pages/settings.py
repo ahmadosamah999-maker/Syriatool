@@ -18,7 +18,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.settings import Settings
+from sryatool.ui.present import import_summary
 from sryatool.ui.strings import tr
 
 _DRIVERS = (
@@ -75,6 +77,7 @@ class SettingsPage(QWidget):
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
+        self.logbus = logbus
         self._settings = Settings()
 
         self.da = _FileRow(tr("da_file"), "")
@@ -91,6 +94,16 @@ class SettingsPage(QWidget):
         self.loaders_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.loaders_dir)))
         files_layout.addWidget(self.loaders_button)
+        self.import_button = QPushButton(tr("import_da"))
+        self.import_button.clicked.connect(self._import_da)
+        import_hint = QLabel(tr("import_da_hint"))
+        import_hint.setWordWrap(True)
+        self.import_result = QLabel()
+        self.import_result.setWordWrap(True)
+        self.import_result.hide()
+        files_layout.addWidget(self.import_button)
+        files_layout.addWidget(import_hint)
+        files_layout.addWidget(self.import_result)
 
         self.language = QComboBox()
         self.language.addItem("العربية", "ar")
@@ -132,6 +145,20 @@ class SettingsPage(QWidget):
         self.preloader.changed.connect(lambda path: self.change(preloader_file=path))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
+
+    def _import_da(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, tr("import_da"), self.loaders_dir)
+        if not folder:
+            return
+        try:
+            result = import_da_folder(folder, self.loaders_dir)
+        except (OSError, LoaderError) as exc:
+            text = f"{tr('import_failed')}: {exc}"
+        else:
+            text = import_summary(result)
+        self.import_result.setText(text)
+        self.import_result.show()
+        self.logbus.log(text)
 
     def show_settings(self, settings: Settings) -> None:
         """Show ``settings`` without reporting them as a change."""

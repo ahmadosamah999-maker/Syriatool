@@ -212,6 +212,23 @@ def report_file_name(info: DeviceInfo, now: datetime) -> str:
     return f"SryaTool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
 
 
+def import_summary(result) -> str:
+    """One readable block describing a DA-folder import; see loaders.import_da_folder."""
+    if not (result.added or result.skipped or result.unidentified):
+        return tr("import_none")
+    lines = []
+    if result.added:
+        chips = ", ".join(sorted({platform for _, platform in result.added}))
+        lines.append(f"{tr('import_added')}: {chips} ({len(result.added)})")
+    if result.skipped:
+        lines.append(f"{len(result.skipped)} {tr('import_skipped')}")
+    if result.unidentified:
+        shown = ", ".join(result.unidentified[:6])
+        more = " …" if len(result.unidentified) > 6 else ""
+        lines.append(f"{len(result.unidentified)} {tr('import_unmatched')}: {shown}{more}")
+    return "\n".join(lines)
+
+
 def why_locked(engine) -> str:
     """Why this phone engine can't write, for the pages that do; "" if it can."""
     if engine is None:

@@ -92,6 +92,18 @@ _STRINGS: dict[str, tuple[str, str]] = {
                    "from the loaders folder. A manual choice overrides that for every phone "
                    "until you clear it. Supply the files yourself; none are included."),
     "open_loaders": ("فتح مجلد loaders", "Open the loaders folder"),
+    "import_da": ("استيراد ملفات DA…", "Import DA files…"),
+    "import_da_hint": ("اختر مجلد ملفات DA، فيُنسخ كل ملف إلى مجلد معالجه ويُسجَّل تلقائيًا. "
+                       "يُعرف المعالج من اسم المجلد أو الملف.",
+                       "Pick a folder of DA files; each is copied into its chip's folder and "
+                       "registered. The chip is read from the folder or file name."),
+    "import_none": ("لم يُعثر على ملفات DA في المجلد.", "No DA files were found in the folder."),
+    "import_added": ("أُضيفت ملفات DA للمعالجات", "Added DA files for"),
+    "import_skipped": ("معالجات لها ملف DA مسبقًا (تُركت)", "chips already had a DA (kept)"),
+    "import_unmatched": ("ملفات تعذّر معرفة معالجها — ضع كل ملف في مجلد باسم معالجه مثل MT6765",
+                         "files whose chip could not be read — put each in a folder named "
+                         "after its chip, e.g. MT6765"),
+    "import_failed": ("تعذّر الاستيراد", "Import failed"),
     "da_file": ("ملف DA", "DA file"),
     "preloader_file": ("ملف preloader", "Preloader file"),
     "pick_file": ("اختيار يدوي…", "Pick manually…"),
