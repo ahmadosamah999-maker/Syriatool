@@ -36,7 +36,8 @@ Exynos ولا تعمل معها الأداة).
 | المجلد | الملفات |
 |---|---|
 | `vendor\adb\` | `adb.exe` و `AdbWinApi.dll` و `AdbWinUsbApi.dll` من Platform-Tools |
-| `vendor\libusb\` | `libusb-1.0.dll` ‏(64-bit) |
+
+أما `libusb-1.0.dll` فلا تحتاج إلى وضعه يدويًا: تأتي به حزمة `libusb-package` المثبّتة في `requirements.txt`.
 
 **ملف DA:** النسخة المبنية **لا تتضمن** أي DA أو preloader (لا نعيد توزيع ملفات الشركات).
 حدد ملفاتك قبل تشغيل البرنامج:

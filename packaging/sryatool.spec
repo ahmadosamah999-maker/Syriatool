@@ -29,20 +29,25 @@ def _is_loader(entry):
 mtk_datas = [d for d in mtk_datas if not _is_loader(d)]
 mtk_binaries = [b for b in mtk_binaries if not _is_loader(b)]
 
+# libusb-1.0.dll comes from the pinned libusb-package wheel. collect_all only warns
+# when it finds nothing, so fail here rather than ship a build that sees no phones.
+usb_datas, usb_binaries, usb_hidden = collect_all("libusb_package")
+if not any(os.path.basename(b[0]).lower() == "libusb-1.0.dll" for b in usb_binaries):
+    raise SystemExit("libusb-1.0.dll not found in libusb_package (pip install -r requirements.txt)")
+
 vendor = []
-for folder, needed in (("adb", ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll")),
-                       ("libusb", ("libusb-1.0.dll",))):
-    for name in needed:
-        path = os.path.join(root, "vendor", folder, name)
-        if not os.path.isfile(path):
-            raise SystemExit(f"missing {path} (see packaging/README-drivers.md)")
-        vendor.append((path, f"vendor/{folder}"))
+for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
+    path = os.path.join(root, "vendor", "adb", name)
+    if not os.path.isfile(path):
+        raise SystemExit(f"missing {path} (see packaging/README-drivers.md)")
+    vendor.append((path, "vendor/adb"))
 
 app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
-    datas=vendor,
-    hiddenimports=["usb.backend.libusb1"],
+    datas=vendor + usb_datas,
+    binaries=usb_binaries,
+    hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )
 mtk = Analysis(
     [os.path.join(SPECPATH, "mtk_cli.py")],

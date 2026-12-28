@@ -54,21 +54,17 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
-      # The binaries are not in git (.gitignore), but the spec refuses to build
+      # libusb is not downloaded here: requirements.txt brings it (libusb-package).
+      # The adb binaries are not in git (.gitignore), but the spec refuses to build
       # without them. Versioned downloads from the publishers, each checked by
       # SHA-256: a mismatch fails the build. To upgrade, change version and hash.
-      - name: Fetch and verify adb (Google) and libusb (official release)
+      - name: Fetch and verify adb (Google)
         shell: pwsh
         env:
           PLATFORM_TOOLS_VERSION: '37.0.3'
           # From the Scoop and winget manifests, not computed by us. Google has
           # replaced a file under an existing version before; recheck on mismatch.
           PLATFORM_TOOLS_SHA256: '89d108360a3bf2924d3bea837239edaccc22fd6ff5befd3787c4348a9fe4f09d'
-          LIBUSB_VERSION: '1.0.30'
-          # !!! MAINTAINER: REPLACE before the first release. Download the .7z from
-          # github.com/libusb/libusb/releases, check it, and put its SHA-256 here.
-          # Until then this step fails on purpose.
-          LIBUSB_SHA256: 'REPLACE-with-verified-hash'
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
@@ -87,18 +83,6 @@ jobs:
           foreach ($f in 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'NOTICE.txt') {
             Copy-Item "$tmp/pt/platform-tools/$f" vendor/adb/
           }
-
-          $v = $env:LIBUSB_VERSION
-          Invoke-WebRequest "https://github.com/libusb/libusb/releases/download/v$v/libusb-$v.7z" -OutFile "$tmp/libusb.7z"
-          Assert-Sha256 "$tmp/libusb.7z" $env:LIBUSB_SHA256
-          7z x "$tmp/libusb.7z" "-o$tmp/libusb" -y | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "7z failed" }
-          # 64-bit MSVC build; the folder name (VS2019, VS2022, ...) varies by release.
-          $dll = Get-ChildItem "$tmp/libusb" -Recurse -Filter libusb-1.0.dll |
-            Where-Object { $_.FullName -match '\\VS20\d\d\\MS64\\dll\\' } |
-            Sort-Object FullName | Select-Object -Last 1
-          if (-not $dll) { throw "no 64-bit libusb-1.0.dll in the libusb archive" }
-          Copy-Item $dll.FullName vendor/libusb/
 
       # The spec ends with a loader check that fails the build; do not soften it.
       - name: Build the application folder (dist/SryaTool)

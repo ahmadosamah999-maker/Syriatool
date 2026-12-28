@@ -6,6 +6,8 @@ PySide6==6.12.1
 # behaviour: before building a release, pin the exact commit that passed validation.
 # This one is a placeholder (upstream HEAD on 2026-12-28), never run or validated.
 mtkclient @ git+https://github.com/bkerler/mtkclient@f591dcffa90684ea6e6973c373dd06a8a0a5c640
+# Ships the native libusb-1.0 that pyusb and mtk.exe load.
+libusb-package==1.0.30.1
 pyusb
 PyYAML
 # Development

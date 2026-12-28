@@ -37,18 +37,17 @@ SryaTool نفسها. **خذ استشارة قانونية قبل البيع.**
 LGPL في مجلد التثبيت. **املأ خانات `REPLACE`** (اسم البائع وبريده) قبل أي توزيع، وحدّث
 رقم commit الخاص بـ mtkclient فيه كلما غيّرته.
 
-## ⛔ قبل أول تشغيل ناجح: بصمة libusb
+## libusb وadb
 
-في `build-windows.yml` القيمة `LIBUSB_SHA256` مؤقتة (`REPLACE-with-verified-hash`)، و**البناء
-يفشل عمدًا** حتى تضع البصمة الحقيقية: نزّل `libusb-1.0.30.7z` من صفحة الإصدارات الرسمية،
-وتحقّق منه، ثم احسب بصمته: `Get-FileHash libusb-1.0.30.7z -Algorithm SHA256`.
+لم تعد هناك حاجة لملء بصمة libusb: المكتبة تأتي الآن من حزمة pip المثبّتة
+`libusb-package==1.0.30.1` (من PyPI) عبر `requirements.txt`.
 بصمة platform-tools مأخوذة من فهارس طرف ثالث (Scoop و winget) ولم نحسبها بأنفسنا.
 
 ## البناء الآلي (GitHub Actions)
 
 الملف `.github/workflows/build-windows.yml` يعمل عند: الدفع إلى `main`، ووسم `v*`،
-أو يدويًا (**Actions ← build-windows ← Run workflow**). يشغّل الاختبارات، ويجلب adb و
-libusb، ويبني بـ PyInstaller، ثم يصنع المثبّت بـ Inno Setup.
+أو يدويًا (**Actions ← build-windows ← Run workflow**). يشغّل الاختبارات، ويجلب adb
+(وتأتي libusb مع تبعيات pip)، ويبني بـ PyInstaller، ثم يصنع المثبّت بـ Inno Setup.
 
 **أين تجد المثبّت:**
 - من التشغيل: **Actions ← اختر التشغيل ← Artifacts ← SryaTool-Setup** (ملف zip بداخله المثبّت).
@@ -83,7 +82,7 @@ git push origin v0.1.0
 
 ## بناء محلي على ويندوز
 
-ثبّت Inno Setup 6.5 أو أحدث (يتطلّبه ملف اللغة العربية)، وضع ملفات `vendor\`، ثم شغّل `packaging\build-installer.bat`.
+ثبّت Inno Setup 6.5 أو أحدث (يتطلّبه ملف اللغة العربية)، وضع ملفات `vendor\adb\`، ثم شغّل `packaging\build-installer.bat`.
 الناتج في `dist\installer\`.
 
 ## قبل أي إصدار للبيع

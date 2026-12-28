@@ -40,17 +40,31 @@ def _mtk_engine() -> MtkEngine | None:
         allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1"))
 
 
-def _enumerate_usb() -> list[tuple]:
+def _load_libusb(log):
+    """pyusb backend from libusb-package, or None to leave pyusb to search."""
+    try:
+        import libusb_package
+
+        # mtk runs as a child process and finds the DLL through the inherited PATH.
+        library = libusb_package.get_library_path()
+        if library is not None:
+            os.environ["PATH"] = (
+                os.path.dirname(library) + os.pathsep + os.environ.get("PATH", ""))
+        backend = libusb_package.get_libusb1_backend()
+        if backend is None:
+            raise RuntimeError("no usable libusb-1.0 library")
+        return backend
+    except Exception as exc:  # the window must still open
+        log(f"{tr('usb_error')}: libusb-package: {str(exc) or type(exc).__name__}")
+        return None
+
+
+def _enumerate_usb(backend=None) -> list[tuple]:
     # Imported here so that a missing pyusb or libusb is logged, not fatal.
     import usb.core
 
-    # pyusb looks for libusb-1.0.dll on PATH.
-    libusb = os.path.join(BUNDLE_DIR, "vendor", "libusb")
-    path = os.environ.get("PATH", "")
-    if libusb not in path:
-        os.environ["PATH"] = libusb + os.pathsep + path
     devices = []
-    for device in usb.core.find(find_all=True):
+    for device in usb.core.find(find_all=True, backend=backend):
         try:
             interfaces = tuple(
                 (i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol)
@@ -68,10 +82,12 @@ def main() -> int:
 
     logbus = LogBus()
     engines = SimpleNamespace(adb=AdbEngine(_adb_path()), mtk=_mtk_engine())
-    monitor = UsbMonitor(_enumerate_usb)
+    backend = None
+    monitor = UsbMonitor(lambda: _enumerate_usb(backend))
 
     window = MainWindow(engines=engines, monitor=monitor, logbus=logbus)
     window.show()
+    backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 
     visible = EventFilter()
     last_error = None
