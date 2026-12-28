@@ -199,3 +199,13 @@ def test_size_text():
     assert size_text(512) == "1 KB"  # never shown as nothing
     assert size_text(5 * 1024 ** 2) == "5.0 MB"
     assert size_text(int(7.5 * 1024 ** 3)) == "7.5 GB"
+
+
+def test_task_result_text_explains_every_reason_no_phone_was_used():
+    from sryatool.engines.adb_engine import TaskResult
+    from sryatool.ui.present import task_result_text
+    assert task_result_text(TaskResult(True, 1)) == tr("task_ok")
+    for status in ("none", "unauthorized", "offline", "several"):
+        text = task_result_text(TaskResult(False, 0, status=status))
+        assert tr(f"status_{status}") in text
+    assert "boom" in task_result_text(TaskResult(False, 0, "boom"))

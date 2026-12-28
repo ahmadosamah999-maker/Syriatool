@@ -5,19 +5,22 @@ import os
 from PySide6.QtCore import Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from sryatool.core.backup_worker import BACKUP_DIR, BackupWorker, ListWorker
+from sryatool.scatter.parser import is_protected
 from sryatool.ui.present import (
     backup_result_lines,
     describe_event,
@@ -51,7 +54,12 @@ class BackupPage(QWidget):
         self.read_button.clicked.connect(self._toggle_read)
         self.status = QLabel(tr("backup_hint"))
         self.status.setWordWrap(True)
-        self.list = QListWidget()
+        self.list = QTableWidget(0, 3)
+        self.list.setHorizontalHeaderLabels(
+            [tr("col_name"), tr("col_size"), tr("col_start")])
+        self.list.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.list.verticalHeader().hide()
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.list.itemChanged.connect(lambda _item: self._update_controls())
         self.all_button = QPushButton(tr("select_all"))
         self.all_button.clicked.connect(lambda: self._set_checks(lambda _name: True))
@@ -176,25 +184,31 @@ class BackupPage(QWidget):
 
     def _show_partitions(self, partitions) -> None:
         self._partitions = []  # rows and partitions differ until the list is filled
-        self.list.clear()
-        for part in partitions:
-            item = QListWidgetItem(f"{part.name}  ({size_text(part.size)})")
+        self.list.setRowCount(0)
+        self.list.setRowCount(len(partitions))
+        for row, part in enumerate(partitions):
+            mark = f"  {tr('protected_mark')}" if is_protected(part.name) else ""
+            item = QTableWidgetItem(part.name + mark)
             item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if is_backup_default(part.name)
                                else Qt.CheckState.Unchecked)
-            self.list.addItem(item)
+            self.list.setItem(row, 0, item)
+            for column, text in ((1, size_text(part.size)), (2, f"0x{part.start:X}")):
+                cell = QTableWidgetItem(text)
+                cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                self.list.setItem(row, column, cell)
         self._partitions = list(partitions)
         self._update_controls()
 
     def _set_checks(self, wanted) -> None:
         for row, part in enumerate(self._partitions):
-            self.list.item(row).setCheckState(
+            self.list.item(row, 0).setCheckState(
                 Qt.CheckState.Checked if wanted(part.name) else Qt.CheckState.Unchecked)
         self._update_controls()
 
     def _selected(self) -> list:
         return [part for row, part in enumerate(self._partitions)
-                if self.list.item(row).checkState() == Qt.CheckState.Checked]
+                if self.list.item(row, 0).checkState() == Qt.CheckState.Checked]
 
     def selected_names(self) -> list[str]:
         return [part.name for part in self._selected()]

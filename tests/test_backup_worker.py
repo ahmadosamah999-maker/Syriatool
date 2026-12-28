@@ -18,7 +18,7 @@ class FakeBackend:
     def list_partitions(self):
         if self.fail:
             raise self.fail
-        return {"nvram": 1000, "boot": 2000, "system": 7000}
+        return {"nvram": (0, 1000), "boot": (1000, 2000), "system": (3000, 7000)}
 
     def read_partition(self, name, out_path, progress_cb):
         progress_cb(name, 0)

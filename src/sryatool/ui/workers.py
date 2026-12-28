@@ -5,6 +5,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from sryatool.core.types import DeviceInfo, DeviceMode
+from sryatool.engines.adb_engine import TaskResult
 
 
 class _Ending(QObject):
@@ -42,6 +43,28 @@ def start_in_thread(worker: QObject, owner: QObject,
     thread.finished.connect(_Ending(owner, thread, on_done).run)
     thread.start()
     return thread
+
+
+class TaskWorker(QObject):
+    """Run one adb task, reporting each step as it goes."""
+
+    line = Signal(str)
+    progress = Signal(int)
+    finished = Signal(object)  # TaskResult
+
+    def __init__(self, engine, task):
+        super().__init__()
+        self._engine = engine
+        self._task = task
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result = self._engine.run_task(
+                self._task, self.line.emit, self.progress.emit)
+        except Exception as exc:  # the page stays locked unless this finishes
+            result = TaskResult(False, 0, str(exc) or type(exc).__name__)
+        self.finished.emit(result)
 
 
 class InfoWorker(QObject):

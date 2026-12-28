@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from sryatool.core.types import DeviceMode, Partition
-from sryatool.engines.mtk_engine import MtkEngine
+from sryatool.engines.mtk_engine import SAFE_WIPE_PARTITIONS, MtkEngine
+from sryatool.scatter.parser import PROTECTED_PARTITIONS, is_protected
 
 
 class FakeBackend:
@@ -300,14 +301,94 @@ def test_flash_refuses_oversized_image(mtk_parts, firmware_dir):
 
 class ListingBackend(FakeBackend):
     def list_partitions(self):
-        return {"nvram": 0x500000, "boot": 0x2000000}
+        return {"nvram": (0x8000, 0x500000), "boot": (0x508000, 0x2000000)}
 
 
 def test_listed_partitions_can_be_backed_up_but_never_flashed(tmp_path):
     engine = MtkEngine(ListingBackend())
     parts = engine.list_partitions()
-    assert [(p.name, p.size) for p in parts] == [("nvram", 0x500000), ("boot", 0x2000000)]
+    assert [(p.name, p.start, p.size) for p in parts] == [
+        ("nvram", 0x8000, 0x500000), ("boot", 0x508000, 0x2000000)]
     assert engine.backup(parts, ["nvram", "boot"], str(tmp_path), lambda *a: None).ok
     res = engine.flash(parts, ["nvram", "boot"], str(tmp_path), lambda *a: None,
                        allow_protected=True)
     assert not res.ok and FakeBackend.writes == []
+
+
+class ErasingBackend(FakeBackend):
+    """A careless one: it would erase whatever it is told to."""
+
+    def __init__(self, present=("cache", "userdata", "metadata"), fail_at=None):
+        super().__init__()
+        self.present, self.fail_at, self.erased = present, fail_at, []
+
+    def erasable(self, names):
+        return [n for n in names if n in self.present]
+
+    def erase_partition(self, name, progress_cb):
+        if name == self.fail_at:
+            raise OSError("USB disconnected")
+        self.erased.append(name)
+        progress_cb(name, 100)
+
+
+def test_the_safe_list_is_exactly_the_data_partitions():
+    assert SAFE_WIPE_PARTITIONS == ("cache", "userdata", "metadata")
+    assert not any(is_protected(name) for name in SAFE_WIPE_PARTITIONS)
+    assert not PROTECTED_PARTITIONS & set(SAFE_WIPE_PARTITIONS)
+
+
+def test_wipe_erases_only_what_was_asked_for():
+    backend = ErasingBackend()
+    result = MtkEngine(backend).wipe(["cache"], ignore)
+    assert result.ok and result.erased == ["cache"] == backend.erased
+
+
+@pytest.mark.parametrize("name", [*sorted(PROTECTED_PARTITIONS), "nvram_a", "frp",
+                                  "persist", "boot", "CACHE", "cache,nvram"])
+def test_wipe_refuses_the_whole_request_if_one_name_is_not_safe(name):
+    backend = ErasingBackend(present=("cache", name))
+    result = MtkEngine(backend).wipe(["cache", name], ignore)
+    assert not result.ok and name in result.error
+    assert backend.erased == [] and result.erased == []
+
+
+def test_wipe_still_obeys_is_protected_if_the_safe_list_is_ever_wrong(monkeypatch):
+    monkeypatch.setattr("sryatool.engines.mtk_engine.SAFE_WIPE_PARTITIONS",
+                        ("cache", "nvram"))
+    backend = ErasingBackend(present=("cache", "nvram"))
+    assert not MtkEngine(backend).wipe(["cache", "nvram"], ignore).ok
+    assert backend.erased == []
+
+
+@pytest.mark.parametrize("names", [["userdata"], ["metadata"], ["cache", "metadata"]])
+def test_userdata_and_metadata_go_together(names):
+    # metadata holds the keys of userdata: one without the other is unusable.
+    backend = ErasingBackend()
+    result = MtkEngine(backend).wipe(names, ignore)
+    assert not result.ok and "together" in result.error and backend.erased == []
+
+
+def test_wipe_skips_and_names_what_the_phone_does_not_have():
+    backend = ErasingBackend(present=("userdata",))
+    result = MtkEngine(backend).wipe(["cache", "userdata", "metadata"], ignore)
+    assert result.ok and result.erased == ["userdata"]
+    assert result.skipped == ["cache", "metadata"]
+
+
+@pytest.mark.parametrize("names, present", [([], ("cache",)), (["cache"], ())])
+def test_wiping_nothing_is_not_a_success(names, present):
+    assert not MtkEngine(ErasingBackend(present=present)).wipe(names, ignore).ok
+
+
+def test_wipe_failure_says_what_was_erased_before_it():
+    result = MtkEngine(ErasingBackend(fail_at="userdata")).wipe(
+        ["cache", "userdata", "metadata"], ignore)
+    assert not result.ok and result.erased == ["cache"]
+    assert "userdata" in result.error and "USB disconnected" in result.error
+
+
+def test_a_false_return_from_an_erase_is_a_failure():
+    backend = ErasingBackend()
+    backend.erase_partition = lambda name, cb: False
+    assert not MtkEngine(backend).wipe(["cache"], ignore).ok

@@ -46,7 +46,7 @@ QPushButton#Danger:disabled {{ background: #e0b4ae; color: #ffffff; }}
 
 QLabel#Danger {{ color: {_DANGER}; font-weight: 600; }}
 
-QListWidget, QPlainTextEdit, QComboBox, QLineEdit {{
+QListWidget, QTableWidget, QPlainTextEdit, QComboBox, QLineEdit {{
     background: {_PANEL}; border: 1px solid {_BORDER}; border-radius: 8px; padding: 6px;
 }}
 QListWidget::item {{ padding: 6px; border-radius: 4px; }}
@@ -64,7 +64,7 @@ QProgressBar {{ border: 1px solid {_BORDER}; border-radius: 8px; background: {_P
     text-align: center; min-height: 20px; }}
 QProgressBar::chunk {{ background: {_TEAL}; border-radius: 7px; }}
 
-QCheckBox {{ padding: 4px; spacing: 8px; }}
+QCheckBox, QRadioButton {{ padding: 4px; spacing: 8px; }}
 QLabel a {{ color: {_TEAL}; }}
 QStatusBar, QStatusBar QLabel {{ background: {_TEAL_DEEP}; color: #ffffff; }}
 QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}

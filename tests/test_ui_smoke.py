@@ -15,7 +15,13 @@ from sryatool.core.logbus import LogBus
 from sryatool.core.settings import Settings
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.detect.monitor import Connected, Disconnected
-from sryatool.engines.mtk_engine import BackupResult, FlashResult, ReadCancelled
+from sryatool.engines.adb_engine import TaskResult
+from sryatool.engines.mtk_engine import (
+    BackupResult,
+    FlashResult,
+    ReadCancelled,
+    WipeResult,
+)
 from sryatool.scatter.parser import is_protected
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.strings import tr
@@ -45,7 +51,7 @@ def logbus(qapp):
 
 def test_window_builds_and_switches(qapp, fake_engines, fake_monitor, logbus):
     w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
-    for page in ["connect", "device_info", "backup", "mtk_flash", "logs", "settings"]:
+    for page in w.page_names():
         w.goto(page)
         assert w.current_page_name() == page
     assert w.layoutDirection().name == "RightToLeft"   # Arabic-first
@@ -271,7 +277,7 @@ class BackupMtk(WaitingMtk):
         self.go.wait(5)
         if self.cancelled:
             raise ReadCancelled("cancelled")
-        return [Partition(name, 0, 1024, i, "", False, None)
+        return [Partition(name, 0x8000 * i, 1024, i, "", False, None)
                 for i, name in enumerate(("nvram", "boot", "userdata"))]
 
     def backup(self, partitions, names, out_dir, progress_cb):
@@ -300,6 +306,9 @@ def test_backup_page_lists_then_saves_the_selection(backup_window, tmp_path):
     mtk.go.set()
     run_until(lambda: not page.busy)
     assert page.selected_names() == ["nvram", "boot"]  # user data is opt-in
+    assert [page.list.item(1, column).text() for column in range(3)] == [
+        "boot", "1 KB", "0x8000"]
+    assert tr("protected_mark") in page.list.item(0, 0).text()  # nvram: read only
     assert all(button.isEnabled() for button in others)
 
     page.backup_button.click()
@@ -322,7 +331,7 @@ def test_backup_page_wait_can_be_cancelled(backup_window):
     page.read_button.click()
     run_until(lambda: not page.busy)
     assert page.status.text() == tr("status_cancelled")
-    assert page.list.count() == 0 and page.read_button.isEnabled()
+    assert page.list.rowCount() == 0 and page.read_button.isEnabled()
 
 
 def test_closing_while_the_backup_page_waits_cancels_then_closes(backup_window):
@@ -380,3 +389,148 @@ def test_a_worker_is_dropped_only_after_its_thread_has_ended(qapp):
     jobs.start()
     run_until(lambda: not jobs.left)
     assert all(jobs.ended)
+
+
+class WipeMtk(BackupMtk):
+    def __init__(self):
+        super().__init__()
+        self.wiped = []
+
+    def wipe(self, names, progress_cb):
+        self.go.wait(5)
+        self.wiped.append(names)
+        for name in names:
+            progress_cb(name, 100)
+        return WipeResult(True, names)
+
+
+def answer(monkeypatch, page, reply):
+    """Replace the page's confirmation dialog; returns the texts it was shown."""
+    asked = []
+    monkeypatch.setattr(f"sryatool.ui.pages.{page}.confirm",
+                        lambda parent, title, text, action: asked.append(text) or reply)
+    return asked
+
+
+@pytest.fixture
+def wipe_window(qapp, fake_monitor, logbus):
+    mtk = WipeMtk()
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=mtk),
+                   monitor=fake_monitor, logbus=logbus)
+    return w, w.page("maintenance"), mtk
+
+
+def test_nothing_is_wiped_without_a_yes(wipe_window, monkeypatch):
+    _w, page, mtk = wipe_window
+    asked = answer(monkeypatch, "maintenance", False)
+    page.full_reset.setChecked(True)
+    page.wipe_button.click()
+    assert "userdata" in asked[0] and tr("wipe_confirm_data") in asked[0]
+    assert not page.busy and mtk.wiped == []
+
+
+def test_wipe_starts_with_cache_only_and_reaches_the_log(wipe_window, monkeypatch):
+    w, page, mtk = wipe_window
+    asked = answer(monkeypatch, "maintenance", True)
+    page.wipe_button.click()
+    assert "userdata" not in asked[0]
+    assert page.busy and not page.wipe_button.isEnabled()
+    assert not w.page("backup").read_button.isEnabled()
+    w.show()
+    w.close()
+    assert w.isVisible()  # never closed while it drives the phone
+    mtk.go.set()
+    run_until(lambda: not page.busy)
+    assert mtk.wiped == [["cache"]]
+    assert tr("wipe_ok") in page.banner.text()
+    assert tr("wipe_ok") in w.page("logs").view.toPlainText()
+
+
+def test_a_full_reset_is_chosen_for_one_phone_only(wipe_window, monkeypatch):
+    _w, page, mtk = wipe_window
+    answer(monkeypatch, "maintenance", True)
+    mtk.go.set()
+    page.full_reset.setChecked(True)
+    page.wipe_button.click()
+    run_until(lambda: not page.busy)
+    assert mtk.wiped == [["cache", "userdata", "metadata"]]
+    assert page.names() == ["cache"]
+
+
+def test_a_phone_taken_while_the_dialog_was_open_is_left_alone(wipe_window, monkeypatch):
+    _w, page, mtk = wipe_window
+    monkeypatch.setattr("sryatool.ui.pages.maintenance.confirm",
+                        lambda *args: page.set_device_busy(True) or True)
+    page.wipe_button.click()
+    assert not page.busy and mtk.wiped == []
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_confirm_needs_a_click_on_the_action(qapp, accept):
+    from PySide6.QtWidgets import QMessageBox
+
+    from sryatool.ui.confirm import confirm
+
+    def respond():
+        box = qapp.activeModalWidget()
+        assert isinstance(box, QMessageBox)
+        assert box.defaultButton().text() == tr("cancel")
+        if accept:
+            next(b for b in box.buttons() if b.text() == "go").click()
+        else:
+            box.close()
+
+    QTimer.singleShot(100, respond)
+    assert confirm(None, "title", "text", "go") is accept
+
+
+class TaskAdb:
+    def __init__(self):
+        self.ran = []
+
+    def run_task(self, task, on_line, on_progress):
+        self.ran.append(task.name)
+        on_line("level: 84")
+        on_progress(100)
+        return TaskResult(True, 1)
+
+
+@pytest.fixture
+def tasks_window(qapp, fake_monitor, logbus, tmp_path):
+    adb = TaskAdb()
+    w = MainWindow(engines=SimpleNamespace(adb=adb, mtk=None),
+                   monitor=fake_monitor, logbus=logbus)
+    path = tmp_path / "adb_tasks.json"
+    w.page("adb_tasks").load(str(path))
+    return w, w.page("adb_tasks"), adb, path
+
+
+def test_task_buttons_follow_the_file(tasks_window):
+    w, page, _adb, path = tasks_window
+    assert len(page.task_buttons) == 2
+    path.write_text('{"tasks": [{"name": "one", "commands": ["shell uptime"]}]}',
+                    encoding="utf-8")
+    page.reload_button.click()
+    assert [button.text() for button in page.task_buttons] == ["one"]
+    path.write_text('{"tasks": [{"name": "x", "commands": ["shell sh"]}]}',
+                    encoding="utf-8")
+    page.reload_button.click()
+    assert page.task_buttons == [] and tr("tasks_error") in page.status.text()
+    assert tr("tasks_error") in w.page("logs").view.toPlainText()
+
+
+def test_a_task_runs_only_after_a_yes_and_logs_its_output(tasks_window, monkeypatch):
+    w, page, adb, _path = tasks_window
+    asked = answer(monkeypatch, "adb_tasks", False)
+    page.task_buttons[0].click()
+    assert "adb shell dumpsys battery" in asked[0]
+    assert not page.busy and adb.ran == []
+
+    answer(monkeypatch, "adb_tasks", True)
+    page.task_buttons[0].click()
+    assert page.busy and not page.task_buttons[1].isEnabled()
+    assert not w.page("device_info").read_button.isEnabled()
+    run_until(lambda: not page.busy)
+    assert len(adb.ran) == 1 and page.task_buttons[1].isEnabled()
+    log = w.page("logs").view.toPlainText()
+    assert "level: 84" in log and tr("task_ok") in log

@@ -180,6 +180,24 @@ def backup_result_lines(result) -> list[str]:
     return lines
 
 
+def task_result_text(result) -> str:
+    """One line for a finished adb task."""
+    if result.ok:
+        return tr("task_ok")
+    reason = tr(f"status_{result.status}") if result.status else result.error
+    return f"{tr('task_failed')}: {reason}"
+
+
+def wipe_result_lines(result) -> list[str]:
+    """Outcome, then what was erased and what the phone does not have."""
+    lines = [tr("wipe_ok") if result.ok else f"{tr('wipe_failed')}: {result.error}"]
+    if result.erased:
+        lines.append(f"{tr('wipe_erased')}: {', '.join(result.erased)}")
+    if result.skipped:
+        lines.append(f"{tr('wipe_skipped')}: {', '.join(result.skipped)}")
+    return lines
+
+
 def result_lines(result) -> list[str]:
     """Outcome, then what was written and what was skipped."""
     lines = [tr("flash_ok") if result.ok

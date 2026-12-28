@@ -1,4 +1,4 @@
-"""MediaTek flash-mode info, backup and guarded flash-from-scatter."""
+"""MediaTek flash-mode info, backup, guarded flash-from-scatter and data wipe."""
 
 import contextlib
 import os
@@ -12,8 +12,18 @@ from sryatool.scatter.parser import is_protected, validate_images
 
 ProgressCallback = Callable[[str, int], None]
 
+# The only partitions that may ever be erased. All hold data that Android recreates
+# at the next start; none holds identity, boot code or a lock (frp, persist, ...).
+SAFE_WIPE_PARTITIONS = ("cache", "userdata", "metadata")
+
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+def unsafe_to_wipe(names: list[str]) -> list[str]:
+    """The names that may not be erased; exact match only, nothing is normalized."""
+    return [name for name in names
+            if name not in SAFE_WIPE_PARTITIONS or is_protected(name)]
 
 
 class ReadCancelled(Exception):
@@ -35,8 +45,8 @@ class MtkBackend(Protocol):
     def read_info(self) -> dict:
         """Return "chipset" and "storage"; other keys end up in ``extra``."""
 
-    def list_partitions(self) -> dict[str, int]:
-        """Return name -> size in bytes of every partition that can be read."""
+    def list_partitions(self) -> dict[str, tuple[int, int]]:
+        """Return name -> (start, size) in bytes of every readable partition."""
 
     def read_partition(self, name: str, out_path: str,
                        progress_cb: ProgressCallback) -> None:
@@ -45,6 +55,12 @@ class MtkBackend(Protocol):
     def write_partition(self, name: str, path: str, size: int,
                         progress_cb: ProgressCallback) -> None:
         """Write the image at ``path``; ``size`` is the partition size."""
+
+    def erasable(self, names: list[str]) -> list[str]:
+        """Return those the phone has; raise if erasing any is not allowed."""
+
+    def erase_partition(self, name: str, progress_cb: ProgressCallback) -> None:
+        """Erase the whole partition and check that it is blank."""
 
 
 @dataclass
@@ -60,6 +76,14 @@ class BackupResult:
     ok: bool
     saved: list[str]
     error: str | None = None
+
+
+@dataclass
+class WipeResult:
+    ok: bool
+    erased: list[str]
+    error: str | None = None
+    skipped: list[str] = field(default_factory=list)  # not on this phone
 
 
 class MtkEngine:
@@ -92,11 +116,10 @@ class MtkEngine:
         """The phone's own partitions, to pass to ``backup``; raises on failure.
 
         They carry no image and are not downloadable, so ``flash`` refuses them.
-        ``start`` is not known here and stays 0.
         """
-        return [Partition(name=name, start=0, size=size, index=index, region="",
+        return [Partition(name=name, start=start, size=size, index=index, region="",
                           is_download=False, file_name=None)
-                for index, (name, size)
+                for index, (name, (start, size))
                 in enumerate(self._backend.list_partitions().items())]
 
     def plan_flash(self, partitions: list[Partition], selected_names: list[str],
@@ -193,6 +216,42 @@ class MtkEngine:
                      if current else "flash failed")
             return failed(f"{where}: {_describe(exc)}")
         return FlashResult(True, written, skipped=skipped)
+
+    def wipe(self, names: list[str], progress_cb: ProgressCallback) -> WipeResult:
+        """Erase data partitions, for a phone that hangs at its logo.
+
+        One name outside ``SAFE_WIPE_PARTITIONS`` refuses the whole request.
+        Partitions the phone does not have are skipped (many have no cache).
+        """
+        erased: list[str] = []
+        skipped: list[str] = []
+        current = None
+
+        def failed(error: str) -> WipeResult:
+            return WipeResult(False, erased, error, skipped)
+
+        refused = unsafe_to_wipe(names)
+        if refused:
+            return failed(f"erasing is not allowed for: {', '.join(refused)}")
+        # metadata holds the keys of userdata, so Android resets both or neither.
+        if ("userdata" in names) != ("metadata" in names):
+            return failed("userdata and metadata must be erased together")
+        try:
+            present = self._backend.erasable(list(names))
+            skipped = [name for name in names if name not in present]
+            plan = [name for name in names if name in present]
+            if not plan:
+                return failed("nothing to erase: no such partition on this phone")
+            for name in plan:
+                current = name
+                if self._backend.erase_partition(name, progress_cb) is False:
+                    raise RuntimeError("the device rejected the erase")
+                erased.append(name)
+        except Exception as exc:
+            where = (f"erasing {current} failed (it may be partly erased)"
+                     if current else "nothing was erased")
+            return failed(f"{where}: {_describe(exc)}")
+        return WipeResult(True, erased, skipped=skipped)
 
     def _new_backup_folder(self, out_dir: str) -> str:
         info = self.read_info()

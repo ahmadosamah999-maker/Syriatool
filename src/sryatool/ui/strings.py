@@ -5,6 +5,8 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "connect": ("الاتصال", "Connect"),
     "device_info": ("معلومات الجهاز", "Device info"),
     "backup": ("النسخ الاحتياطي", "Backup"),
+    "adb_tasks": ("مهام ADB", "ADB tasks"),
+    "maintenance": ("إصلاح التعليق على الشعار", "Bootloop repair"),
     "mtk_flash": ("تفليش MTK", "MTK flash"),
     "logs": ("السجل", "Logs"),
     "connect_hint": ("وصّل الهاتف بكابل USB.", "Connect the phone with a USB cable."),
@@ -87,6 +89,8 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "status_offline": ("الجهاز غير متصل (offline). أعد توصيل الكابل.",
                        "Device is offline. Reconnect the cable."),
     "status_none": ("لا يوجد جهاز ADB.", "No ADB device."),
+    "status_several": ("أكثر من جهاز ADB متصل. اترك هاتفًا واحدًا فقط.",
+                       "Several ADB devices are connected. Leave only one."),
     "status_error": ("تعذّرت قراءة معلومات الجهاز.", "Could not read the device."),
     "status_cancelled": ("أُلغي الانتظار.", "Waiting was cancelled."),
     "status_timeout": ("انتهت مهلة الاتصال بالجهاز.", "The device did not answer in time."),
@@ -114,6 +118,49 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "backup_count": ("الأقسام المحفوظة", "Partitions saved"),
     "disk_full": ("المساحة الحرة لا تكفي (المطلوب / المتاح)",
                   "Not enough free space (needed / available)"),
+    "col_name": ("القسم", "Partition"),
+    "col_size": ("الحجم", "Size"),
+    "col_start": ("العنوان", "Address"),
+    # ADB tasks
+    "adb_tasks_hint": (
+        "مهام فحص لهاتف يعمل ومفعّل عليه تصحيح USB. تُقرأ الأزرار من ملف المهام، "
+        "ولا يقبل الملف إلا أوامر الفحص وإعادة التشغيل.",
+        "Checks for a running phone with USB debugging on. The buttons come from the "
+        "tasks file, which accepts only diagnostic and restart commands."),
+    "tasks_reload": ("تحديث المهام", "Reload tasks"),
+    "tasks_open": ("فتح ملف المهام", "Open tasks file"),
+    "tasks_error": ("تعذّرت قراءة ملف المهام", "Could not read the tasks file"),
+    "task_confirm_title": ("تأكيد تنفيذ المهمة", "Confirm task"),
+    "task_confirm": ("هل تريد تنفيذ هذه المهمة؟", "Run this task?"),
+    "task_run": ("تنفيذ", "Run"),
+    "task_started": ("جارٍ تنفيذ المهمة", "Running task"),
+    "task_ok": ("✔ اكتملت المهمة", "✔ Task finished"),
+    "task_failed": ("✖ فشلت المهمة", "✖ Task failed"),
+    # Bootloop repair
+    "maintenance_hint": (
+        "لهاتف ميدياتك يعلق على الشعار. يمسح أقسام البيانات فقط، ولا يمسّ أقسام الهوية "
+        "والإقلاع ولا قفل حساب Google.",
+        "For a MediaTek phone that hangs at its logo. Erases data partitions only; "
+        "identity and boot partitions and the Google account lock are not touched."),
+    "wipe_cache": ("مسح الملفات المؤقتة فقط (cache) — لا يحذف بيانات الزبون",
+                   "Temporary files only (cache) — keeps the customer's data"),
+    "wipe_all": ("إعادة ضبط كاملة (cache + userdata + metadata) — يحذف كل بيانات الزبون",
+                 "Full reset (cache + userdata + metadata) — deletes all customer data"),
+    "wipe_start": ("مسح…", "Erase…"),
+    "wipe_confirm_title": ("تأكيد المسح", "Confirm erasing"),
+    "wipe_confirm": ("ستُمسح هذه الأقسام من الهاتف نهائيًا ولا يمكن التراجع:",
+                     "These partitions will be erased from the phone for good:"),
+    "wipe_confirm_data": (
+        "سيفقد الزبون كل صوره ورسائله وتطبيقاته. وبعد الإقلاع قد يطلب الهاتف حساب Google "
+        "السابق، فتأكد أن الزبون يعرف حسابه وكلمة مروره.",
+        "The customer loses all photos, messages and apps. Afterwards the phone may ask "
+        "for its previous Google account, so check that the customer knows it."),
+    "wipe_started": ("جارٍ المسح", "Erasing"),
+    "wipe_ok": ("✔ اكتمل المسح. أول إقلاع قد يطول عدة دقائق.",
+                "✔ Erased. The first start may take several minutes."),
+    "wipe_failed": ("✖ فشل المسح", "✖ Erasing failed"),
+    "wipe_erased": ("الأقسام الممسوحة", "Erased"),
+    "wipe_skipped": ("غير موجودة في هذا الهاتف", "Not on this phone"),
     # Flashing
     "pick_scatter": ("اختيار ملف scatter…", "Pick scatter file…"),
     "scatter_error": ("تعذّرت قراءة ملف scatter", "Could not read the scatter file"),
