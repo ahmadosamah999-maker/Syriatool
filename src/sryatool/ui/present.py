@@ -1,5 +1,6 @@
 """UI decisions and texts that need no Qt, so they are unit-testable."""
 
+import os
 import re
 from datetime import datetime
 
@@ -154,6 +155,29 @@ def is_selectable(partition: Partition, dead_boot: bool) -> bool:
 def is_default_selected(partition: Partition) -> bool:
     """What "select all" ticks: never a protected partition."""
     return is_selectable(partition, dead_boot=False)
+
+
+def is_backup_default(name: str) -> bool:
+    """Tick all but the customer's own data: huge, private and usually encrypted."""
+    return name.lower() not in ("userdata", "cache")
+
+
+def size_text(size: int) -> str:
+    if size >= 1024 ** 3:
+        return f"{size / 1024 ** 3:.1f} GB"
+    if size >= 1024 ** 2:
+        return f"{size / 1024 ** 2:.1f} MB"
+    return f"{-(-size // 1024)} KB"
+
+
+def backup_result_lines(result) -> list[str]:
+    """Outcome, then how many partitions were saved and where."""
+    lines = [tr("backup_ok") if result.ok
+             else f"{tr('backup_error')}: {result.error}"]
+    if result.saved:
+        lines.append(f"{tr('backup_count')}: {len(result.saved)} — "
+                     f"{os.path.dirname(result.saved[0])}")
+    return lines
 
 
 def result_lines(result) -> list[str]:

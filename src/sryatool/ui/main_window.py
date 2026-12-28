@@ -1,5 +1,7 @@
 """Main window: right-to-left sidebar, stacked pages and a status strip."""
 
+from itertools import permutations
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -12,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
 from sryatool.ui.pages.logs import LogsPage
@@ -22,10 +25,12 @@ from sryatool.ui.strings import is_rtl, tr
 _PAGES = {
     "connect": ConnectPage,
     "device_info": DeviceInfoPage,
+    "backup": BackupPage,
     "mtk_flash": MtkFlashPage,
     "logs": LogsPage,
     "settings": SettingsPage,
 }
+_DEVICE_PAGES = ("device_info", "backup", "mtk_flash")  # the ones that drive the phone
 
 
 class MainWindow(QMainWindow):
@@ -78,10 +83,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._stack, 1)
         self.setCentralWidget(central)
 
-        # The device is shared, so reading info and flashing exclude each other.
-        info, flash = self.page("device_info"), self.page("mtk_flash")
-        info.busy_changed.connect(flash.set_info_busy)
-        flash.busy_changed.connect(info.set_flash_busy)
+        # The device is shared: while one page uses it, the others are locked.
+        for name, other in permutations(_DEVICE_PAGES, 2):
+            self.page(name).busy_changed.connect(self.page(other).set_device_busy)
 
         if make_report is not None:
             self.page("logs").make_report = make_report
@@ -99,18 +103,19 @@ class MainWindow(QMainWindow):
 
     def handle_event(self, event) -> None:
         """Pass a monitor event to every page that follows the device."""
-        for name in ("connect", "device_info", "mtk_flash"):
+        for name in ("connect", *_DEVICE_PAGES):
             self.page(name).on_event(event)
 
     def closeEvent(self, event) -> None:
-        info = self.page("device_info")
-        if info.waiting:  # nothing is at risk: stop waiting, then close
-            info.busy_changed.connect(lambda _busy: QTimer.singleShot(0, self.close))
-            info.cancel_wait()
-            event.ignore()
-            return
+        for name in ("device_info", "backup"):
+            page = self.page(name)
+            if page.waiting:  # nothing is at risk: stop waiting, then close
+                page.busy_changed.connect(lambda _busy: QTimer.singleShot(0, self.close))
+                page.cancel_wait()
+                event.ignore()
+                return
         # Quitting mid-operation would kill the thread while it drives the phone.
-        if self.page("mtk_flash").busy or self.page("device_info").busy:
+        if any(self.page(name).busy for name in _DEVICE_PAGES):
             self.logbus.log(tr("busy_close"))
             event.ignore()
             return

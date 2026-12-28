@@ -238,3 +238,36 @@ def test_cancelled_read_has_its_own_status(tmp_path):
     engine.cancel_read()
     assert raw.cancelled
     assert engine.read_info().extra == {"status": "cancelled"}
+
+
+def gpt_only(names):
+    """An mtk whose phone has these partitions."""
+    def run(argv, **kwargs):
+        Path(argv[2], "gpt_main.bin").write_bytes(make_gpt(names))
+        return subprocess.CompletedProcess(argv, 0, "")
+    return run
+
+
+def test_list_partitions_only_reads_the_gpt(fake, tmp_path):
+    assert backend(fake, tmp_path, allow_write=False).list_partitions() == {
+        "boot": SIZE, "system": SIZE}
+    assert fake.calls == ["gpt"]
+
+
+def test_list_partitions_leaves_out_what_cannot_be_read_and_traces_it(tmp_path):
+    traced = []
+    device = MtkBackend(["mtk"], str(tmp_path / "work"),
+                        run=gpt_only(("preloader_a", "boot", "a,b")), trace=traced.append)
+    assert device.list_partitions() == {"boot": SIZE}
+    assert any("preloader_a" in text and "a,b" in text for text in traced)
+
+
+def test_list_partitions_can_be_cancelled(tmp_path):
+    device = MtkBackend([sys.executable, "-c", "import time; time.sleep(30)"],
+                        str(tmp_path / "work"))
+    timer = threading.Timer(0.5, device.cancel_read)
+    timer.start()
+    started = time.monotonic()
+    with pytest.raises(ReadCancelled):
+        device.list_partitions()
+    assert time.monotonic() - started < 10

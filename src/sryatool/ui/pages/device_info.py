@@ -32,7 +32,7 @@ class DeviceInfoPage(QWidget):
         self.presence = DevicePresence()
         self._worker = None
         self._thread = None
-        self._flash_busy = False
+        self._device_busy = False
         self.waiting = False  # for a MediaTek phone that is not connected yet
         self._changes = 0  # target changes; a read they overlap is stale
         self._changes_at_start = 0
@@ -81,13 +81,13 @@ class DeviceInfoPage(QWidget):
         self._set_report(None)
         self.details.setText(tr("device_info_hint"))
 
-    def set_flash_busy(self, flashing: bool) -> None:
-        """A flash owns the device, so nothing else may talk to it."""
-        self._flash_busy = flashing
+    def set_device_busy(self, busy: bool) -> None:
+        """Another page owns the device, so nothing here may talk to it."""
+        self._device_busy = busy
         self._update_buttons()
 
     def read(self) -> None:
-        if self.busy or self._flash_busy:
+        if self.busy or self._device_busy:
             return
         mode = self.presence.mode
         engine = engine_for(mode, self.engines)
@@ -100,7 +100,7 @@ class DeviceInfoPage(QWidget):
     def _toggle_wait(self) -> None:
         if self.waiting:
             self.cancel_wait()
-        elif not self.busy and not self._flash_busy:
+        elif not self.busy and not self._device_busy:
             # mtk starts first and waits by itself: a preloader shows up for only a
             # few seconds, too short to notice the phone and then start mtk.
             self.waiting = True
@@ -111,7 +111,7 @@ class DeviceInfoPage(QWidget):
         self.engines.mtk.cancel_read()
 
     def _update_buttons(self) -> None:
-        idle = not self.busy and not self._flash_busy
+        idle = not self.busy and not self._device_busy
         self.read_button.setEnabled(idle)
         self.wait_button.setEnabled(self.waiting or (idle and self.engines.mtk is not None))
         self.wait_button.setText(tr("cancel" if self.waiting else "wait_mtk"))

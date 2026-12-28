@@ -4,6 +4,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     # key: (Arabic, English)
     "connect": ("الاتصال", "Connect"),
     "device_info": ("معلومات الجهاز", "Device info"),
+    "backup": ("النسخ الاحتياطي", "Backup"),
     "mtk_flash": ("تفليش MTK", "MTK flash"),
     "logs": ("السجل", "Logs"),
     "connect_hint": ("وصّل الهاتف بكابل USB.", "Connect the phone with a USB cable."),
@@ -91,6 +92,28 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "status_timeout": ("انتهت مهلة الاتصال بالجهاز.", "The device did not answer in time."),
     "no_engine": ("هذا الوضع غير مدعوم في هذه النسخة.",
                   "This mode is not supported in this build."),
+    # Backup
+    "backup_hint": ("يحفظ أقسام هاتف ميدياتك على الكمبيوتر، ولا يكتب شيئًا على الهاتف. "
+                    "لا يشمل preloader.",
+                    "Saves a MediaTek phone's partitions to this computer and writes "
+                    "nothing to the phone. The preloader is not included."),
+    "read_partitions": ("قراءة أقسام الهاتف", "Read the phone's partitions"),
+    "list_failed": ("تعذّرت قراءة أقسام الهاتف", "Could not read the partitions"),
+    "backup_choose": ("اختر الأقسام ثم ابدأ النسخ. بيانات المستخدم غير محددة لأنها كبيرة "
+                      "وخاصة بالزبون. إن بدّلت الهاتف فاقرأ أقسامه من جديد.",
+                      "Tick the partitions, then start. User data is not ticked: it is "
+                      "large and private to the customer. For another phone, read its "
+                      "partitions again."),
+    "select_default": ("التحديد المقترح", "Suggested selection"),
+    "total_size": ("الحجم", "Size"),
+    "pick_folder": ("مجلد الحفظ…", "Save folder…"),
+    "open_folder": ("فتح المجلد", "Open folder"),
+    "backup_selected": ("نسخ المحدد احتياطيًا", "Back up selected"),
+    "backup_ok": ("✔ اكتمل النسخ الاحتياطي", "✔ Backup complete"),
+    "backup_error": ("✖ فشل النسخ الاحتياطي", "✖ Backup failed"),
+    "backup_count": ("الأقسام المحفوظة", "Partitions saved"),
+    "disk_full": ("المساحة الحرة لا تكفي (المطلوب / المتاح)",
+                  "Not enough free space (needed / available)"),
     # Flashing
     "pick_scatter": ("اختيار ملف scatter…", "Pick scatter file…"),
     "scatter_error": ("تعذّرت قراءة ملف scatter", "Could not read the scatter file"),

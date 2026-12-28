@@ -186,3 +186,16 @@ def test_device_report_is_dated_and_named_after_the_model():
                             now) == "SryaTool-MT6769-20261228-1945.txt"
     assert report_file_name(DeviceInfo(mode=DeviceMode.ADB, model="هاتف"),
                             now) == "SryaTool-device-20261228-1945.txt"
+
+
+def test_backup_default_leaves_out_only_user_data():
+    from sryatool.ui.present import is_backup_default
+    assert all(is_backup_default(name) for name in ("nvram", "proinfo", "boot", "super"))
+    assert not any(is_backup_default(name) for name in ("userdata", "UserData", "cache"))
+
+
+def test_size_text():
+    from sryatool.ui.present import size_text
+    assert size_text(512) == "1 KB"  # never shown as nothing
+    assert size_text(5 * 1024 ** 2) == "5.0 MB"
+    assert size_text(int(7.5 * 1024 ** 3)) == "7.5 GB"

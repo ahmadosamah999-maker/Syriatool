@@ -296,3 +296,18 @@ def test_flash_refuses_oversized_image(mtk_parts, firmware_dir):
         mtk_parts, ["boot", "system"], firmware_dir, ignore)
     assert res.ok is False and "larger" in res.error
     assert res.written == [] and FakeBackend.writes == []
+
+
+class ListingBackend(FakeBackend):
+    def list_partitions(self):
+        return {"nvram": 0x500000, "boot": 0x2000000}
+
+
+def test_listed_partitions_can_be_backed_up_but_never_flashed(tmp_path):
+    engine = MtkEngine(ListingBackend())
+    parts = engine.list_partitions()
+    assert [(p.name, p.size) for p in parts] == [("nvram", 0x500000), ("boot", 0x2000000)]
+    assert engine.backup(parts, ["nvram", "boot"], str(tmp_path), lambda *a: None).ok
+    res = engine.flash(parts, ["nvram", "boot"], str(tmp_path), lambda *a: None,
+                       allow_protected=True)
+    assert not res.ok and FakeBackend.writes == []
