@@ -56,6 +56,11 @@ def test_parse_scatter_tolerates_invalid_yaml(sample_scatter_text):
     "- partition_index: SYS0\n  partition_name: boot\n",
     "- partition_index: SYS0\n  partition_name: boot\n"
     "  linear_start_addr: zz\n  partition_size: 0x10\n",
+    # empty required values
+    "- partition_index: SYS0\n  partition_name: boot\n"
+    "  linear_start_addr:\n  partition_size: 0x10\n",
+    "- partition_index: SYS0\n  partition_name:\n"
+    "  linear_start_addr: 0x0\n  partition_size: 0x10\n",
 ])
 def test_parse_scatter_rejects_unusable_input(text):
     with pytest.raises(ValueError):
@@ -107,3 +112,48 @@ def test_validate_images_rejects_absent_or_escaping_name(tmp_path, file_name, sa
     firmware.mkdir()
     (tmp_path / "outside.img").write_bytes(b"x")
     assert len(validate_images([boot], str(firmware))) == 1
+
+
+@pytest.mark.parametrize("name", [
+    "preloader_a", "preloader_b", "PROTECT_F", "protect_s", "PRO_INFO",
+    "preloader_c", "nvram_a", "seccfg_b", "pro_info_a", "preloader_backup",
+])
+def test_protected_variants_flagged(name):
+    assert is_protected(name) is True
+
+
+@pytest.mark.parametrize("name", ["boot", "boot_a", "system", "system_b", "userdata"])
+def test_normal_partitions_not_protected(name):
+    assert is_protected(name) is False
+
+
+def entry(index, name, marker="- "):
+    return (f"{marker}partition_index: SYS{index}\n"
+            f"  partition_name: {name}\n"
+            f"  linear_start_addr: 0x{index}000\n"
+            "  partition_size: 0x1000\n")
+
+
+@pytest.mark.parametrize("text", [
+    # second marker damaged: its fields must not overwrite the first entry
+    entry(0, "boot") + entry(1, "system", "-"),
+    entry(0, "boot") + entry(1, "system", ""),
+    entry(0, "boot") + entry(1, "system", "  -"),
+    # same damage in a file that only the line parser can read
+    entry(0, "boot") + entry(1, "system", "") + "\t: : not yaml [\n",
+    # first marker damaged: its fields must not be dropped as header lines
+    entry(0, "boot", "-") + entry(1, "system"),
+    # unrecognised "-" line in the layout, with no repeated key to give it away
+    entry(0, "boot") + "-partition_index: SYS1\n",
+    entry(0, "boot") + "- partition_idx: SYS1\n\t: : not yaml [\n",
+])
+def test_parse_scatter_rejects_damaged_entry(text):
+    with pytest.raises(ValueError):
+        parse_scatter(text)
+
+
+def test_parse_lines_accepts_general_header():
+    header = ("- general: MTK_PLATFORM_CFG\n  info:\n"
+              "    - config_version: V1.1.2\n      platform: MT6765\n")
+    text = header + entry(0, "boot") + "\t: : not yaml [\n"
+    assert [p.name for p in parse_scatter(text)] == ["boot"]

@@ -11,10 +11,26 @@ PROTECTED_PARTITIONS: frozenset[str] = frozenset({
     "protect2", "nvcfg", "proinfo", "seccfg",
 })
 
+# A name starting with one of these is guarded ("protect" covers protect1,
+# protect_f, protect_s, ...). Over-matching only asks for the dead-boot opt-in.
+_PROTECTED_BASES = (
+    "preloader", "protect", "nvram", "nvdata", "nvcfg", "proinfo", "seccfg",
+)
+_SLOT_SUFFIXES = ("_a", "_b", "_c")
+_ALIASES = {"pro_info": "proinfo"}
+_REQUIRED_FIELDS = (
+    "partition_name", "partition_index", "linear_start_addr", "partition_size",
+)
+# The only "-" lines, besides partition markers, expected before the layout.
+_HEADER_ITEMS = ("- general", "- config_version")
+
 
 def is_protected(name: str) -> bool:
     """True if the partition holds bootloader or identity data."""
-    return name.lower() in PROTECTED_PARTITIONS
+    base = name.strip().lower()
+    if base.endswith(_SLOT_SUFFIXES):
+        base = base[:-2]
+    return _ALIASES.get(base, base).startswith(_PROTECTED_BASES)
 
 
 def parse_scatter(text: str) -> list[Partition]:
@@ -24,7 +40,7 @@ def parse_scatter(text: str) -> list[Partition]:
     so a damaged scatter is never flashed partially.
     """
     try:
-        entries = yaml.safe_load(text)
+        entries = yaml.load(text, Loader=_UniqueKeyLoader)
     except yaml.YAMLError:
         entries = _parse_lines(text)
     if not isinstance(entries, list):
@@ -65,36 +81,54 @@ def validate_images(partitions: list[Partition], firmware_dir: str) -> list[str]
     return problems
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that rejects repeated keys instead of keeping the last one."""
+
+    def construct_mapping(self, node, deep=False):
+        keys = [k.value for k, _ in node.value if isinstance(k, yaml.ScalarNode)]
+        if len(keys) != len(set(keys)):
+            raise ValueError(
+                f"duplicate key in scatter entry at line {node.start_mark.line + 1}")
+        return super().construct_mapping(node, deep=deep)
+
+
 def _parse_lines(text: str) -> list[dict]:
     """Fallback for scatter files that are not valid YAML."""
     entries: list[dict] = []
-    for line in text.splitlines():
+    for number, line in enumerate(text.splitlines(), start=1):
         key, sep, value = line.strip().partition(":")
-        if not sep or key.startswith("#"):
+        if key.startswith("#"):
             continue
-        if key.startswith("- "):
-            key = key[2:].strip()
-            if key == "partition_index":
+        if key.startswith("-"):
+            if sep and key == "- partition_index":
                 entries.append({})
-        if entries:
-            entries[-1][key.strip()] = value.strip()
+                key = "partition_index"
+            elif entries or key not in _HEADER_ITEMS:
+                raise ValueError(
+                    f"unrecognized scatter line {number}: {line.strip()}")
+        if not sep or not entries:
+            continue
+        key = key.strip()
+        if key in entries[-1]:
+            raise ValueError(f"duplicate key {key!r} at scatter line {number}")
+        entries[-1][key] = value.strip()
     return entries
 
 
 def _to_partition(entry: dict) -> Partition:
-    try:
-        file_name = str(entry.get("file_name") or "")
-        return Partition(
-            name=str(entry["partition_name"]),
-            start=_to_int(entry["linear_start_addr"]),
-            size=_to_int(entry["partition_size"]),
-            index=int(str(entry["partition_index"]).removeprefix("SYS")),
-            region=str(entry.get("region", "")),
-            is_download=str(entry.get("is_download", "")).lower() == "true",
-            file_name=None if file_name.upper() in ("", "NONE") else file_name,
-        )
-    except KeyError as exc:
-        raise ValueError(f"scatter entry is missing {exc}: {entry}") from exc
+    for field in _REQUIRED_FIELDS:
+        if entry.get(field) in (None, ""):
+            raise ValueError(f"scatter entry is missing '{field}': {entry}")
+    file_name = str(entry.get("file_name") or "")
+    return Partition(
+        name=str(entry["partition_name"]),
+        start=_to_int(entry["linear_start_addr"]),
+        size=_to_int(entry["partition_size"]),
+        index=int(str(entry["partition_index"]).removeprefix("SYS")),
+        region=str(entry.get("region", "")),
+        is_download=str(entry.get("is_download", "")).lower() == "true",
+        file_name=None if file_name.upper() in ("", "NONE") else file_name,
+    )
 
 
 def _to_int(value: int | str) -> int:
