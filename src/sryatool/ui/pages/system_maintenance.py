@@ -77,9 +77,12 @@ class SystemMaintenancePage(QWidget):
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(2000)
+        self.log_view.setMaximumHeight(110)  # the rest is for the tasks
         self.banner = QLabel()
         self.banner.setTextFormat(Qt.TextFormat.PlainText)
         self.banner.setWordWrap(True)
+        self.status.hide()  # both only take room while they say something
+        self.banner.hide()
 
         layout = QVBoxLayout(self)
         for widget in (title, self.hint, self.detected):
@@ -193,6 +196,7 @@ class SystemMaintenancePage(QWidget):
         self.log_view.clear()
         self.banner.setStyleSheet("")
         self.banner.setText("")
+        self.banner.hide()
         self.progress.setValue(0)
         self._on_line(f"{tr('task_started')}: {profile.label}")
         self._worker = MaintenanceWorker(self.service, profile, value)
@@ -204,6 +208,7 @@ class SystemMaintenancePage(QWidget):
         self._set_waiting(True)
         self.status.setText(tr("wait_hint") if profile.platform == "mtk"
                             else f"{tr('waiting_device')}…")
+        self.status.show()
         self._thread = start_in_thread(self._worker, self, self._on_idle)
         self._update_controls()
         self.busy_changed.emit(True)
@@ -232,11 +237,12 @@ class SystemMaintenancePage(QWidget):
         color = "#2e7d32" if result.ok else "#c62828"
         self.banner.setStyleSheet(f"background: {color}; color: white; padding: 8px;")
         self.banner.setText("\n".join(result.lines))
+        self.banner.show()
 
     @Slot()
     def _on_idle(self) -> None:
         self._worker = self._thread = None
         self._set_waiting(False)
-        self.status.setText("")
+        self.status.hide()
         self._update_controls()
         self.busy_changed.emit(False)

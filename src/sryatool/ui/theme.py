@@ -60,6 +60,7 @@ QGroupBox {{
     background: {_PANEL}; border: 1px solid {_BORDER}; border-radius: 10px;
     margin-top: 14px; padding: 14px 12px 12px 12px; font-weight: 600; color: {_TEAL_DEEP};
 }}
+QGroupBox QLabel {{ background: transparent; font-weight: 400; }}
 QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top right;
     padding: 0 8px; }}
 
