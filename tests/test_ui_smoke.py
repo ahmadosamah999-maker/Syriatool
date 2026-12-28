@@ -137,7 +137,7 @@ def test_flash_worker_delivers_result_off_the_ui_thread(qapp):
         def plan_flash(self, partitions, selected):
             return []
 
-        def flash(self, *args):
+        def flash(self, *args, platform):
             backend_thread.append(QThread.currentThread())
             return FlashResult(True, ["boot"])
 
@@ -220,6 +220,158 @@ def test_closing_while_waiting_cancels_then_closes(qapp, fake_monitor, logbus):
     w.close()
     run_until(lambda: not w.isVisible())
     assert mtk.cancelled
+
+
+class ReadingMtk(WaitingMtk):
+    def __init__(self, hwcode="0x766"):
+        super().__init__()
+        self.reads, self.models, self.hwcode = 0, [], hwcode
+
+    def set_model(self, model):
+        self.models.append(model)
+
+    def read_info(self):
+        self.reads += 1
+        info = super().read_info()
+        info.extra.setdefault("hwcode", self.hwcode)
+        return info
+
+
+class ReadingAdb:
+    def __init__(self, *statuses):
+        self.statuses, self.reads = list(statuses), 0
+
+    def read_info(self):
+        self.reads += 1
+        status = self.statuses.pop(0) if self.statuses else None
+        if status:
+            return DeviceInfo(mode=DeviceMode.ADB, extra={"status": status})
+        return DeviceInfo(mode=DeviceMode.ADB, brand="samsung", model="SM-A145P")
+
+
+def auto_window(mtk, adb, monitor, logbus, on_settings=None, **settings):
+    w = MainWindow(engines=SimpleNamespace(adb=adb, mtk=mtk), monitor=monitor,
+                   logbus=logbus, settings=Settings(**settings), on_settings=on_settings)
+    return w, w.page("connect")
+
+
+BROM = Connected(DeviceMode.MTK_BROM, 0x0E8D, 0x0003)
+ADB_PHONE = Connected(DeviceMode.ADB, 0x04E8, 0x6860)
+
+
+def test_auto_connect_reads_the_chip_without_a_click(qapp, fake_monitor, logbus):
+    mtk = ReadingMtk()
+    w, page = auto_window(mtk, ReadingAdb(), fake_monitor, logbus, auto_connect=True)
+    assert page.auto.isChecked() and page.status.text() == tr("waiting_device")
+    w.handle_event(BROM)
+    assert page.busy and not w.page("backup").read_button.isEnabled()
+    mtk.go.set()
+    run_until(lambda: not page.busy)
+    assert all(text in page.details.text() for text in ("MT6769", "0x766", "64 GiB"))
+    assert "MT6769" in w.page("logs").view.toPlainText()
+    w.handle_event(Disconnected(0x0E8D, 0x0003))  # the DA comes up under another id
+    w.handle_event(Connected(DeviceMode.MTK_PRELOADER, 0x0E8D, 0x2001))
+    assert not page.busy and mtk.reads == 1
+
+
+def test_nothing_is_read_without_auto_connect(qapp, fake_monitor, logbus):
+    mtk = ReadingMtk()
+    w, page = auto_window(mtk, ReadingAdb(), fake_monitor, logbus)
+    w.handle_event(BROM)
+    assert not page.busy and mtk.reads == 0
+    page.auto.setChecked(True)  # the phone is already there
+    mtk.go.set()
+    run_until(lambda: not page.busy)
+    assert mtk.reads == 1
+
+
+def test_auto_connect_waits_for_the_technician_to_allow_debugging(
+        qapp, fake_monitor, logbus):
+    mtk, adb = ReadingMtk(), ReadingAdb("unauthorized")
+    w, page = auto_window(mtk, adb, fake_monitor, logbus, auto_connect=True)
+    w.handle_event(ADB_PHONE)
+    run_until(lambda: adb.reads == 2 and not page.busy)
+    assert "SM-A145P" in page.details.text() and mtk.models == ["SM-A145P"]
+
+
+def test_auto_connect_leaves_a_phone_that_another_page_uses(qapp, fake_monitor, logbus):
+    mtk = ReadingMtk()
+    w, page = auto_window(mtk, ReadingAdb(), fake_monitor, logbus, auto_connect=True)
+    w.page("backup").busy_changed.emit(True)
+    w.handle_event(BROM)
+    assert not page.busy and mtk.reads == 0
+
+
+def test_an_automatic_read_can_be_cancelled(qapp, fake_monitor, logbus):
+    mtk = ReadingMtk()
+    w, page = auto_window(mtk, ReadingAdb(), fake_monitor, logbus, auto_connect=True)
+    w.handle_event(BROM)
+    page.cancel_button.click()
+    run_until(lambda: not page.busy)
+    assert page.details.text() == tr("status_cancelled")
+
+
+def test_auto_connect_is_remembered_with_the_other_settings(qapp, fake_monitor, logbus):
+    saved = []
+    w, page = auto_window(ReadingMtk(), ReadingAdb(), fake_monitor, logbus,
+                          on_settings=saved.append, da_file="x.bin")
+    page.auto.setChecked(True)
+    assert saved[-1] == Settings(da_file="x.bin", auto_connect=True)
+    w.page("settings").da.clear_button.click()
+    assert saved[-1] == Settings(auto_connect=True)
+
+
+SAMPLE = str(Path(__file__).parent / "fixtures" / "sample_scatter.txt")  # MT6765
+
+
+@pytest.mark.parametrize("hwcode, allowed", [("0x766", True), ("0x707", False)])
+def test_flashing_is_blocked_for_a_phone_with_another_chip(
+        qapp, fake_monitor, logbus, hwcode, allowed):
+    mtk = ReadingMtk(hwcode)
+    w, page = auto_window(mtk, ReadingAdb(), fake_monitor, logbus, auto_connect=True)
+    flash = w.page("mtk_flash")
+    flash.load_scatter(SAMPLE)
+    assert "MT6765" in flash.path_label.text() and flash.flash_button.isEnabled()
+    w.handle_event(BROM)
+    mtk.go.set()
+    run_until(lambda: not page.busy)
+    assert flash.flash_button.isEnabled() is allowed
+    assert ("MT6768" in flash.banner.text()) is not allowed
+    w.handle_event(Disconnected(0x0E8D, 0x0003))  # the next phone may be the right one
+    assert flash.flash_button.isEnabled() and flash.banner.text() == ""
+
+
+def test_a_scatter_without_a_platform_can_not_be_flashed(
+        qapp, fake_engines, fake_monitor, logbus, tmp_path):
+    path = tmp_path / "scatter.txt"
+    text = Path(SAMPLE).read_text(encoding="utf-8")
+    path.write_text(text.replace("platform: MT6765", "platform: NONE"), encoding="utf-8")
+    page = MainWindow(engines=fake_engines, monitor=fake_monitor,
+                      logbus=logbus).page("mtk_flash")
+    page.load_scatter(str(path))
+    assert page.selected_names() and not page.flash_button.isEnabled()
+    assert page.banner.text() == tr("platform_missing")
+
+
+def test_a_flash_started_before_the_phone_is_connected_waits_and_can_be_cancelled(
+        qapp, fake_monitor, logbus):
+    class Mtk(WaitingMtk):
+        def plan_flash(self, partitions, selected):
+            return []
+
+        def flash_problem(self, *args):
+            self.go.wait(5)
+            return tr("status_cancelled")
+
+    mtk = Mtk()
+    w, _connect = auto_window(mtk, ReadingAdb(), fake_monitor, logbus)
+    page = w.page("mtk_flash")
+    page.load_scatter(SAMPLE)
+    page.start_flash()
+    assert page.waiting and page.current.text() == tr("wait_hint")
+    page.cancel_button.click()
+    run_until(lambda: not page.busy)
+    assert mtk.cancelled and tr("status_cancelled") in page.banner.text()
 
 
 def test_no_wait_button_without_a_flash_engine(qapp, fake_monitor, logbus):
@@ -710,3 +862,24 @@ def test_maintenance_erasing_is_locked_while_writing_is(service_window):
     assert not page.task_buttons["mtk_clear_cache"].isEnabled()
     assert page.notes["mtk"].text() == tr("writing_locked")
     assert page.task_buttons["adb_reboot"].isEnabled()
+
+
+def test_settings_texts_are_never_squeezed(qapp, fake_engines, fake_monitor, logbus):
+    from PySide6.QtWidgets import QLabel
+
+    from sryatool.ui.theme import STYLESHEET
+    before = qapp.styleSheet()
+    qapp.setStyleSheet(STYLESHEET)
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
+                   settings=Settings())
+    try:
+        w.goto("settings")
+        w.show()
+        qapp.processEvents()
+        for label in w.page("settings").findChildren(QLabel):
+            needed = label.heightForWidth(label.width()) if label.wordWrap() else (
+                label.sizeHint().height())
+            assert label.height() >= needed, label.text()
+    finally:
+        w.close()
+        qapp.setStyleSheet(before)

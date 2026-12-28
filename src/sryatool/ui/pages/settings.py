@@ -3,14 +3,17 @@
 import os
 from dataclasses import replace
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -31,6 +34,7 @@ class _FileRow(QWidget):
 
     def __init__(self, title: str, path: str):
         super().__init__()
+        self.setObjectName("Plain")
         self._title = title
         self.label = QLabel()
         self.label.setWordWrap(True)
@@ -82,6 +86,11 @@ class SettingsPage(QWidget):
         files_layout.addWidget(files_hint)
         files_layout.addWidget(self.da)
         files_layout.addWidget(self.preloader)
+        self.loaders_dir = ""  # set by the app
+        self.loaders_button = QPushButton(tr("open_loaders"))
+        self.loaders_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.loaders_dir)))
+        files_layout.addWidget(self.loaders_button)
 
         self.language = QComboBox()
         self.language.addItem("العربية", "ar")
@@ -105,17 +114,24 @@ class SettingsPage(QWidget):
         title = QLabel(tr("settings"))
         title.setObjectName("PageTitle")
 
+        content = QWidget()
+        boxes = QVBoxLayout(content)
+        boxes.setContentsMargins(0, 0, 8, 0)
+        for box in (files, language_box, drivers):
+            boxes.addWidget(box)
+        boxes.addStretch()
+        scroll = QScrollArea()  # a small window must not squeeze the texts
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(content)
         layout = QVBoxLayout(self)
         layout.addWidget(title)
-        layout.addWidget(files)
-        layout.addWidget(language_box)
-        layout.addWidget(drivers)
-        layout.addStretch()
+        layout.addWidget(scroll)
 
-        self.da.changed.connect(lambda path: self._change(da_file=path))
-        self.preloader.changed.connect(lambda path: self._change(preloader_file=path))
+        self.da.changed.connect(lambda path: self.change(da_file=path))
+        self.preloader.changed.connect(lambda path: self.change(preloader_file=path))
         self.language.currentIndexChanged.connect(
-            lambda _index: self._change(language=self.language.currentData()))
+            lambda _index: self.change(language=self.language.currentData()))
 
     def show_settings(self, settings: Settings) -> None:
         """Show ``settings`` without reporting them as a change."""
@@ -126,6 +142,6 @@ class SettingsPage(QWidget):
         self.language.setCurrentIndex(self.language.findData(settings.language))
         self.language.blockSignals(False)
 
-    def _change(self, **values) -> None:
+    def change(self, **values) -> None:
         self._settings = replace(self._settings, **values)
         self.changed.emit(self._settings)

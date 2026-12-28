@@ -48,3 +48,12 @@ def test_the_icon_has_every_size_windows_uses():
     assert data[:4] == b"\0\0\1\0"
     sizes = {data[6 + 16 * i] or 256 for i in range(data[4])}
     assert {16, 32, 48, 256} <= sizes
+
+
+def test_auto_connect_is_off_until_chosen_and_must_be_a_bool(tmp_path):
+    path = tmp_path / "settings.json"
+    assert Settings().auto_connect is False
+    save_settings(str(path), Settings(auto_connect=True))
+    assert load_settings(str(path)).auto_connect is True
+    path.write_text('{"auto_connect": "yes"}')
+    assert load_settings(str(path)).auto_connect is False

@@ -31,6 +31,7 @@ class MaintenancePage(QWidget):
         self._worker = None
         self._thread = None
         self._device_busy = False
+        self.waiting = False  # nothing is erased yet; can be cancelled
 
         title = QLabel(tr("maintenance"))
         title.setObjectName("PageTitle")
@@ -42,6 +43,9 @@ class MaintenancePage(QWidget):
         self.wipe_button = QPushButton(tr("wipe_start"))
         self.wipe_button.setObjectName("Danger")
         self.wipe_button.clicked.connect(self.start_wipe)
+        self.cancel_button = QPushButton(tr("cancel"))
+        self.cancel_button.clicked.connect(self.cancel_wait)
+        self.cancel_button.hide()
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.progress = QProgressBar()
@@ -55,7 +59,7 @@ class MaintenancePage(QWidget):
 
         layout = QVBoxLayout(self)
         for widget in (title, hint, self.cache_only, self.full_reset, self.wipe_button,
-                       self.status, self.progress):
+                       self.status, self.cancel_button, self.progress):
             layout.addWidget(widget)
         layout.addWidget(self.log_view, 1)
         layout.addWidget(self.banner)
@@ -100,6 +104,7 @@ class MaintenancePage(QWidget):
         self.banner.setStyleSheet("")
         self.banner.setText("")
         self.status.setText(tr("wait_hint"))
+        self._set_waiting(True)
         self._worker = WipeWorker(self.engines.mtk, names)
         # Bound @Slot methods of widgets, so these are queued to the UI thread.
         self._worker.progress.connect(self._on_progress)
@@ -109,8 +114,18 @@ class MaintenancePage(QWidget):
         self._update_controls()
         self.busy_changed.emit(True)
 
+    def _set_waiting(self, waiting: bool) -> None:
+        self.waiting = waiting
+        self.cancel_button.setEnabled(waiting)
+        self.cancel_button.setVisible(waiting)
+
+    def cancel_wait(self) -> None:
+        self.cancel_button.setEnabled(False)
+        self.engines.mtk.cancel_read()  # does nothing once erasing has started
+
     @Slot(str, int)
     def _on_progress(self, name: str, pct: int) -> None:
+        self._set_waiting(False)
         self.status.setText(f"{tr('wipe_started')}: {name}")
         self.progress.setValue(max(0, min(100, pct)))
 
@@ -128,6 +143,7 @@ class MaintenancePage(QWidget):
     @Slot()
     def _on_idle(self) -> None:
         self._worker = self._thread = None
+        self._set_waiting(False)
         self.status.setText("")
         self.progress.setValue(0)
         self.cache_only.setChecked(True)  # a full reset is chosen for one phone only

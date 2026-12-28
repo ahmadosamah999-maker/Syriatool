@@ -25,18 +25,45 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "mode_qualcomm_edl": ("وضع Qualcomm EDL", "Qualcomm EDL"),
     "mode_samsung_download": ("وضع تنزيل سامسونج", "Samsung download mode"),
     "usb_error": ("تعذّر فحص منافذ USB", "Could not scan USB"),
+    "auto_connect": ("اتصال تلقائي: اقرأ معلومات الهاتف فور توصيله",
+                     "Auto-connect: read the phone as soon as it is plugged in"),
+    "auto_hint": ("هاتف ميدياتك المطفأ يدخل وضع BROM أو Preloader، ويبقى فيه بعد القراءة. "
+                  "لإعادته إلى أندرويد اضغط زر التشغيل مطولًا.",
+                  "A powered-off MediaTek phone enters BROM or Preloader mode and stays "
+                  "there after the read. Hold the power key to start Android again."),
+    "waiting_device": ("بانتظار توصيل الهاتف…", "Waiting for device…"),
+    "auto_mtk_reading": (
+        "جارٍ قراءة المعالج… إن لم يستجب الهاتف فافصل الكابل وأعد توصيله، والبرنامج ينتظره.",
+        "Reading the chip… If the phone does not answer, unplug it and plug it in again; "
+        "the program is waiting for it."),
+    "hwcode": ("رمز المعالج", "HW code"),
+    "loader_files": ("ملفات التوافق المختارة", "Loader files chosen"),
+    "loader_error": ("ملفات التوافق", "Loader files"),
+    "loader_none": ("لا يوجد ملف DA لهذا المعالج. أضفه إلى مجلد loaders أو اختره يدويًا "
+                    "من الإعدادات",
+                    "No DA file for this chip. Add it to the loaders folder or pick it in "
+                    "the settings"),
+    "loader_index": ("ملف الفهرس compatibility.json فيه خطأ",
+                     "compatibility.json is not valid"),
+    "loader_ambiguous": ("لهذا المعالج ملفات لأكثر من موديل. اختر الملف يدويًا من الإعدادات",
+                         "Files for several models fit this chip. Pick them in the settings"),
+    "loader_damaged": ("ملفات التوافق ناقصة أو تالفة", "Loader files are missing or damaged"),
+    "loader_unsupported": ("ملف DA لا يدعم هذا المعالج", "The DA does not support this chip"),
     # Settings
     "settings": ("الإعدادات", "Settings"),
     "mtk_files": ("ملفات ميدياتك", "MediaTek files"),
-    "files_hint": ("جهّز هذه الملفات بنفسك، فالبرنامج لا يتضمنها. ملف preloader اختياري، "
-                   "ويلزم غالبًا في وضع BROM.",
-                   "Supply these yourself; the program does not include them. The "
-                   "preloader is optional, but BROM mode often needs it."),
+    "files_hint": ("اتركها على «تلقائي» ليختار البرنامج الملف حسب معالج الهاتف من مجلد "
+                   "loaders. الاختيار اليدوي يتجاوز ذلك لكل هاتف حتى تزيله. جهّز الملفات "
+                   "بنفسك، فالبرنامج لا يتضمنها.",
+                   "Leave these on automatic to have the file chosen by the phone's chip "
+                   "from the loaders folder. A manual choice overrides that for every phone "
+                   "until you clear it. Supply the files yourself; none are included."),
+    "open_loaders": ("فتح مجلد loaders", "Open the loaders folder"),
     "da_file": ("ملف DA", "DA file"),
     "preloader_file": ("ملف preloader", "Preloader file"),
-    "pick_file": ("اختيار…", "Pick…"),
+    "pick_file": ("اختيار يدوي…", "Pick manually…"),
     "clear_file": ("إزالة", "Clear"),
-    "file_not_set": ("لم يُحدَّد", "Not set"),
+    "file_not_set": ("تلقائي حسب معالج الهاتف", "Automatic, by the phone's chip"),
     "file_missing": ("الملف غير موجود", "file not found"),
     "language": ("اللغة", "Language"),
     "language_hint": ("تتغير اللغة عند تشغيل البرنامج من جديد.",
@@ -203,6 +230,18 @@ _STRINGS: dict[str, tuple[str, str]] = {
         "القراءة والنسخ الاحتياطي يعملان.",
         "Writing to the phone is locked in this build until the hardware tests pass. "
         "Reading and backup work."),
+    "firmware_platform": ("معالج الفيرموير", "Firmware chip"),
+    "platform_missing": (
+        "ملف scatter لا يذكر المعالج، فلا يمكن التأكد أنه لهذا الهاتف. التفليش ممنوع.",
+        "The scatter does not name its chip, so it can't be checked against the phone. "
+        "Flashing is blocked."),
+    "chip_unknown": ("تعذّر التعرف على معالج الهاتف. التفليش ممنوع",
+                     "The phone's chip was not recognized. Flashing is blocked"),
+    "chip_mismatch": (
+        "⛔ الفيرموير ليس لهذا الهاتف! معالج الملف {firmware} ومعالج الهاتف {phone}. "
+        "التفليش ممنوع لأنه قد يتلف الجهاز.",
+        "⛔ Wrong firmware for this phone! It is for {firmware}, the phone has {phone}. "
+        "Flashing is blocked because it could brick the phone."),
     "flash_no_engine": ("محرك التفليش غير متوفر في هذه النسخة.",
                         "The flash engine is not available in this build."),
     "flash_skipped": ("أقسام محمية لن تُكتب", "Protected partitions not written"),

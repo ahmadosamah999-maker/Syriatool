@@ -19,7 +19,8 @@ from PySide6.QtWidgets import (
 
 from sryatool.core.backup_worker import BACKUP_DIR
 from sryatool.core.flash_worker import FlashParams, FlashWorker
-from sryatool.scatter.parser import is_protected, parse_scatter
+from sryatool.engines.mtk_engine import chip_problem
+from sryatool.scatter.parser import is_protected, parse_platform, parse_scatter
 from sryatool.ui.present import (
     describe_event,
     is_selectable,
@@ -45,6 +46,9 @@ class MtkFlashPage(QWidget):
         self._thread = None
         self._result = None
         self._device_busy = False
+        self._platform: str | None = None  # the chip the loaded firmware is for
+        self._chip: str | None = None  # hw code of the connected phone, if it was read
+        self.waiting = False  # nothing is written yet; can be cancelled
 
         self.pick_button = QPushButton(tr("pick_scatter"))
         self.pick_button.clicked.connect(self._pick_scatter)
@@ -61,10 +65,14 @@ class MtkFlashPage(QWidget):
         self.flash_button = QPushButton(tr("flash_selected"))
         self.flash_button.setObjectName("Danger")
         self.flash_button.clicked.connect(self.start_flash)
+        self.cancel_button = QPushButton(tr("cancel"))
+        self.cancel_button.clicked.connect(self.cancel_wait)
+        self.cancel_button.hide()
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.current = QLabel()
+        self.current.setWordWrap(True)
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(2000)
@@ -88,6 +96,7 @@ class MtkFlashPage(QWidget):
         layout.addWidget(self.backup)
         layout.addWidget(self.flash_button)
         layout.addWidget(self.current)
+        layout.addWidget(self.cancel_button)
         layout.addWidget(self.progress)
         layout.addWidget(self.log_view, 1)
         layout.addWidget(self.banner)
@@ -109,6 +118,25 @@ class MtkFlashPage(QWidget):
     def _reset_banner(self) -> None:
         self.banner.setStyleSheet("")
         self.banner.setText(why_locked(self.engines.mtk))
+        problem = self._firmware_problem()
+        if problem:
+            self.banner.setStyleSheet("background: #c62828; color: white; padding: 8px;")
+            self.banner.setText(problem)
+
+    def _firmware_problem(self) -> str | None:
+        """What is already known to forbid this flash; the engine checks again itself."""
+        if not self._partitions:
+            return None
+        if self._platform is None:
+            return tr("platform_missing")
+        return chip_problem(self._platform, self._chip) if self._chip else None
+
+    def set_chip(self, hw_code: str | None) -> None:
+        """The chip of the phone that was just read, or None once it is unplugged."""
+        self._chip = hw_code
+        if not self.busy:
+            self._reset_banner()
+            self._update_controls()
 
     def _pick_scatter(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
@@ -121,11 +149,13 @@ class MtkFlashPage(QWidget):
         """Show the partitions of the scatter at ``path``; its folder has the images."""
         self.list.clear()
         self._partitions = []
+        self._platform = None
         self._reset_banner()
         self.progress.setValue(0)
         try:
             with open(path, encoding="utf-8-sig") as handle:
-                partitions = parse_scatter(handle.read())
+                text = handle.read()
+            partitions, platform = parse_scatter(text), parse_platform(text)
         except (OSError, ValueError) as exc:
             self.path_label.setText(f"{tr('scatter_error')}: {exc}")
             self.logbus.log(self.path_label.text())
@@ -133,8 +163,10 @@ class MtkFlashPage(QWidget):
             return
 
         self._partitions = partitions
+        self._platform = platform
         self._firmware_dir = os.path.dirname(os.path.abspath(path))
-        self.path_label.setText(path)
+        self.path_label.setText(f"{path}\n{tr('firmware_platform')}: {platform or '—'}")
+        self._reset_banner()
         for part in partitions:
             item = QListWidgetItem(_label(part))
             item.setCheckState(Qt.CheckState.Checked if is_selectable(part)
@@ -180,22 +212,28 @@ class MtkFlashPage(QWidget):
             widget.setEnabled(idle)
         self.flash_button.setEnabled(
             idle and not self._device_busy and not why_locked(self.engines.mtk)
+            and not self._firmware_problem()
             and bool(self.selected_names()))
 
     def start_flash(self) -> None:
         names = self.selected_names()
         if self.busy or self._device_busy or why_locked(self.engines.mtk) or not names:
             return
+        if self._firmware_problem():
+            return
         params = FlashParams(
             partitions=list(self._partitions),
             selected_names=names,
             firmware_dir=self._firmware_dir,
+            platform=self._platform,
             backup_dir=BACKUP_DIR if self.backup.isChecked() else None,
         )
         self._result = None
         self._reset_banner()
         self.log_view.clear()
         self.progress.setValue(0)
+        self.current.setText(tr("wait_hint"))
+        self._set_waiting(True)
 
         self._worker = FlashWorker(self.engines.mtk, params)
         # Bound @Slot methods of widgets, so these are queued to the UI thread.
@@ -206,8 +244,18 @@ class MtkFlashPage(QWidget):
         self._update_controls()
         self.busy_changed.emit(True)
 
+    def _set_waiting(self, waiting: bool) -> None:
+        self.waiting = waiting
+        self.cancel_button.setEnabled(waiting)
+        self.cancel_button.setVisible(waiting)
+
+    def cancel_wait(self) -> None:
+        self.cancel_button.setEnabled(False)
+        self.engines.mtk.cancel_read()  # does nothing once the phone was checked
+
     @Slot(str, int)
     def _on_progress(self, name: str, pct: int) -> None:
+        self._set_waiting(False)
         self.current.setText(name)
         self.progress.setValue(max(0, min(100, pct)))
 
@@ -223,6 +271,7 @@ class MtkFlashPage(QWidget):
     @Slot()
     def _on_idle(self) -> None:
         self._worker = self._thread = None
+        self._set_waiting(False)
         result = self._result
         if result is not None:
             color = "#2e7d32" if result.ok else "#c62828"

@@ -23,7 +23,8 @@ LineCallback = Callable[[str], None]
 
 def run_flash(engine, partitions: list[Partition], selected_names: list[str],
               firmware_dir: str, on_progress: ProgressCallback,
-              on_line: LineCallback, backup_dir: str | None = None) -> FlashResult:
+              on_line: LineCallback, *, platform: str | None,
+              backup_dir: str | None = None) -> FlashResult:
     """Back up (if ``backup_dir`` is given), then flash; never raises.
 
     Whatever would stop the flash is looked for first, on the phone too, so it fails
@@ -47,7 +48,8 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
             return result
 
         if backup_dir:
-            problem = engine.flash_problem(partitions, selected_names, firmware_dir)
+            problem = engine.flash_problem(
+                partitions, selected_names, firmware_dir, platform)
             needed, free = sum(p.size for p in plan), free_bytes(backup_dir)
             if not problem and free < needed:
                 problem = f"{tr('disk_full')} ({size_text(needed)} / {size_text(free)})"
@@ -66,7 +68,8 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
 
         on_line(f"{tr('flash_started')}: {', '.join(names)}")
         flashing = True
-        result = engine.flash(partitions, selected_names, firmware_dir, on_progress)
+        result = engine.flash(
+            partitions, selected_names, firmware_dir, on_progress, platform=platform)
     except Exception as exc:
         # After flash() has started, what reached the device is unknown.
         key = "flash_crashed" if flashing else "flash_not_started"
@@ -85,6 +88,7 @@ class FlashParams:
     partitions: list[Partition]
     selected_names: list[str]
     firmware_dir: str
+    platform: str | None = None  # from the scatter; None is refused
     backup_dir: str | None = None
 
 
@@ -108,4 +112,4 @@ if QObject is not None:
             self.finished.emit(run_flash(
                 self._engine, p.partitions, p.selected_names, p.firmware_dir,
                 on_progress=self.progress.emit, on_line=self.line.emit,
-                backup_dir=p.backup_dir))
+                platform=p.platform, backup_dir=p.backup_dir))

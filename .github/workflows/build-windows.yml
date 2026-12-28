@@ -91,6 +91,9 @@ jobs:
       - name: Start the built programs
         shell: pwsh
         run: |
+          # With the index set, mtk.exe also loads what chooses the DA by chip.
+          $env:SRYATOOL_LOADERS = "$PWD/dist/SryaTool/_internal/loaders/compatibility.json"
+          if (-not (Test-Path $env:SRYATOOL_LOADERS)) { throw 'the loader index is not in the build' }
           & dist/SryaTool/mtk.exe gpt --help
           if ($LASTEXITCODE -ne 0) { throw "mtk.exe failed with $LASTEXITCODE" }
           $out = "$env:RUNNER_TEMP/self-check"

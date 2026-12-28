@@ -1,9 +1,11 @@
 """MediaTek scatter file parsing, protected partitions and image checks."""
 
 import os
+import re
 
 import yaml
 
+from sryatool.core.chips import normalize_platform
 from sryatool.core.types import Partition
 
 # lk, sboot, tee, md1img etc. are deliberately unguarded: official firmware must flash them.
@@ -30,6 +32,7 @@ _REQUIRED_FIELDS = (
 )
 # The only "-" lines, besides partition markers, expected before the layout.
 _HEADER_ITEMS = ("- general", "- config_version")
+_PLATFORM_LINE = re.compile(r"^[ \t]*(?:-[ \t]*)?platform[ \t]*:(.*)$", re.MULTILINE)
 
 
 def is_protected(name: str, platform: str = "mtk") -> bool:
@@ -67,6 +70,17 @@ def parse_scatter(text: str) -> list[Partition]:
     if not partitions:
         raise ValueError("no partitions found in scatter file")
     return partitions
+
+
+def parse_platform(text: str) -> str | None:
+    """The chip the firmware is for, such as "MT6768"; None if the scatter names none.
+
+    Raises ValueError if it names two, since then neither can be trusted.
+    """
+    found = {normalize_platform(value) for value in _PLATFORM_LINE.findall(text)} - {None}
+    if len(found) > 1:
+        raise ValueError(f"the scatter names several platforms: {', '.join(sorted(found))}")
+    return found.pop() if found else None
 
 
 def validate_images(partitions: list[Partition], firmware_dir: str) -> list[str]:

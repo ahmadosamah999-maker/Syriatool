@@ -18,7 +18,7 @@ class FakeBackend:
         self.calls = []
 
     def read_info(self):
-        return {"chipset": "MT6765", "storage": "EMMC 64GB"}
+        return {"chipset": "MT6765", "hwcode": "0x766", "storage": "EMMC 64GB"}
 
     def read_partition(self, name, out_path, progress_cb):
         self._call("read", name)
@@ -55,11 +55,11 @@ def firmware_dir(tmp_path):
     return str(directory)
 
 
-def run(backend, parts, names, firmware_dir, **kwargs):
+def run(backend, parts, names, firmware_dir, platform="MT6765", **kwargs):
     events = []
     res = run_flash(MtkEngine(backend), parts, names, firmware_dir,
                     on_progress=lambda n, p: events.append((n, p)),
-                    on_line=events.append, **kwargs)
+                    on_line=events.append, platform=platform, **kwargs)
     return res, events
 
 
@@ -141,7 +141,7 @@ def test_unexpected_exception_becomes_a_failed_result(
 
     events = []
     res = run_flash(BrokenEngine(FakeBackend()), mtk_parts, ["boot"], firmware_dir,
-                    on_progress=lambda *a: None, on_line=events.append,
+                    platform="MT6765", on_progress=lambda *a: None, on_line=events.append,
                     backup_dir=str(tmp_path) if backup else None)
     assert res.ok is False and "boom" in res.error
     assert any("boom" in line for line in events)
@@ -149,7 +149,7 @@ def test_unexpected_exception_becomes_a_failed_result(
 
 def test_missing_engine_becomes_a_failed_result(firmware_dir, mtk_parts):
     res = run_flash(None, mtk_parts, ["boot"], firmware_dir,
-                    on_progress=lambda *a: None, on_line=lambda m: None)
+                    platform="MT6765", on_progress=lambda *a: None, on_line=lambda m: None)
     assert res.ok is False and res.error and res.written == []
 
 
@@ -167,3 +167,11 @@ def test_bad_image_fails_before_anything_is_dumped(
     assert backend.calls == []
     assert not (tmp_path / "backups").exists()
     assert any("system.img" in line for line in lines(events))
+
+
+def test_firmware_for_another_chip_fails_before_the_backup(firmware_dir, mtk_parts, tmp_path):
+    backend = FakeBackend()
+    res, events = run(backend, mtk_parts, ["boot"], firmware_dir, platform="MT6768",
+                      backup_dir=str(tmp_path / "backups"))
+    assert res.ok is False and "MT6768" in res.error and backend.calls == []
+    assert any("MT6768" in line for line in lines(events))

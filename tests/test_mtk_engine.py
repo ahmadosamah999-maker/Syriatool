@@ -3,8 +3,18 @@ from pathlib import Path
 import pytest
 
 from sryatool.core.types import DeviceMode, Partition
-from sryatool.engines.mtk_engine import SAFE_WIPE_PARTITIONS, MtkEngine
+from sryatool.engines.mtk_engine import SAFE_WIPE_PARTITIONS
+from sryatool.engines.mtk_engine import MtkEngine as RealMtkEngine
+from sryatool.engines.mtk_engine import ReadCancelled
 from sryatool.scatter.parser import PROTECTED_PARTITIONS, is_protected
+from sryatool.ui.strings import tr
+
+
+class MtkEngine(RealMtkEngine):
+    """Flashes firmware made for the fake phone's own chip, unless told otherwise."""
+
+    def flash(self, *args, platform="MT6765", **kwargs):
+        return super().flash(*args, platform=platform, **kwargs)
 
 
 class FakeBackend:
@@ -381,3 +391,54 @@ def test_a_false_return_from_an_erase_is_a_failure():
     backend = ErasingBackend()
     backend.erase_partition = lambda name, cb: False
     assert not MtkEngine(backend).wipe(["cache"], ignore).ok
+
+
+@pytest.mark.parametrize("platform, hwcode", [
+    ("MT6765", "0x766"), ("mt6765", "0x766"), ("MT6768", "0x707"), ("MT6769", "0x707")])
+def test_firmware_for_the_phones_chip_is_flashed(mtk_parts, firmware_dir, platform, hwcode):
+    backend = FakeBackend()
+    backend.read_info = lambda: {"hwcode": hwcode}
+    res = MtkEngine(backend).flash(mtk_parts, ["boot"], firmware_dir, ignore, platform=platform)
+    assert res.ok, res.error
+
+
+@pytest.mark.parametrize("platform, info", [
+    ("MT6768", {"hwcode": "0x766", "chipset": "MT6765"}),   # another chip
+    ("MT6765", {"hwcode": "0x707", "chipset": "MT6768"}),
+    (None, {"hwcode": "0x766"}),                            # the scatter does not say
+    ("MT6765", {"hwcode": "0xffff"}),                       # unknown chip
+    ("MT6765", {"chipset": "MT6765"}),                      # no hw code was read
+])
+def test_firmware_that_is_not_proven_to_fit_the_chip_is_refused(
+        mtk_parts, firmware_dir, platform, info):
+    backend = FakeBackend()
+    backend.read_info = lambda: info
+    res = MtkEngine(backend).flash(mtk_parts, ["boot"], firmware_dir, ignore, platform=platform)
+    assert res.ok is False and res.written == [] and FakeBackend.writes == []
+
+
+def test_a_mismatch_names_both_chips(mtk_parts, firmware_dir):
+    res = MtkEngine(FakeBackend()).flash(
+        mtk_parts, ["boot"], firmware_dir, ignore, platform="MT6768")
+    assert "MT6768" in res.error and "MT6765" in res.error and "0x766" in res.error
+
+
+def test_waiting_for_the_phone_before_a_flash_can_be_cancelled(mtk_parts, firmware_dir):
+    class Cancelled(FakeBackend):
+        def read_info(self):
+            raise ReadCancelled("cancelled")
+
+    res = MtkEngine(Cancelled()).flash(mtk_parts, ["boot"], firmware_dir, ignore)
+    assert res.ok is False and tr("status_cancelled") in res.error
+
+
+def test_missing_loader_files_stop_a_flash_at_once(mtk_parts, firmware_dir):
+    class NoFiles(FakeBackend):
+        def read_info(self):
+            return {"hwcode": "0x766", "loader_error": "no DA for MT6765"}
+
+        def check_writes(self, items):
+            raise AssertionError("would wait for a phone that must be reconnected")
+
+    res = MtkEngine(NoFiles()).flash(mtk_parts, ["boot"], firmware_dir, ignore)
+    assert res.ok is False and "no DA for MT6765" in res.error
