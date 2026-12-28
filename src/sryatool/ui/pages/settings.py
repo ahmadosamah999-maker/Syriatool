@@ -8,10 +8,12 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -32,6 +34,7 @@ class _FileRow(QWidget):
 
     def __init__(self, title: str, path: str):
         super().__init__()
+        self.setObjectName("Plain")
         self._title = title
         self.label = QLabel()
         self.label.setWordWrap(True)
@@ -111,12 +114,19 @@ class SettingsPage(QWidget):
         title = QLabel(tr("settings"))
         title.setObjectName("PageTitle")
 
+        content = QWidget()
+        boxes = QVBoxLayout(content)
+        boxes.setContentsMargins(0, 0, 8, 0)
+        for box in (files, language_box, drivers):
+            boxes.addWidget(box)
+        boxes.addStretch()
+        scroll = QScrollArea()  # a small window must not squeeze the texts
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(content)
         layout = QVBoxLayout(self)
         layout.addWidget(title)
-        layout.addWidget(files)
-        layout.addWidget(language_box)
-        layout.addWidget(drivers)
-        layout.addStretch()
+        layout.addWidget(scroll)
 
         self.da.changed.connect(lambda path: self.change(da_file=path))
         self.preloader.changed.connect(lambda path: self.change(preloader_file=path))

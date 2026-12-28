@@ -709,3 +709,24 @@ def test_pages_that_write_are_locked_while_writing_is(qapp, fake_monitor, logbus
     assert flash.selected_names() and not flash.flash_button.isEnabled()
     assert not wipe.wipe_button.isEnabled()
     assert flash.banner.text() == wipe.banner.text() == tr("writing_locked")
+
+
+def test_settings_texts_are_never_squeezed(qapp, fake_engines, fake_monitor, logbus):
+    from PySide6.QtWidgets import QLabel
+
+    from sryatool.ui.theme import STYLESHEET
+    before = qapp.styleSheet()
+    qapp.setStyleSheet(STYLESHEET)
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
+                   settings=Settings())
+    try:
+        w.goto("settings")
+        w.show()
+        qapp.processEvents()
+        for label in w.page("settings").findChildren(QLabel):
+            needed = label.heightForWidth(label.width()) if label.wordWrap() else (
+                label.sizeHint().height())
+            assert label.height() >= needed, label.text()
+    finally:
+        w.close()
+        qapp.setStyleSheet(before)

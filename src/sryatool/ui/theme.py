@@ -15,6 +15,7 @@ _BORDER = "#d4dcde"
 STYLESHEET = f"""
 * {{ font-family: "Segoe UI", "Tahoma", sans-serif; font-size: 14px; color: {_TEXT}; }}
 QMainWindow, QWidget {{ background: {_BG}; }}
+QLabel, #Plain {{ background: transparent; }}
 
 /* Sidebar (sits on the right in RTL) */
 #Sidebar {{ background: {_TEAL_DARK}; }}
