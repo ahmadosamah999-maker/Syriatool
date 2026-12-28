@@ -34,7 +34,7 @@ class DeviceInfoPage(QWidget):
 
     busy_changed = Signal(bool)
     notice = Signal(str)  # what is going on, for the Connection box
-    progress = Signal(int)
+    advanced = Signal(int)  # percent of the running command
     ask = Signal(str, object)  # question, and what to call on a yes
     info_read = Signal(object)  # DeviceInfo of a successful read
 
@@ -147,7 +147,7 @@ class DeviceInfoPage(QWidget):
             engine = fastboot
         self._worker = TaskWorker(engine, AdbTask(name, "", (command,), timeout=30))
         self._worker.line.connect(self._on_line)
-        self._worker.progress.connect(self.progress)
+        self._worker.progress.connect(self.advanced)
         self._worker.finished.connect(self._on_task)
         self._thread = start_in_thread(self._worker, self, self._done)
         self._update_buttons()

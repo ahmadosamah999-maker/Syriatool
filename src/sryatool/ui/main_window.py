@@ -216,7 +216,7 @@ class MainWindow(QMainWindow):
         self.connection.port_button.clicked.connect(self.scan_ports)
         self.connection.cancel_button.clicked.connect(self.stop)
         tools.ask.connect(self.console.ask)
-        tools.progress.connect(self.connection.progress.setValue)
+        tools.advanced.connect(self.connection.progress.setValue)
         for name in ("backup", "system_maintenance", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
