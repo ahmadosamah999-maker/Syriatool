@@ -114,7 +114,7 @@ jobs:
         shell: pwsh
         run: |
           $out = "$env:RUNNER_TEMP/self-check"
-          if (-not (Test-Path "$out/connect.png")) { Write-Output "no screenshots"; exit 0 }
+          if (-not (Test-Path "$out/sample.png")) { Write-Output "no screenshots"; exit 0 }
           $zip = "$env:RUNNER_TEMP/shots.zip"
           Compress-Archive -Path "$out/*.png" -DestinationPath $zip -Force
           $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($zip))
