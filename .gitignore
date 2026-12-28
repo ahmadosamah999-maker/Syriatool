@@ -1,3 +1,8 @@
 __pycache__/
-*.py[cod]
+*.pyc
 .pytest_cache/
+.superpowers/
+dist/
+build/
+*.egg-info/
+.venv/
