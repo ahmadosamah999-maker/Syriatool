@@ -11,12 +11,18 @@ import re
 import shutil
 from dataclasses import dataclass, field
 
-from sryatool.core.chips import codes_of, normalize_platform, same_chip
+from sryatool.core.chips import (
+    codes_of,
+    normalize_platform,
+    platforms_of,
+    same_chip,
+)
 
 INDEX_NAME = "compatibility.json"
 ROLES = ("da", "preloader", "auth")
 _FIELDS = {"hw_code", "platform", "models", "note", "sha256", *ROLES}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_DA_MAGIC = b"MTK_DOWNLOAD_AGENT"
 
 
 class LoaderError(Exception):
@@ -153,3 +159,114 @@ def _inside(folder: str, name) -> str | None:
     if "" in parts or ".." in parts or ":" in name:
         return None
     return os.path.join(folder, *parts)
+
+
+@dataclass
+class ImportResult:
+    """The outcome of importing a folder of DA files."""
+
+    added: list[tuple[str, str]] = field(default_factory=list)  # (path in loaders, chip)
+    skipped: list[str] = field(default_factory=list)  # a chip that already had a DA
+    unidentified: list[str] = field(default_factory=list)  # a DA whose chip the name hides
+    not_da: int = 0  # files that are not DA files
+
+
+def is_da_file(path: str) -> bool:
+    """True if the file begins with the MediaTek DA magic; never raises."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(len(_DA_MAGIC)) == _DA_MAGIC
+    except OSError:
+        return False
+
+
+def _platforms_in_path(relative_path: str) -> list[str]:
+    """Known MediaTek platforms named in the path's folders or file; first seen first."""
+    found: list[str] = []
+    for token in re.findall(r"MT\d{4}", relative_path, re.IGNORECASE):
+        platform = token.upper()
+        if codes_of(platform) and platform not in found:
+            found.append(platform)
+    return found
+
+
+def _raw_entries(index_path: str) -> list:
+    """The index's entries as written, or [] if there is no readable index."""
+    try:
+        with open(index_path, encoding="utf-8-sig") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    entries = data.get("entries") if isinstance(data, dict) else None
+    return entries if isinstance(entries, list) else []
+
+
+def _covered_platforms(entries: list) -> set:
+    """Every chip that some entry already provides a DA for."""
+    covered = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        platform = normalize_platform(str(entry.get("platform") or ""))
+        if platform:
+            covered.add(platform)
+        try:
+            covered.update(platforms_of(int(str(entry.get("hw_code")), 16)))
+        except (ValueError, TypeError):
+            pass
+    return covered
+
+
+def import_da_folder(source: str, loaders_dir: str) -> ImportResult:
+    """Copy the DA files under ``source`` into chip folders of ``loaders_dir``.
+
+    A DA whose chip can be told from its folder or file name is copied to
+    ``loaders_dir/<CHIP>/`` and added to the index, one DA per chip: a chip that
+    already has one is left alone. One unreadable file is skipped; a disk or index
+    error propagates, and the index is written only once everything parses.
+    """
+    os.makedirs(loaders_dir, exist_ok=True)
+    index_path = os.path.join(loaders_dir, INDEX_NAME)
+    entries = _raw_entries(index_path)
+    covered = _covered_platforms(entries)
+    result = ImportResult()
+    new_entries = []
+    for root, _dirs, files in os.walk(source):
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            if not is_da_file(path):
+                result.not_da += 1
+                continue
+            relative = os.path.relpath(path, source).replace("\\", "/")
+            platforms = _platforms_in_path(relative)
+            if not platforms:
+                result.unidentified.append(relative)
+                continue
+            for platform in platforms:
+                target = platform + "/" + name
+                if platform in covered:
+                    result.skipped.append(target)
+                    continue
+                covered.add(platform)
+                destination = os.path.join(loaders_dir, platform, name)
+                os.makedirs(os.path.dirname(destination), exist_ok=True)
+                if not os.path.exists(destination):
+                    shutil.copyfile(path, destination)
+                new_entries.append({"platform": platform, "da": target})
+                result.added.append((target, platform))
+    if new_entries:
+        _write_index(index_path, entries + new_entries)
+    return result
+
+
+def _write_index(index_path: str, entries: list) -> None:
+    """Write the entries atomically, but only if the result is a valid index."""
+    temporary = index_path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump({"entries": entries}, handle, ensure_ascii=False, indent=2)
+    try:
+        load_index(temporary)  # never leave a broken index behind
+    except LoaderError:
+        os.remove(temporary)
+        raise
+    os.replace(temporary, index_path)

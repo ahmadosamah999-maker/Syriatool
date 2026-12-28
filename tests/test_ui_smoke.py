@@ -1,4 +1,5 @@
 import os; os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import json
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -867,3 +868,22 @@ def test_stop_does_not_cut_a_job_that_drives_the_phone(backup_window):
     assert page.busy and tr("cannot_stop") in w.console.view.toPlainText()
     mtk.go_backup.set()
     run_until(lambda: not page.busy)
+
+
+def test_import_da_button_registers_a_da(qapp, fake_engines, fake_monitor, logbus, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    source = tmp_path / "src" / "MT6765"
+    source.mkdir(parents=True)
+    (source / "da.bin").write_bytes(b"MTK_DOWNLOAD_AGENT" + b"\x00" * 16)
+    loaders = tmp_path / "loaders"
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
+                   settings=Settings())
+    page = w.page("settings")
+    page.loaders_dir = str(loaders)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory",
+                        lambda *a, **k: str(tmp_path / "src"))
+    page.import_button.click()
+    entries = json.loads(
+        (loaders / "compatibility.json").read_text(encoding="utf-8"))["entries"]
+    assert any(entry["platform"] == "MT6765" for entry in entries)
+    assert "MT6765" in page.import_result.text()
