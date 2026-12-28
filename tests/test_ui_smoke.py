@@ -660,12 +660,12 @@ def test_maintenance_shows_the_detected_mode(service_window):
 
 def test_maintenance_erases_only_after_a_yes(service_window, monkeypatch):
     w, page, engines = service_window
-    asked = answer(monkeypatch, "system_maintenance", False)
+    asked = answer(monkeypatch, "task_page", False)
     page.task_buttons["mtk_fix_logo_hang"].click()
     assert "userdata, metadata" in asked[0] and tr("wipe_confirm_data") in asked[0]
     assert not page.busy and engines.mtk.wiped == []
 
-    answer(monkeypatch, "system_maintenance", True)
+    answer(monkeypatch, "task_page", True)
     page.task_buttons["mtk_fix_logo_hang"].click()
     assert page.busy and page.waiting and not page.task_buttons["fastboot_reboot"].isEnabled()
     assert not w.page("device_info").read_button.isEnabled()
@@ -679,7 +679,7 @@ def test_maintenance_erases_only_after_a_yes(service_window, monkeypatch):
 
 def test_maintenance_wait_can_be_cancelled(service_window, monkeypatch):
     _w, page, engines = service_window
-    answer(monkeypatch, "system_maintenance", True)
+    answer(monkeypatch, "task_page", True)
     page.task_buttons["mtk_clear_cache"].click()
     run_until(lambda: not page.cancel_button.isHidden())
     page.cancel_button.click()
@@ -908,3 +908,158 @@ def test_import_da_button_registers_a_da(qapp, fake_engines, fake_monitor, logbu
         (loaders / "compatibility.json").read_text(encoding="utf-8"))["entries"]
     assert any(entry["platform"] == "MT6765" for entry in entries)
     assert "MT6765" in page.import_result.text()
+
+
+QUICK = Path(__file__).parent.parent / "config" / "quick_tools.json"
+
+
+class StoppableTool(ServiceTool):
+    """Runs until it is stopped, like adb with a phone that does not answer."""
+
+    def __init__(self):
+        super().__init__()
+        self.stopped = threading.Event()
+
+    def cancel_read(self):
+        self.stopped.set()
+
+    def run_task(self, task, on_line, on_progress, *value):
+        on_line("started")
+        ended = self.stopped.wait(5)
+        return TaskResult(False, 0, status="stopped") if ended else TaskResult(True, 1)
+
+
+@pytest.fixture
+def quick_window(qapp, fake_monitor, logbus):
+    engines = SimpleNamespace(
+        adb=StoppableTool(), mtk=ServiceMtk(), fastboot=ServiceTool(), spd=None)
+    w = MainWindow(engines=engines, monitor=fake_monitor, logbus=logbus)
+    page = w.page("quick_service")
+    page.load(str(QUICK))
+    w.goto("quick_service")
+    return w, page, engines
+
+
+def quick_button(page, tab, label):
+    page.choose(tab)
+    [tool] = [t for t in page.tools if (t.platform, t.label) == (tab, label)]
+    return page.tool_buttons[tool.id]
+
+
+def test_quick_service_has_a_tab_per_platform_with_its_own_buttons(quick_window):
+    w, page, _engines = quick_window
+    w.show()
+    assert list(page.tabs) == ["mtk", "spd", "adb", "fastboot"]
+    for tab, button in page.tabs.items():
+        button.click()
+        shown = {key.split(":")[0] for key, b in page.tool_buttons.items() if b.isVisible()}
+        assert shown == {tab}
+    assert not quick_button(page, "spd", "Backup NV").isEnabled()  # no engine in this test
+    assert page.notes["spd"].text() == tr("spd_no_engine")
+    w.close()
+
+
+def test_quick_service_runs_commands_into_the_live_log(quick_window):
+    w, page, engines = quick_window
+    quick_button(page, "fastboot", "Read Info").click()
+    run_until(lambda: not page.busy)
+    assert engines.fastboot.ran == [((("getvar", "all"),),)]
+    log = w.page("logs").view.toPlainText()
+    assert "level: 84" in log and tr("task_ok") in log
+
+
+@pytest.mark.parametrize("by_window", [False, True])
+def test_quick_service_stops_a_running_task_without_freezing(quick_window, by_window):
+    w, page, engines = quick_window
+    assert not page.cancel_button.isEnabled()
+    ticks = []
+    timer = QTimer()
+    timer.timeout.connect(lambda: ticks.append(1))
+    timer.start(10)
+    quick_button(page, "adb", "Battery").click()
+    run_until(lambda: "started" in w.page("logs").view.toPlainText() and len(ticks) > 3)
+    assert page.busy and page.cancel_button.isEnabled()
+    assert not w.page("backup").read_button.isEnabled()
+    assert not page.reload_button.isEnabled()
+    (w.connection.cancel_button if by_window else page.cancel_button).click()
+    run_until(lambda: not page.busy)
+    timer.stop()
+    assert engines.adb.stopped.is_set() and not page.cancel_button.isEnabled()
+    assert tr("status_stopped") in page.banner.text()
+    assert quick_button(page, "adb", "Battery").isEnabled()
+
+
+def test_quick_service_erases_only_after_a_yes_and_not_while_locked(quick_window, monkeypatch):
+    _w, page, engines = quick_window
+    asked = answer(monkeypatch, "task_page", False)
+    quick_button(page, "mtk", "Wipe Cache").click()
+    assert "cache" in asked[0] and not page.busy
+
+    answer(monkeypatch, "task_page", True)
+    engines.mtk.go.set()
+    quick_button(page, "mtk", "Wipe Cache").click()
+    run_until(lambda: not page.busy)
+    assert engines.mtk.wiped == [["cache"]]
+
+    engines.mtk.writing_enabled = False
+    page.refresh()
+    assert not quick_button(page, "mtk", "Wipe Cache").isEnabled()
+    assert quick_button(page, "mtk", "Backup NV").isEnabled()  # reading stays possible
+    assert page.notes["mtk"].text() == tr("writing_locked")
+
+
+def test_quick_service_names_a_bad_button_and_reloads(quick_window, tmp_path):
+    w, page, _engines = quick_window
+    path = tmp_path / "quick_tools.json"
+    good = {"tab": "adb", "label": "A & B", "type": "cmd", "commands": ["reboot"]}
+    path.write_text(json.dumps([good, {**good, "label": "Bad", "commands": ["shell sh"]}]),
+                    encoding="utf-8")
+    page.load(str(path))
+    assert [t.label for t in page.tools] == ["A & B"]
+    assert "Bad" in page.hint.text() and "Bad" in w.page("logs").view.toPlainText()
+    path.write_text(json.dumps([good, {**good, "label": "Second"}]), encoding="utf-8")
+    page.reload_button.click()
+    assert len(page.tool_buttons) == 2 and page.hint.text() == tr("quick_service_hint")
+    path.write_text("{", encoding="utf-8")
+    page.reload_button.click()
+    assert page.tool_buttons == {} and tr("quick_error") in page.hint.text()
+
+
+def test_quick_service_input_reaches_the_command(quick_window, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+    _w, page, engines = quick_window
+    engines.adb = ServiceTool()
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("ro.product.model", True))
+    quick_button(page, "adb", "Read Property…").click()
+    run_until(lambda: not page.busy)
+    assert engines.adb.ran == [((("shell", "getprop", "{input}"),), "ro.product.model")]
+
+
+def test_spd_files_chosen_in_the_settings_unlock_the_backup(
+        qapp, fake_monitor, logbus, tmp_path, monkeypatch):
+    from sryatool.engines.spd_backend import SpdDumpBackend
+    from sryatool.engines.spd_engine import SpdEngine
+    backend = SpdDumpBackend(str(tmp_path / "work"))
+
+    def apply(s):
+        backend.set_files(s.spd_dump_file, s.fdl1_file, s.fdl1_addr, s.fdl2_file, s.fdl2_addr)
+
+    engines = SimpleNamespace(adb=object(), mtk=None, fastboot=object(), spd=SpdEngine(backend))
+    w = MainWindow(engines=engines, monitor=fake_monitor, logbus=logbus,
+                   settings=Settings(), on_settings=apply)
+    page, settings = w.page("quick_service"), w.page("settings")
+    page.load(str(QUICK))
+    button = quick_button(page, "spd", "Backup NV")
+    assert not button.isEnabled() and tr("fdl1_file") in page.notes["spd"].text()
+    page.files_button.click()
+    assert w.current_page_name() == "settings"
+
+    picked = tmp_path / "file.bin"
+    picked.write_bytes(b"x")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(picked), ""))
+    for row in (settings.spd_dump, settings.fdl1, settings.fdl2):
+        row.pick_button.click()
+    for field, text in ((settings.fdl1_addr, "0x5500"), (settings.fdl2_addr, "0x9efffe00")):
+        field.setText(text)
+        field.editingFinished.emit()
+    assert button.isEnabled() and page.notes["spd"].text() == ""

@@ -26,6 +26,8 @@ def build(tmp_path, *files):
     "_internal/mtkclient/Library/Exploit/test/MT6886_NOTHING_0.bin",
     "_internal/other/MTK_DA_V5.bin",
     "_internal/other/preloader_k69.bin",
+    "_internal/other/fdl1-sign.bin",
+    "_internal/other/spd_dump.exe",
     "_internal/other/SomeLoader.dat",
 ])
 def test_loader_files_are_found(tmp_path, name):

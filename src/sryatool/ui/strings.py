@@ -46,10 +46,10 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "driver_unknown": ("لم يتعرف ويندوز على تعريف هذا الجهاز",
                        "Windows reports no driver for this device"),
     "driver_error": ("تعذّر فحص التعريف", "Could not check the driver"),
-    "spd_selected": ("SPD: تعمل أدوات ADB وMTP وFastboot. النسخ والتفليش بوضع التنزيل غير "
-                     "متوفرين بعد.",
-                     "SPD: the ADB, MTP and Fastboot tools work. Backup and flashing in "
-                     "download mode are not available yet."),
+    "spd_selected": ("SPD: تعمل أدوات ADB وMTP وFastboot. النسخ الاحتياطي من تبويب أدوات الخدمة "
+                     "السريعة بملفات FDL التي تختارها، والتفليش غير متوفر بعد.",
+                     "SPD: the ADB, MTP and Fastboot tools work. Quick Service backs up "
+                     "partitions with your own FDL files. Flashing is not available yet."),
     # Connection
     "device_connected": ("تم توصيل جهاز", "Device connected"),
     "device_disconnected": ("تم فصل جهاز", "Device disconnected"),
@@ -114,6 +114,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "pick_file": ("اختيار يدوي…", "Pick manually…"),
     "clear_file": ("إزالة", "Clear"),
     "file_not_set": ("تلقائي حسب معالج الهاتف", "Automatic, by the phone's chip"),
+    "clear_unset": ("لم يُختر بعد", "Not chosen yet"),
     "file_missing": ("الملف غير موجود", "file not found"),
     "language": ("اللغة", "Language"),
     "language_hint": ("تتغير اللغة عند تشغيل البرنامج من جديد.",
@@ -184,6 +185,8 @@ _STRINGS: dict[str, tuple[str, str]] = {
                            "Several MTP devices are connected. Leave only one."),
     "status_error": ("تعذّرت قراءة معلومات الجهاز.", "Could not read the device."),
     "status_cancelled": ("أُلغي الانتظار.", "Waiting was cancelled."),
+    "status_stopped": ("أوقفها الفني. ما اكتمل قبلها محفوظ.",
+                       "Stopped by the technician. What had finished is kept."),
     "status_timeout": ("انتهت مهلة الاتصال بالجهاز.", "The device did not answer in time."),
     "no_engine": ("هذا الوضع غير مدعوم في هذه النسخة.",
                   "This mode is not supported in this build."),
@@ -232,6 +235,44 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "wipe_failed": ("✖ فشل المسح", "✖ Erasing failed"),
     "wipe_erased": ("الأقسام الممسوحة", "Erased"),
     "wipe_skipped": ("غير موجودة في هذا الهاتف", "Not on this phone"),
+    # Quick Service
+    "quick_service": ("أدوات الخدمة السريعة", "Quick Service"),
+    "quick_service_hint": (
+        "اضغط الزر ثم صِل الهاتف. الأزرار من ملف quick_tools.json، ولا يقبل الملف مسح أقسام "
+        "الإقلاع والهوية وأقفال الحساب.",
+        "Press a button, then connect the phone. The buttons come from quick_tools.json, "
+        "which can't erase boot or identity partitions or account locks."),
+    "quick_empty": ("لا توجد أزرار لهذا التبويب في quick_tools.json.",
+                    "quick_tools.json has no buttons for this tab."),
+    "quick_error": ("تعذّرت قراءة quick_tools.json", "Could not read quick_tools.json"),
+    "quick_left_out": ("زر مرفوض في quick_tools.json", "Button left out of quick_tools.json"),
+    "quick_reload": ("تحديث الأزرار", "Reload buttons"),
+    "quick_files": ("اختيار الملفات…", "Choose files…"),
+    "stop_task": ("إيقاف العملية", "Stop"),
+    "running_can_stop": ("العملية جارية، ويمكنك إيقافها.", "Working; you can stop it."),
+    "task_text": ("أدخل القيمة:", "Enter the value:"),
+    "backup_folder": ("مجلد النسخ", "Backup folder"),
+    # SPD files
+    "spd_files": ("ملفات SPD / Unisoc", "SPD / Unisoc files"),
+    "spd_files_hint": (
+        "للنسخ الاحتياطي من هواتف SPD بوضع التنزيل. جهّز spd_dump (إصدار TomKing062) وملفي "
+        "FDL لمعالج الهاتف مع عنوان كل ملف. البرنامج لا يتضمنها.",
+        "For backing up SPD phones in download mode. Supply spd_dump (the TomKing062 "
+        "version) and the FDL files of the phone's chip with their addresses. None are "
+        "included."),
+    "spd_dump_file": ("أداة spd_dump", "spd_dump tool"),
+    "fdl1_file": ("ملف FDL1", "FDL1 file"),
+    "fdl2_file": ("ملف FDL2", "FDL2 file"),
+    "fdl1_addr": ("عنوان FDL1", "FDL1 address"),
+    "fdl2_addr": ("عنوان FDL2", "FDL2 address"),
+    "spd_pick_first": ("اختر أولًا من الإعدادات", "Set this in the settings first"),
+    "spd_wait": ("أطفئ الهاتف ثم صِله مع الضغط على زر خفض الصوت.",
+                 "Power the phone off, then connect it while holding volume down."),
+    "spd_incomplete": ("لم تكتمل قراءة", "Not read completely"),
+    "google_files": ("أدوات ADB و Fastboot", "ADB and Fastboot tools"),
+    "adb_file": ("برنامج adb", "adb program"),
+    "fastboot_file": ("برنامج fastboot", "fastboot program"),
+    "tool_default": ("المرفق مع البرنامج", "The bundled one"),
     # System maintenance
     "system_maintenance": ("Fastboot والصيانة", "Fastboot & Service"),
     "system_maintenance_hint": (

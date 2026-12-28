@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -34,10 +35,13 @@ class _FileRow(QWidget):
 
     changed = Signal(str)
 
-    def __init__(self, title: str, path: str):
+    def __init__(self, title: str, path: str, kind: str = "Binary (*.bin)",
+                 unset: str = "file_not_set"):
         super().__init__()
         self.setObjectName("Plain")
         self._title = title
+        self._kind = kind
+        self._unset = unset  # what an empty path means
         self.label = QLabel()
         self.label.setWordWrap(True)
         self.pick_button = QPushButton(tr("pick_file"))
@@ -55,7 +59,7 @@ class _FileRow(QWidget):
     def _pick(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
             self, self._title, os.path.dirname(self._path),
-            "Binary (*.bin);;All files (*)")
+            f"{self._kind};;All files (*)")
         if path:
             self._set(path)
 
@@ -65,7 +69,7 @@ class _FileRow(QWidget):
 
     def _show(self, path: str) -> None:
         self._path = path
-        shown = os.path.normpath(path) if path else tr("file_not_set")
+        shown = os.path.normpath(path) if path else tr(self._unset)
         if path and not os.path.isfile(path):
             shown += f"  ({tr('file_missing')})"
         self.label.setText(f"{self._title}:\n{shown}")
@@ -105,6 +109,34 @@ class SettingsPage(QWidget):
         files_layout.addWidget(import_hint)
         files_layout.addWidget(self.import_result)
 
+        spd_hint = QLabel(tr("spd_files_hint"))
+        spd_hint.setWordWrap(True)
+        program = "Programs (*.exe)"
+        self.spd_dump = _FileRow(tr("spd_dump_file"), "", program, "clear_unset")
+        self.fdl1 = _FileRow(tr("fdl1_file"), "", unset="clear_unset")
+        self.fdl2 = _FileRow(tr("fdl2_file"), "", unset="clear_unset")
+        self.fdl1_addr, self.fdl2_addr = QLineEdit(), QLineEdit()
+        spd = QGroupBox(tr("spd_files"))
+        spd_layout = QVBoxLayout(spd)
+        spd_layout.addWidget(spd_hint)
+        spd_layout.addWidget(self.spd_dump)
+        for name, row, address in (("fdl1_addr", self.fdl1, self.fdl1_addr),
+                                   ("fdl2_addr", self.fdl2, self.fdl2_addr)):
+            address.setPlaceholderText("0x…")
+            address.setMaxLength(10)
+            line = QHBoxLayout()
+            line.addWidget(QLabel(tr(name)))
+            line.addWidget(address, 1)
+            spd_layout.addWidget(row)
+            spd_layout.addLayout(line)
+
+        self.adb = _FileRow(tr("adb_file"), "", program, "tool_default")
+        self.fastboot = _FileRow(tr("fastboot_file"), "", program, "tool_default")
+        google = QGroupBox(tr("google_files"))
+        google_layout = QVBoxLayout(google)
+        google_layout.addWidget(self.adb)
+        google_layout.addWidget(self.fastboot)
+
         self.language = QComboBox()
         self.language.addItem("العربية", "ar")
         self.language.addItem("English", "en")
@@ -130,7 +162,7 @@ class SettingsPage(QWidget):
         content = QWidget()
         boxes = QVBoxLayout(content)
         boxes.setContentsMargins(0, 0, 8, 0)
-        for box in (files, language_box, drivers):
+        for box in (files, spd, google, language_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
         scroll = QScrollArea()  # a small window must not squeeze the texts
@@ -141,8 +173,16 @@ class SettingsPage(QWidget):
         layout.addWidget(title)
         layout.addWidget(scroll)
 
-        self.da.changed.connect(lambda path: self.change(da_file=path))
-        self.preloader.changed.connect(lambda path: self.change(preloader_file=path))
+        self._rows = {"da_file": self.da, "preloader_file": self.preloader,
+                      "spd_dump_file": self.spd_dump, "fdl1_file": self.fdl1,
+                      "fdl2_file": self.fdl2, "adb_file": self.adb,
+                      "fastboot_file": self.fastboot}
+        self._addresses = {"fdl1_addr": self.fdl1_addr, "fdl2_addr": self.fdl2_addr}
+        for name, row in self._rows.items():
+            row.changed.connect(lambda path, n=name: self.change(**{n: path}))
+        for name, field in self._addresses.items():
+            field.editingFinished.connect(
+                lambda n=name, f=field: self.change(**{n: f.text().strip()}))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
 
@@ -163,8 +203,10 @@ class SettingsPage(QWidget):
     def show_settings(self, settings: Settings) -> None:
         """Show ``settings`` without reporting them as a change."""
         self._settings = settings
-        self.da._show(settings.da_file)
-        self.preloader._show(settings.preloader_file)
+        for name, row in self._rows.items():
+            row._show(getattr(settings, name))
+        for name, field in self._addresses.items():
+            field.setText(getattr(settings, name))
         self.language.blockSignals(True)
         self.language.setCurrentIndex(self.language.findData(settings.language))
         self.language.blockSignals(False)

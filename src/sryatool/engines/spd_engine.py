@@ -1,14 +1,16 @@
-"""Guarded data wipe for Unisoc (SPD) phones, over an injected backend.
+"""Backup and guarded data wipe for Unisoc (SPD) phones, over an injected backend.
 
-There is no real backend yet: nothing in this project talks to a phone in SPD
-download mode, so the app runs without this engine and says so. A backend must
-raise on any failure and return only once the operation has completed.
+The only real backend, spd_backend, reads: it backs up but can't erase, so erasing
+stays locked. A backend that erases must raise on any failure and return only once the
+operation has completed.
 """
 
+from collections.abc import Callable
 from typing import Protocol
 
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_engine import (
+    BackupResult,
     ProgressCallback,
     WipeResult,
     phone_partitions,
@@ -39,6 +41,17 @@ class SpdEngine:
 
     def list_partitions(self) -> list[Partition]:
         return phone_partitions(self._backend)
+
+    def backup_problem(self) -> str:
+        """Which of the technician's files is missing; "" if a backup can start."""
+        problem = getattr(self._backend, "problem", None)
+        return problem() if problem else ""
+
+    def backup(self, names: list[str], out_dir: str, on_line: Callable[[str], None],
+               on_progress: Callable[[int], None],
+               stopped: Callable[[], bool]) -> BackupResult:
+        """Wait for the phone and save the partitions it has; reading only."""
+        return self._backend.backup(names, out_dir, on_line, on_progress, stopped)
 
     def wipe(self, names: list[str], progress_cb: ProgressCallback) -> WipeResult:
         return wipe_partitions(self._backend, names, progress_cb, "spd")

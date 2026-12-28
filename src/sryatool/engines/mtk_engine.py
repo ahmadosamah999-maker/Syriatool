@@ -53,8 +53,8 @@ class MtkBackend(Protocol):
 
     A backend may also offer ``check_writes([(name, path, size), ...])``, which
     raises before anything is written if any of those writes can't be done, and
-    ``cancel_read()``, which makes a ``read_info``, ``list_partitions`` or
-    ``erasable`` in progress raise ReadCancelled.
+    ``cancel_read()``, which makes a ``read_info``, ``list_partitions``,
+    ``read_partition`` or ``erasable`` in progress raise ReadCancelled.
     """
 
     def read_info(self) -> dict:
@@ -128,7 +128,7 @@ class MtkEngine:
         return info
 
     def cancel_read(self) -> None:
-        """Stop waiting for a phone; never a backup, a write or an erase."""
+        """Stop waiting for a phone or a backup; never a write or an erase."""
         self._backend.cancel_read()
 
     def set_model(self, model: str | None) -> None:

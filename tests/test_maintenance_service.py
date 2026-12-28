@@ -229,3 +229,46 @@ def test_an_engine_that_raises_is_a_failure_not_a_crash():
             raise FileNotFoundError("adb.exe")
     run = Run(service(adb=Broken("none")), commands("adb", "reboot"))
     assert not run.result.ok and "adb.exe" in run.log
+
+
+def test_mtk_backup_saves_what_the_phone_has_and_never_needs_writing(tmp_path):
+    class Reader(Backend):
+        def read_info(self):
+            return {}
+
+        def read_partition(self, name, out_path, progress_cb):
+            progress_cb(name, 0)
+            with open(out_path, "wb") as handle:
+                handle.write(b"x")
+            progress_cb(name, 100)
+
+    s = MaintenanceService(SimpleNamespace(mtk=MtkEngine(Reader(writing=False))),
+                           backup_dir=str(tmp_path))
+    assert s.why_locked("mtk", "backup") == "" and s.why_locked("mtk", "erase")
+    run = Run(s, Profile("b", "L", "", "mtk", "backup", target_partitions=("nvram", "proinfo")))
+    assert run.result.ok and [p.name for p in tmp_path.rglob("*.bin")] == ["nvram.bin"]
+    assert f"{tr('wipe_skipped')}: proinfo" in run.log
+
+    run = Run(s, Profile("b", "L", "", "mtk", "backup", target_partitions=("proinfo",)))
+    assert not run.result.ok
+
+
+def test_a_stop_during_an_mtk_backup_ends_it_before_the_next_partition(tmp_path):
+    token, read = CancelToken(), []
+
+    class Reader(Backend):
+        def read_info(self):
+            return {}
+
+        def read_partition(self, name, out_path, progress_cb):
+            progress_cb(name, 0)
+            read.append(name)
+            with open(out_path, "wb") as handle:
+                handle.write(b"x")
+            token.cancel()
+
+    s = MaintenanceService(SimpleNamespace(mtk=MtkEngine(Reader())), backup_dir=str(tmp_path))
+    run = Run(s, Profile("b", "L", "", "mtk", "backup", target_partitions=("cache", "nvram")),
+              token=token)
+    assert not run.result.ok and read == ["cache"]
+    assert tr("status_stopped") in run.result.lines[0]

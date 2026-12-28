@@ -9,9 +9,9 @@ import re
 import subprocess
 from collections.abc import Callable
 
-from sryatool.engines.adb_engine import AdbTask, TaskResult
-
-INPUT = "{input}"  # where the technician's key or token goes in an OEM command
+from sryatool.engines.adb_engine import INPUT, AdbTask, TaskResult
+from sryatool.engines.mtk_engine import ReadCancelled
+from sryatool.engines.process import StoppableRun, stop, task_of
 
 _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"getvar [A-Za-z0-9_.:-]+",
@@ -35,10 +35,18 @@ def is_valid_input(value: str) -> bool:
 class FastbootEngine:
     """Thin wrapper over the fastboot executable; ``run`` is injectable for tests."""
 
-    def __init__(self, fastboot_path: str, run=subprocess.run, timeout: float = 15):
+    def __init__(self, fastboot_path: str, run=None, timeout: float = 15):
         self._path = fastboot_path
-        self._run = run
+        self._run = run or StoppableRun()
         self._timeout = timeout
+
+    def set_path(self, path: str) -> None:
+        """Use this fastboot from the next command on."""
+        self._path = path
+
+    def cancel_read(self) -> None:
+        """Stop the task that is running; its other steps are skipped."""
+        stop(self._run)
 
     def status(self) -> str:
         """Return "device" if exactly one phone is ready, else "none" or "several"."""
@@ -63,7 +71,12 @@ class FastbootEngine:
         """Run the steps in order, stopping at the first failure; never raises.
 
         ``value`` replaces INPUT and is hidden in everything that is reported.
+        ``cancel_read`` ends it with status "stopped".
         """
+        with task_of(self._run):
+            return self._run_task(task, on_line, on_progress, value)
+
+    def _run_task(self, task: AdbTask, on_line, on_progress, value: str) -> TaskResult:
         refused = [" ".join(c) for c in task.commands if not is_allowed(c)]
         if refused:
             return TaskResult(False, 0, f"command not allowed: {'; '.join(refused)}")
@@ -105,6 +118,8 @@ class FastbootEngine:
                     output = output.decode("utf-8", errors="replace")
                 show(output or "")
             return TaskResult(False, done, f"no answer within {exc.timeout} s")
+        except ReadCancelled:
+            return TaskResult(False, done, status="stopped")
         except Exception as exc:  # e.g. fastboot.exe is missing
             return TaskResult(False, done, hide(str(exc)) or type(exc).__name__)
         return TaskResult(True, done)

@@ -216,10 +216,11 @@ class MtkBackend:
                 self._reading = False
 
     def read_partition(self, name: str, out_path: str, progress_cb) -> bool:
-        layout, _log = self._read_layout()
-        size = _size_of(layout, name)
-        progress_cb(name, 0)
-        self._dump(name, out_path, size)
+        with self._cancellable():
+            layout, _log = self._read_layout()
+            size = _size_of(layout, name)
+            progress_cb(name, 0)
+            self._dump(name, out_path, size)
         progress_cb(name, 100)
         return True
 
@@ -370,7 +371,7 @@ class MtkBackend:
         self._model = model
 
     def cancel_read(self) -> None:
-        """Stop waiting for a phone. Backups, writes and erases are never stopped."""
+        """Stop waiting for a phone, or a backup. Writes and erases are never stopped."""
         with self._lock:
             if self._reading:
                 self._cancelled = True

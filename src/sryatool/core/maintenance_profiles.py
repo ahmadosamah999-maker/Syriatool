@@ -14,7 +14,7 @@ from sryatool.ui.strings import is_rtl
 
 PLATFORMS = ("mtk", "spd", "adb", "fastboot")
 
-_COMMAND_RULES = {"adb": adb_engine.is_allowed, "fastboot": fastboot_engine.is_allowed}
+COMMAND_RULES = {"adb": adb_engine.is_allowed, "fastboot": fastboot_engine.is_allowed}
 _COMMON = {"id", "label", "description", "label_en", "description_en",
            "platform", "action_type", "requires_input"}
 _FIELDS = {"erase": _COMMON | {"target_partitions"},
@@ -27,7 +27,7 @@ class Profile:
     label: str
     description: str
     platform: str  # one of PLATFORMS
-    action_type: str  # "erase" (mtk, spd) or "commands" (adb, fastboot)
+    action_type: str  # "erase" or "backup" (mtk, spd), or "commands" (adb, fastboot)
     target_partitions: tuple[str, ...] = ()
     commands: tuple[tuple[str, ...], ...] = ()  # arguments, one tuple per step
     requires_input: bool = False  # ask for the value of fastboot_engine.INPUT
@@ -64,7 +64,7 @@ def _to_profile(platform: str, number: int, entry) -> Profile:
 
     check(isinstance(entry, dict), "must be an object")
     action = entry.get("action_type")
-    expected = "commands" if platform in _COMMAND_RULES else "erase"
+    expected = "commands" if platform in COMMAND_RULES else "erase"
     check(action == expected, f'action_type must be "{expected}"')
     unknown = sorted(set(entry) - _FIELDS[action])
     check(not unknown, f"unexpected field: {', '.join(unknown)}")
@@ -102,7 +102,7 @@ def _to_profile(platform: str, number: int, entry) -> Profile:
     for line in items:
         words = line.split()
         command = tuple(words[1:] if words[:1] == [platform] else words)
-        check(_COMMAND_RULES[platform](command), f"command not allowed: {line!r}")
+        check(COMMAND_RULES[platform](command), f"command not allowed: {line!r}")
         commands.append(command)
     check(requires_input == any(fastboot_engine.INPUT in c for c in commands),
           f"requires_input must be true exactly when a command has {fastboot_engine.INPUT}")

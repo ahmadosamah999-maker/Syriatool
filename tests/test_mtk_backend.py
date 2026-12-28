@@ -538,3 +538,22 @@ def test_waiting_for_the_phone_before_a_wipe_can_be_cancelled(tmp_path):
     result = MtkEngine(mtk).wipe(["cache"], ignore)
     assert not result.ok and tr("status_cancelled") in result.error
     assert time.monotonic() - started < 10
+
+
+def test_a_backup_read_in_progress_can_be_stopped(tmp_path):
+    reading = threading.Event()
+
+    def run(argv, **kwargs):
+        if argv[1] == "gpt":
+            return gpt_only(("boot",))(argv, **kwargs)
+        reading.set()
+        code = "import time; time.sleep(60)"
+        return device._run_process([sys.executable, "-c", code], **kwargs)
+
+    device = MtkBackend(["mtk"], str(tmp_path / "work"), run=run)
+    threading.Thread(target=lambda: reading.wait(20) and (time.sleep(0.5), device.cancel_read()),
+                     daemon=True).start()
+    started = time.monotonic()
+    with pytest.raises(ReadCancelled):
+        device.read_partition("boot", str(tmp_path / "boot.bin"), lambda *a: None)
+    assert time.monotonic() - started < 20

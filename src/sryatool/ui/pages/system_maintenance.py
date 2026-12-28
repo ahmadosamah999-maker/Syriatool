@@ -1,15 +1,11 @@
 """System maintenance: one button per task in config/maintenance_profiles.json."""
 
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QButtonGroup,
     QGroupBox,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
-    QLineEdit,
-    QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -17,31 +13,20 @@ from PySide6.QtWidgets import (
 )
 
 from sryatool.core.maintenance_profiles import PLATFORMS, Profile, load_profiles
-from sryatool.core.maintenance_service import MaintenanceService
-from sryatool.ui.confirm import confirm
-from sryatool.ui.present import describe_event
+from sryatool.ui.pages.task_page import TaskPage
 from sryatool.ui.strings import tr
-from sryatool.ui.workers import MaintenanceWorker, start_in_thread
 
 
-class SystemMaintenancePage(QWidget):
+class SystemMaintenancePage(TaskPage):
     """Empty until ``load`` is given the profiles file."""
 
-    busy_changed = Signal(bool)
-
     def __init__(self, engines, logbus, parent=None):
-        super().__init__(parent)
-        self.service = MaintenanceService(engines)
-        self.logbus = logbus
+        super().__init__(engines, logbus, parent)
         self.task_buttons: dict[str, QPushButton] = {}  # by profile id
         self.notes: dict[str, QLabel] = {}  # why a platform is locked
         self.filters: dict[str, QPushButton] = {}
         self._groups: dict[str, QGroupBox] = {}
         self._profiles: list[Profile] = []
-        self._worker = None
-        self._thread = None
-        self._device_busy = False
-        self.waiting = False  # nothing has been done to the phone yet; can be cancelled
 
         title = QLabel(tr("system_maintenance"))
         title.setObjectName("PageTitle")
@@ -66,23 +51,7 @@ class SystemMaintenancePage(QWidget):
 
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
-        self.status = QLabel()
-        self.status.setWordWrap(True)
-        self.cancel_button = QPushButton(tr("cancel"))
-        self.cancel_button.clicked.connect(self.cancel_wait)
         self.cancel_button.hide()
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 100)
-        self.progress.setValue(0)
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
-        self.log_view.setMaximumBlockCount(2000)
-        self.log_view.setMaximumHeight(110)  # the rest is for the tasks
-        self.banner = QLabel()
-        self.banner.setTextFormat(Qt.TextFormat.PlainText)
-        self.banner.setWordWrap(True)
-        self.status.hide()  # both only take room while they say something
-        self.banner.hide()
 
         layout = QVBoxLayout(self)
         for widget in (title, self.hint, self.detected):
@@ -95,20 +64,9 @@ class SystemMaintenancePage(QWidget):
         layout.addWidget(self.banner)
         self._show_detected()
 
-    @property
-    def busy(self) -> bool:
-        return self._thread is not None
-
-    def set_device_busy(self, busy: bool) -> None:
-        """Another page owns the device, so nothing here may talk to it."""
-        self._device_busy = busy
-        self._update_controls()
-
     def on_event(self, event) -> None:
-        self.service.on_event(event)
+        super().on_event(event)
         self._show_detected()
-        if self.busy:
-            self.log_view.appendPlainText(describe_event(event))
 
     def _show_detected(self) -> None:
         platform = self.service.connected()
@@ -177,77 +135,3 @@ class SystemMaintenancePage(QWidget):
         for profile in self._profiles:
             self.task_buttons[profile.id].setEnabled(
                 free and not self.service.why_locked(profile.platform))
-
-    def start(self, profile: Profile) -> None:
-        if self.busy or self._device_busy or self.service.why_locked(profile.platform):
-            return
-        value = ""
-        if profile.requires_input:
-            value, accepted = QInputDialog.getText(
-                self, profile.label, tr("task_input"), QLineEdit.EchoMode.Password)
-            value = value.strip()
-            if not accepted or not value:
-                return
-        if profile.action_type == "erase":
-            names = profile.target_partitions
-            text = f"{tr('wipe_confirm')}\n{', '.join(names)}"
-            if "userdata" in names:
-                text += f"\n\n{tr('wipe_confirm_data')}"
-            if not confirm(self, tr("wipe_confirm_title"), text, tr("wipe_start")):
-                return
-        # The dialogs ran an event loop, so another page may have the phone by now.
-        if self.busy or self._device_busy:
-            return
-        self.log_view.clear()
-        self.banner.setStyleSheet("")
-        self.banner.setText("")
-        self.banner.hide()
-        self.progress.setValue(0)
-        self._on_line(f"{tr('task_started')}: {profile.label}")
-        self._worker = MaintenanceWorker(self.service, profile, value)
-        # Bound @Slot methods of widgets, so these are queued to the UI thread.
-        self._worker.line.connect(self._on_line)
-        self._worker.progress.connect(self.progress.setValue)
-        self._worker.phase.connect(self._on_phase)
-        self._worker.finished.connect(self._on_result)
-        self._set_waiting(True)
-        self.status.setText(tr("wait_hint") if profile.platform == "mtk"
-                            else f"{tr('waiting_device')}…")
-        self.status.show()
-        self._thread = start_in_thread(self._worker, self, self._on_idle)
-        self._update_controls()
-        self.busy_changed.emit(True)
-
-    def _set_waiting(self, waiting: bool) -> None:
-        self.waiting = waiting
-        self.cancel_button.setVisible(waiting)
-
-    def cancel_wait(self) -> None:
-        if self._worker is not None:
-            self._worker.cancel()  # does nothing once the phone is being changed
-
-    @Slot(str)
-    def _on_phase(self, phase: str) -> None:
-        if phase == "running":
-            self._set_waiting(False)
-            self.status.setText(tr("busy_close"))
-
-    @Slot(str)
-    def _on_line(self, message: str) -> None:
-        self.log_view.appendPlainText(message)
-        self.logbus.log(message)
-
-    @Slot(object)
-    def _on_result(self, result) -> None:
-        color = "#2e7d32" if result.ok else "#c62828"
-        self.banner.setStyleSheet(f"background: {color}; color: white; padding: 8px;")
-        self.banner.setText("\n".join(result.lines))
-        self.banner.show()
-
-    @Slot()
-    def _on_idle(self) -> None:
-        self._worker = self._thread = None
-        self._set_waiting(False)
-        self.status.hide()
-        self._update_controls()
-        self.busy_changed.emit(False)

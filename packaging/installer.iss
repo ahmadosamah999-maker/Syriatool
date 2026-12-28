@@ -39,7 +39,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\dist\SryaTool\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\SryaTool\*"; DestDir: "{app}"; Excludes: "\quick_tools.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The technician edits this one: an upgrade or uninstall keeps it. Each button in it is
+; checked by the program, so letting users write it gives them no new command.
+Source: "..\dist\SryaTool\quick_tools.json"; DestDir: "{app}"; Permissions: users-modify; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses\*.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 ; Google's own notices for adb; CI copies it here (optional for local builds).

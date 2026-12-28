@@ -18,6 +18,7 @@ from sryatool.core.support import (
     support_report,
     write_text,
 )
+from sryatool.core.quick_tools import FILE_NAME, find_tools_file
 from sryatool.core.settings import Settings, load_settings, save_settings
 from sryatool.detect.monitor import Connected, UsbMonitor
 from sryatool.detect.pnp import PnpDevices
@@ -27,6 +28,8 @@ from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.engines.mtp_engine import MtpEngine
+from sryatool.engines.spd_backend import SpdDumpBackend
+from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import is_rtl, set_language, tr
@@ -47,8 +50,16 @@ BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
 PROFILES_PATH = os.path.join(BUNDLE_DIR, "config", "maintenance_profiles.json")
 
 
-def _tool_path(name: str) -> str:
-    """Google's adb or fastboot: the bundled one, else whatever is on PATH."""
+QUICK_TOOLS_PATH = os.path.join(BUNDLE_DIR, "config", FILE_NAME)
+# Where the technician edits the buttons; from source, that is the built-in file itself.
+PROGRAM_DIR = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
+               else os.path.join(BUNDLE_DIR, "config"))
+
+
+def _tool_path(name: str, picked: str = "") -> str:
+    """adb or fastboot: the one picked in the settings, the bundled one, or on PATH."""
+    if os.path.isfile(picked):
+        return picked
     bundled = os.path.join(BUNDLE_DIR, "vendor", "adb", f"{name}.exe")
     return bundled if os.path.isfile(bundled) else name
 
@@ -60,6 +71,11 @@ def _mtk_files(settings: Settings) -> tuple[str, str]:
     """
     return (settings.da_file or os.environ.get("SRYATOOL_DA", ""),
             settings.preloader_file or os.environ.get("SRYATOOL_PRELOADER", ""))
+
+
+def _spd_files(settings: Settings) -> tuple[str, ...]:
+    return (settings.spd_dump_file, settings.fdl1_file, settings.fdl1_addr,
+            settings.fdl2_file, settings.fdl2_addr)
 
 
 def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
@@ -83,6 +99,7 @@ def _setup_facts(engines, settings: Settings) -> dict[str, str]:
         "Flash engine": engines.mtk is not None,
         "DA file picked by hand": os.path.isfile(loader),
         "Preloader file picked by hand": os.path.isfile(preloader),
+        "SPD backup files ready": engines.spd.backup_problem() == "",
         "Writing enabled": os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
     }
     return {name: "yes" if value else "no" for name, value in checks.items()}
@@ -167,17 +184,22 @@ def main() -> int:
         logbus.log(f"{tr('loader_error')}: {exc}")
     mtk = _mtk_backend(settings, session_log.write)
     devices = PnpDevices() if sys.platform == "win32" else None
+    spd = SpdDumpBackend(SESSION_DIR, session_log.write)
+    spd.set_files(*_spd_files(settings))
     engines = SimpleNamespace(
-        adb=AdbEngine(_tool_path("adb")), mtk=None if mtk is None else MtkEngine(mtk),
-        fastboot=FastbootEngine(_tool_path("fastboot")),
+        adb=AdbEngine(_tool_path("adb", settings.adb_file)), mtk=None if mtk is None else MtkEngine(mtk),
+        fastboot=FastbootEngine(_tool_path("fastboot", settings.fastboot_file)),
         mtp=None if devices is None else MtpEngine(devices),
-        spd=None)  # no backend can talk to an SPD phone yet; see spd_engine
+        spd=SpdEngine(spd))  # reads only; see spd_backend
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings
         settings = changed
         if mtk is not None:
             mtk.set_files(*_mtk_files(settings))
+        spd.set_files(*_spd_files(settings))
+        engines.adb.set_path(_tool_path("adb", settings.adb_file))
+        engines.fastboot.set_path(_tool_path("fastboot", settings.fastboot_file))
         try:
             save_settings(SETTINGS_PATH, settings)
         except OSError as exc:
@@ -191,6 +213,7 @@ def main() -> int:
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
         settings=settings, on_settings=apply_settings, devices=devices)
     window.page("system_maintenance").load(PROFILES_PATH)
+    window.page("quick_service").load(find_tools_file(PROGRAM_DIR, QUICK_TOOLS_PATH))
     window.page("settings").loaders_dir = LOADERS_DIR
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows

@@ -26,6 +26,7 @@ from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
 from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
+from sryatool.ui.pages.quick_service import QuickServicePage
 from sryatool.ui.pages.settings import SettingsPage
 from sryatool.ui.pages.system_maintenance import SystemMaintenancePage
 from sryatool.ui.present import (
@@ -42,6 +43,7 @@ from sryatool.ui.strings import is_rtl, tr
 
 _TABS = {
     "device_info": DeviceInfoPage,
+    "quick_service": QuickServicePage,
     "backup": BackupPage,
     "mtk_flash": MtkFlashPage,
     "system_maintenance": SystemMaintenancePage,
@@ -49,7 +51,8 @@ _TABS = {
     "settings": SettingsPage,
 }
 # The ones that drive the phone.
-_DEVICE_PAGES = ("connect", "device_info", "backup", "system_maintenance", "mtk_flash")
+_DEVICE_PAGES = ("connect", "device_info", "quick_service", "backup", "system_maintenance",
+                 "mtk_flash")
 _MEDIATEK_TABS = ("backup", "mtk_flash")
 _CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc"}
 
@@ -227,7 +230,7 @@ class MainWindow(QMainWindow):
         self.connection.cancel_button.clicked.connect(self.stop)
         tools.ask.connect(self.console.ask)
         tools.advanced.connect(self.connection.progress.setValue)
-        for name in ("backup", "system_maintenance", "mtk_flash"):
+        for name in ("quick_service", "backup", "system_maintenance", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
         if self._scan is not None:
@@ -240,6 +243,9 @@ class MainWindow(QMainWindow):
             self.connection.auto.setChecked(settings.auto_connect)
         if on_settings is not None:
             self.page("settings").changed.connect(on_settings)
+        quick = self.page("quick_service")
+        quick.files_wanted.connect(lambda: self.goto("settings"))
+        self.page("settings").changed.connect(lambda _settings: quick.refresh())
         self.connection.auto.toggled.connect(
             lambda on: self.page("settings").change(auto_connect=on))
         self.logbus.message.connect(self.statusBar().showMessage)
@@ -332,7 +338,7 @@ class MainWindow(QMainWindow):
             self.console.say(tr("no_port"), "WARN")
 
     def stop(self) -> None:
-        """Only waiting can be stopped; cutting a job that drives the phone could harm it."""
+        """Stop what is only waiting or reading; cutting a write or an erase could harm."""
         waiting = [self.page(name) for name in _DEVICE_PAGES if self.page(name).waiting]
         for page in waiting:
             page.cancel_wait()
