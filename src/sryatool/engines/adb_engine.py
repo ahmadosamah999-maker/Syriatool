@@ -12,12 +12,20 @@ _BATTERY_LEVEL = re.compile(r"^\s*level:\s*(\d+)\s*$", re.MULTILINE)
 class AdbEngine:
     """Thin wrapper over the adb executable; ``run`` is injectable for tests."""
 
-    def __init__(self, adb_path: str, run=subprocess.run):
+    def __init__(self, adb_path: str, run=subprocess.run, timeout: float = 15):
         self._adb_path = adb_path
         self._run = run
+        # Per command, in seconds; the first one may have to start the adb daemon.
+        self._timeout = timeout
 
     def state(self) -> str:
         """Return "device", "unauthorized", "offline" or "none"."""
+        try:
+            return self._query_state()
+        except subprocess.TimeoutExpired:
+            return "none"
+
+    def _query_state(self) -> str:
         result = self._adb("get-state")
         if result.returncode == 0:
             state = result.stdout.strip()
@@ -30,8 +38,14 @@ class AdbEngine:
 
     def read_info(self) -> DeviceInfo:
         """Read device details; ``extra["status"]`` is set if they can't be read."""
+        try:
+            return self._query_info()
+        except subprocess.TimeoutExpired:
+            return DeviceInfo(mode=DeviceMode.ADB, extra={"status": "timeout"})
+
+    def _query_info(self) -> DeviceInfo:
         info = DeviceInfo(mode=DeviceMode.ADB)
-        state = self.state()
+        state = self._query_state()
         if state != "device":
             info.extra["status"] = state
             return info
@@ -60,4 +74,5 @@ class AdbEngine:
             capture_output=True,
             encoding="utf-8",
             errors="replace",
+            timeout=self._timeout,
         )

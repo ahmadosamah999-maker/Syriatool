@@ -118,3 +118,47 @@ def test_failed_getprop_is_reported_not_blank():
     info = AdbEngine("adb", run=run).read_info()
     assert info.extra["status"] == "error"
     assert info.model is None
+
+
+def make_timeout_run(hang_on):
+    """Like the healthy fake, but the ``hang_on`` command times out."""
+    healthy = make_run(device_responses())
+
+    def run(cmd, **kwargs):
+        if tuple(cmd[1:]) == hang_on:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return healthy(cmd, **kwargs)
+
+    return run
+
+
+def test_get_state_timeout_does_not_raise():
+    eng = AdbEngine("adb", run=make_timeout_run(("get-state",)))
+    assert eng.state() == "none"
+    info = eng.read_info()
+    assert info.mode == DeviceMode.ADB
+    assert info.extra["status"] == "timeout"
+    assert info.model is None
+
+
+@pytest.mark.parametrize("hang_on", [
+    ("shell", "getprop"),
+    ("shell", "dumpsys", "battery"),
+])
+def test_mid_read_timeout_is_reported(hang_on):
+    info = AdbEngine("adb", run=make_timeout_run(hang_on)).read_info()
+    assert info.extra["status"] == "timeout"
+    assert info.model is None and info.battery is None
+
+
+@pytest.mark.parametrize("kwargs,expected", [({}, 15), ({"timeout": 3}, 3)])
+def test_timeout_is_passed_to_run(kwargs, expected):
+    seen = []
+    healthy = make_run(device_responses())
+
+    def run(cmd, **run_kwargs):
+        seen.append(run_kwargs.get("timeout"))
+        return healthy(cmd, **run_kwargs)
+
+    AdbEngine("adb", run=run, **kwargs).read_info()
+    assert seen == [expected] * 3
