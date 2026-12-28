@@ -1,0 +1,175 @@
+"""MediaTek flash-mode info, backup and guarded flash-from-scatter."""
+
+import os
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Callable, Protocol
+
+from sryatool.core.types import DeviceInfo, DeviceMode, Partition
+from sryatool.scatter.parser import is_protected, validate_images
+
+ProgressCallback = Callable[[str, int], None]
+
+_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
+_UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+class MtkBackend(Protocol):
+    """Device I/O the engine needs; the real one wraps mtkclient.
+
+    Every method must raise on failure and return only once the operation has
+    completed. A ``False`` return is also treated as failure.
+    """
+
+    def read_info(self) -> dict:
+        """Return "chipset" and "storage"; other keys end up in ``extra``."""
+
+    def read_partition(self, name: str, out_path: str,
+                       progress_cb: ProgressCallback) -> None:
+        """Dump the whole partition to ``out_path``."""
+
+    def write_partition(self, name: str, path: str, size: int,
+                        progress_cb: ProgressCallback) -> None:
+        """Write the image at ``path``; ``size`` is the partition size."""
+
+
+@dataclass
+class FlashResult:
+    ok: bool
+    written: list[str]
+    error: str | None = None
+
+
+@dataclass
+class BackupResult:
+    ok: bool
+    saved: list[str]
+    error: str | None = None
+
+
+class MtkEngine:
+    """Flash-mode operations over an injected backend."""
+
+    def __init__(self, backend: MtkBackend):
+        self._backend = backend
+
+    def read_info(self) -> DeviceInfo:
+        """Read chip and storage; ``extra["status"]`` is set if that fails."""
+        info = DeviceInfo(mode=DeviceMode.MTK_BROM)
+        try:
+            details = dict(self._backend.read_info())
+        except Exception as exc:
+            info.extra = {"status": "error", "error": _describe(exc)}
+            return info
+        info.chipset = details.pop("chipset", None)
+        info.storage = details.pop("storage", None)
+        info.extra = details
+        return info
+
+    def plan_flash(self, partitions: list[Partition], selected_names: list[str],
+                   allow_protected: bool = False) -> list[Partition]:
+        """Return the partitions that would be written, in scatter order."""
+        selected = set(selected_names)
+        return [
+            p for p in partitions
+            if p.name in selected and (allow_protected or not is_protected(p.name))
+        ]
+
+    def backup(self, partitions: list[Partition], selected_names: list[str],
+               out_dir: str, progress_cb: ProgressCallback) -> BackupResult:
+        """Dump every selected partition into a new folder under ``out_dir``.
+
+        Protected partitions are included: reading them is harmless, and a
+        dead-boot flash must not overwrite one that was never saved.
+        """
+        saved: list[str] = []
+        current = None
+        try:
+            plan = self.plan_flash(partitions, selected_names, allow_protected=True)
+            problem = _selection_problem(partitions, selected_names, plan)
+            if problem:
+                return BackupResult(False, saved, problem)
+            unsafe = [p.name for p in plan if not _SAFE_NAME.fullmatch(p.name)]
+            if unsafe:
+                return BackupResult(
+                    False, saved, f"unsafe partition name: {', '.join(unsafe)}")
+
+            folder = self._new_backup_folder(out_dir)
+            for part in plan:
+                current = part.name
+                path = os.path.join(folder, f"{part.name}.bin")
+                done = self._backend.read_partition(part.name, path, progress_cb)
+                if done is False or not os.path.isfile(path) or not os.path.getsize(path):
+                    raise RuntimeError("the device returned no dump")
+                saved.append(path)
+        except Exception as exc:
+            where = f"backup of {current} failed" if current else "backup failed"
+            return BackupResult(False, saved, f"{where}: {_describe(exc)}")
+        return BackupResult(True, saved)
+
+    def flash(self, partitions: list[Partition], selected_names: list[str],
+              firmware_dir: str, progress_cb: ProgressCallback,
+              allow_protected: bool = False) -> FlashResult:
+        """Write the planned partitions; nothing is written if any check fails."""
+        written: list[str] = []
+        current = None
+        try:
+            plan = self.plan_flash(partitions, selected_names, allow_protected)
+            problem = _selection_problem(partitions, selected_names, plan)
+            if problem:
+                return FlashResult(False, written, problem)
+            # Refused rather than skipped, so success means all was written.
+            refused = [p.name for p in plan if not p.is_download]
+            if refused:
+                return FlashResult(
+                    False, written,
+                    f"not downloadable according to the scatter: {', '.join(refused)}")
+            problems = validate_images(plan, firmware_dir)
+            if problems:
+                return FlashResult(False, written, "; ".join(problems))
+
+            for part in plan:
+                current = part.name
+                path = os.path.join(firmware_dir, part.file_name)
+                if self._backend.write_partition(
+                        part.name, path, part.size, progress_cb) is False:
+                    raise RuntimeError("the device rejected the write")
+                written.append(part.name)
+        except Exception as exc:
+            where = (f"writing {current} failed (it may be partly written)"
+                     if current else "flash failed")
+            return FlashResult(False, written, f"{where}: {_describe(exc)}")
+        return FlashResult(True, written)
+
+    def _new_backup_folder(self, out_dir: str) -> str:
+        info = self.read_info()
+        if info.extra.get("status") == "error":
+            raise RuntimeError(info.extra["error"])
+        brand, model = (
+            _UNSAFE_CHARS.sub("-", str(info.extra.get(key) or "unknown"))
+            for key in ("brand", "model")
+        )
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        folder = os.path.join(out_dir, f"{brand}_{model}_{stamp}")
+        os.makedirs(folder)  # fails rather than overwrite an earlier backup
+        return folder
+
+
+def _selection_problem(partitions: list[Partition], selected_names: list[str],
+                       plan: list[Partition]) -> str | None:
+    """Why this selection can't be carried out exactly, or None if it can."""
+    unknown = set(selected_names) - {p.name for p in partitions}
+    if unknown:
+        return f"not in the scatter file: {', '.join(sorted(unknown))}"
+    names = [p.name for p in plan]
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        return f"listed more than once in the scatter: {', '.join(repeated)}"
+    if not plan:
+        return "nothing to do: no partition selected, or all are protected"
+    return None
+
+
+def _describe(exc: Exception) -> str:
+    return str(exc) or type(exc).__name__
