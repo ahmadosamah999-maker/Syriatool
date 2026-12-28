@@ -1,0 +1,38 @@
+"""The technician's settings, kept in a small JSON file."""
+
+import json
+import os
+from dataclasses import asdict, dataclass
+
+LANGUAGES = ("ar", "en")
+
+
+@dataclass(frozen=True)
+class Settings:
+    language: str = "ar"
+    da_file: str = ""  # the technician's own DA and preloader; none are shipped
+    preloader_file: str = ""
+
+
+def load_settings(path: str) -> Settings:
+    """The saved settings; whatever is missing or damaged gets its default."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return Settings()
+    if not isinstance(data, dict):
+        return Settings()
+    known = {key: data[key] for key in asdict(Settings())
+             if isinstance(data.get(key), str)}
+    if known.get("language") not in LANGUAGES:
+        known.pop("language", None)
+    return Settings(**known)
+
+
+def save_settings(path: str, settings: Settings) -> None:
+    """Write beside the old file, then swap, so a failure can't damage it."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(asdict(settings), handle, ensure_ascii=False, indent=2)
+    os.replace(path + ".tmp", path)

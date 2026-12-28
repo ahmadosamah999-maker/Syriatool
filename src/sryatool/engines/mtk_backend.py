@@ -22,8 +22,11 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import zlib
 from dataclasses import dataclass
+
+from sryatool.engines.mtk_engine import ReadCancelled
 
 READ_TIMEOUT = 2 * 60 * 60  # seconds; large partitions are slow
 INFO_TIMEOUT = 3 * 60  # mtkclient waits for a device for as long as we let it
@@ -103,22 +106,32 @@ class MtkBackend:
 
     def __init__(self, command: list[str], work_dir: str, loader: str | None = None,
                  preloader: str | None = None, allow_write: bool = False,
-                 run=subprocess.run, trace=lambda text: None):
+                 run=None, trace=lambda text: None):
         self._command = list(command)
         # mtkclient keeps its session state relative to where it runs.
         self._work_dir = os.path.abspath(work_dir)
-        self._options = []
-        if loader:
-            self._options += ["--loader", os.path.abspath(loader)]
-        if preloader:
-            self._options += ["--preloader", os.path.abspath(preloader)]
+        self.set_files(loader, preloader)
         self._allow_write = allow_write
-        self._run = run
+        self._run = run or self._run_process
+        self._lock = threading.Lock()  # guards the three below
+        self._process = None  # only while read_info runs
+        self._reading = False
+        self._cancelled = False
         self._trace = trace  # gets every command and its full output
 
     def read_info(self) -> dict:
         """Read-only. ``chipset`` comes from the log and may be None."""
-        layout, log = self._read_layout()
+        with self._lock:
+            self._reading, self._cancelled = True, False
+        try:
+            layout, log = self._read_layout()
+        except MtkError as exc:
+            if self._cancelled:
+                raise ReadCancelled("cancelled") from exc
+            raise
+        finally:
+            with self._lock:
+                self._reading = False
         cpu, hwcode = _CPU.search(log), _HWCODE.search(log)
         # A heuristic, not a device report: UFS uses 4096-byte sectors, eMMC 512.
         kind = "UFS" if layout.sector_size == 4096 else "eMMC"
@@ -205,19 +218,58 @@ class MtkBackend:
             raise MtkError(
                 f"short read of {name}: {got} of {size} bytes\n{_tail(log)}")
 
+    def set_files(self, loader: str | None = None, preloader: str | None = None) -> None:
+        """The technician's DA and preloader, used from the next command on."""
+        self._files = [(option, os.path.abspath(path)) for option, path in
+                       (("--loader", loader), ("--preloader", preloader)) if path]
+
+    def cancel_read(self) -> None:
+        """Stop a ``read_info`` in progress. Backups and writes are never stopped."""
+        with self._lock:
+            if self._reading:
+                self._cancelled = True
+                if self._process is not None:
+                    self._process.kill()
+
+    def _run_process(self, argv, timeout, **kwargs) -> subprocess.CompletedProcess:
+        """Like ``subprocess.run``, but ``cancel_read`` can stop it."""
+        with subprocess.Popen(argv, **kwargs) as process:
+            with self._lock:
+                if self._reading:
+                    self._process = process
+                    if self._cancelled:
+                        process.kill()
+            try:
+                output, _ = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired as exc:
+                process.kill()
+                exc.output, _ = process.communicate()
+                raise
+            except BaseException:
+                process.kill()
+                raise
+            finally:
+                with self._lock:
+                    self._process = None
+        return subprocess.CompletedProcess(argv, process.returncode, output)
+
     def _mtk(self, args: list[str], timeout: float) -> str:
+        for _option, path in self._files:
+            if not os.path.isfile(path):
+                raise MtkError(f"file not found, pick it again in the settings: {path}")
         os.makedirs(self._work_dir, exist_ok=True)
         self._trace(f"$ mtk {' '.join(args)}")
         try:
             result = self._run(
-                [*self._command, *args, *self._options],
+                [*self._command, *args, *(part for pair in self._files for part in pair)],
                 cwd=self._work_dir,
                 stdin=subprocess.DEVNULL,  # never sit at a prompt
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 encoding="utf-8",
                 errors="replace",
-                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                env={**os.environ, "PYTHONIOENCODING": "utf-8",
+                     "PYTHONUNBUFFERED": "1"},
                 timeout=timeout,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )

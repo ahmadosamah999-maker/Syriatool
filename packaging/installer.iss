@@ -23,6 +23,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist\installer
 OutputBaseFilename=SryaTool-Setup-{#AppVersion}
+SetupIconFile=..\src\sryatool\assets\icon.ico
 UninstallDisplayIcon={app}\SryaTool.exe
 ; Shown as a licence page during install.
 LicenseFile=THIRD-PARTY-NOTICES.txt

@@ -1,4 +1,3 @@
-# UNRUN: this workflow has never run. Expect to fix something on the first run.
 name: build-windows
 
 on:
@@ -87,6 +86,24 @@ jobs:
       # The spec ends with a loader check that fails the build; do not soften it.
       - name: Build the application folder (dist/SryaTool)
         run: pyinstaller --noconfirm packaging/sryatool.spec
+
+      # Starts what was built, not the sources: a missing module only shows here.
+      - name: Start the built programs
+        shell: pwsh
+        run: |
+          & dist/SryaTool/mtk.exe gpt --help
+          if ($LASTEXITCODE -ne 0) { throw "mtk.exe failed with $LASTEXITCODE" }
+          $out = "$env:RUNNER_TEMP/self-check"
+          $app = Start-Process dist/SryaTool/SryaTool.exe -ArgumentList '--self-check', $out -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'SryaTool.exe did not finish' }
+          Get-Content "$out/support.txt"
+          if ($app.ExitCode -ne 0) { throw "SryaTool.exe failed with $($app.ExitCode)" }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: self-check
+          path: ${{ runner.temp }}/self-check
 
       # Same version as choco's latest today; pinned so a 7.x cannot slip in.
       - name: Install Inno Setup

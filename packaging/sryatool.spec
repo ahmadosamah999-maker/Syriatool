@@ -39,6 +39,8 @@ if not any(os.path.basename(b[0]).lower() == "libusb-1.0.dll" for b in usb_binar
 meta = [entry for name in ("PySide6", "mtkclient", "pyusb", "libusb-package")
         for entry in copy_metadata(name)]
 
+icon = os.path.join(src, "sryatool", "assets", "icon.ico")
+
 vendor = []
 for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
     path = os.path.join(root, "vendor", "adb", name)
@@ -49,7 +51,7 @@ for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
 app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
-    datas=vendor + usb_datas + meta,
+    datas=vendor + usb_datas + meta + [(icon, "sryatool/assets")],
     binaries=usb_binaries,
     hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )
@@ -61,7 +63,7 @@ mtk = Analysis(
 )
 
 app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True,
-              name="SryaTool", console=False)
+              name="SryaTool", console=False, icon=icon)
 mtk_exe = EXE(PYZ(mtk.pure), mtk.scripts, [], exclude_binaries=True,
               name="mtk", console=True)
 

@@ -1,0 +1,127 @@
+"""Settings page: the technician's files, the language and driver links."""
+
+import os
+from dataclasses import replace
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from sryatool.core.settings import Settings
+from sryatool.ui.strings import tr
+
+_DRIVERS = (
+    ("driver_usbdk", "https://github.com/daynix/UsbDk/releases"),
+    ("driver_google", "https://developer.android.com/studio/run/win-usb"),
+)
+
+
+class _FileRow(QWidget):
+    """One file the technician supplies: its path, and buttons to set or clear it."""
+
+    changed = Signal(str)
+
+    def __init__(self, title: str, path: str):
+        super().__init__()
+        self._title = title
+        self.label = QLabel()
+        self.label.setWordWrap(True)
+        self.pick_button = QPushButton(tr("pick_file"))
+        self.pick_button.clicked.connect(self._pick)
+        self.clear_button = QPushButton(tr("clear_file"))
+        self.clear_button.clicked.connect(lambda: self._set(""))
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.label, 1)
+        layout.addWidget(self.pick_button)
+        layout.addWidget(self.clear_button)
+        self._show(path)
+
+    def _pick(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self, self._title, os.path.dirname(self._path),
+            "Binary (*.bin);;All files (*)")
+        if path:
+            self._set(path)
+
+    def _set(self, path: str) -> None:
+        self._show(path)
+        self.changed.emit(path)
+
+    def _show(self, path: str) -> None:
+        self._path = path
+        shown = os.path.normpath(path) if path else tr("file_not_set")
+        if path and not os.path.isfile(path):
+            shown += f"  ({tr('file_missing')})"
+        self.label.setText(f"{self._title}:\n{shown}")
+        self.clear_button.setEnabled(bool(path))
+
+
+class SettingsPage(QWidget):
+    changed = Signal(object)  # Settings
+
+    def __init__(self, engines, logbus, parent=None):
+        super().__init__(parent)
+        self._settings = Settings()
+
+        self.da = _FileRow(tr("da_file"), "")
+        self.preloader = _FileRow(tr("preloader_file"), "")
+        files_hint = QLabel(tr("files_hint"))
+        files_hint.setWordWrap(True)
+        files = QGroupBox(tr("mtk_files"))
+        files_layout = QVBoxLayout(files)
+        files_layout.addWidget(files_hint)
+        files_layout.addWidget(self.da)
+        files_layout.addWidget(self.preloader)
+
+        self.language = QComboBox()
+        self.language.addItem("العربية", "ar")
+        self.language.addItem("English", "en")
+        language_hint = QLabel(tr("language_hint"))
+        language_box = QGroupBox(tr("language"))
+        language_layout = QVBoxLayout(language_box)
+        language_layout.addWidget(self.language)
+        language_layout.addWidget(language_hint)
+
+        drivers = QGroupBox(tr("drivers"))
+        drivers_layout = QVBoxLayout(drivers)
+        drivers_hint = QLabel(tr("drivers_hint"))
+        drivers_hint.setWordWrap(True)
+        drivers_layout.addWidget(drivers_hint)
+        for key, url in _DRIVERS:
+            link = QLabel(f'<a href="{url}">{tr(key)}</a>')
+            link.setOpenExternalLinks(True)
+            drivers_layout.addWidget(link)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(files)
+        layout.addWidget(language_box)
+        layout.addWidget(drivers)
+        layout.addStretch()
+
+        self.da.changed.connect(lambda path: self._change(da_file=path))
+        self.preloader.changed.connect(lambda path: self._change(preloader_file=path))
+        self.language.currentIndexChanged.connect(
+            lambda _index: self._change(language=self.language.currentData()))
+
+    def show_settings(self, settings: Settings) -> None:
+        """Show ``settings`` without reporting them as a change."""
+        self._settings = settings
+        self.da._show(settings.da_file)
+        self.preloader._show(settings.preloader_file)
+        self.language.blockSignals(True)
+        self.language.setCurrentIndex(self.language.findData(settings.language))
+        self.language.blockSignals(False)
+
+    def _change(self, **values) -> None:
+        self._settings = replace(self._settings, **values)
+        self.changed.emit(self._settings)

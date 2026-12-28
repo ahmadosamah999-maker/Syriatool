@@ -1,6 +1,6 @@
 """Main window: right-to-left sidebar, stacked pages and a status strip."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
@@ -15,27 +15,31 @@ from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
 from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
-from sryatool.ui.strings import tr
+from sryatool.ui.pages.settings import SettingsPage
+from sryatool.ui.strings import is_rtl, tr
 
 _PAGES = {
     "connect": ConnectPage,
     "device_info": DeviceInfoPage,
     "mtk_flash": MtkFlashPage,
     "logs": LogsPage,
+    "settings": SettingsPage,
 }
 
 
 class MainWindow(QMainWindow):
     """Application shell; everything it needs is passed in."""
 
-    def __init__(self, engines, monitor, logbus, make_report=None):
+    def __init__(self, engines, monitor, logbus, make_report=None,
+                 settings=None, on_settings=None):
         super().__init__()
         self.engines = engines
         self.monitor = monitor
         self.logbus = logbus
 
         self.setWindowTitle("SryaTool")
-        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.setLayoutDirection(
+            Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
         self.resize(900, 600)
 
         self._stack = QStackedWidget()
@@ -71,6 +75,10 @@ class MainWindow(QMainWindow):
 
         if make_report is not None:
             self.page("logs").make_report = make_report
+        if settings is not None:
+            self.page("settings").show_settings(settings)
+        if on_settings is not None:
+            self.page("settings").changed.connect(on_settings)
 
         logbus.message.connect(self.statusBar().showMessage)
         self.goto("connect")
@@ -85,6 +93,12 @@ class MainWindow(QMainWindow):
             self.page(name).on_event(event)
 
     def closeEvent(self, event) -> None:
+        info = self.page("device_info")
+        if info.waiting:  # nothing is at risk: stop waiting, then close
+            info.busy_changed.connect(lambda _busy: QTimer.singleShot(0, self.close))
+            info.cancel_wait()
+            event.ignore()
+            return
         # Quitting mid-operation would kill the thread while it drives the phone.
         if self.page("mtk_flash").busy or self.page("device_info").busy:
             self.logbus.log(tr("busy_close"))

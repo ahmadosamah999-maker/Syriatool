@@ -33,12 +33,16 @@ class DeviceInfoPage(QWidget):
         self._worker = None
         self._thread = None
         self._flash_busy = False
+        self.waiting = False  # for a MediaTek phone that is not connected yet
         self._changes = 0  # target changes; a read they overlap is stale
         self._changes_at_start = 0
 
         title = QLabel(tr("device_info"))
         self.read_button = QPushButton(tr("read_info"))
         self.read_button.clicked.connect(self.read)
+        self.wait_button = QPushButton(tr("wait_mtk"))
+        self.wait_button.clicked.connect(self._toggle_wait)
+        self.wait_button.setEnabled(engines.mtk is not None)
         self.details = QLabel(tr("device_info_hint"))
         self.details.setWordWrap(True)
 
@@ -55,6 +59,7 @@ class DeviceInfoPage(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(title)
         layout.addWidget(self.read_button)
+        layout.addWidget(self.wait_button)
         layout.addWidget(self.details)
         layout.addLayout(report_buttons)
         layout.addStretch()
@@ -67,13 +72,17 @@ class DeviceInfoPage(QWidget):
         if not self.presence.update(event):
             return  # some other device: keep the details and any read
         self._changes += 1
+        if self.waiting:
+            return  # the phone it waits for, which may also reconnect in BROM
+        if self.presence.mode is None and self._report is not None:
+            return  # unplugged after a good read: keep it to copy or save
         self._set_report(None)
         self.details.setText(tr("device_info_hint"))
 
     def set_flash_busy(self, flashing: bool) -> None:
         """A flash owns the device, so nothing else may talk to it."""
         self._flash_busy = flashing
-        self.read_button.setEnabled(not flashing and not self.busy)
+        self._update_buttons()
 
     def read(self) -> None:
         if self.busy or self._flash_busy:
@@ -84,18 +93,40 @@ class DeviceInfoPage(QWidget):
             self.details.setText(f"{mode_text(mode)}\n{tr('no_engine')}")
             return
 
+        self._start(engine, mode or DeviceMode.ADB, tr("reading"))
+
+    def _toggle_wait(self) -> None:
+        if self.waiting:
+            self.cancel_wait()
+        elif not self.busy and not self._flash_busy:
+            # mtk starts first and waits by itself: a preloader shows up for only a
+            # few seconds, too short to notice the phone and then start mtk.
+            self.waiting = True
+            self._start(self.engines.mtk, DeviceMode.MTK_BROM, tr("wait_hint"))
+
+    def cancel_wait(self) -> None:
+        self.wait_button.setEnabled(False)
+        self.engines.mtk.cancel_read()
+
+    def _update_buttons(self) -> None:
+        idle = not self.busy and not self._flash_busy
+        self.read_button.setEnabled(idle)
+        self.wait_button.setEnabled(self.waiting or (idle and self.engines.mtk is not None))
+        self.wait_button.setText(tr("cancel" if self.waiting else "wait_mtk"))
+
+    def _start(self, engine, mode: DeviceMode, message: str) -> None:
         self._changes_at_start = self._changes
-        self.read_button.setEnabled(False)
         self._set_report(None)
-        self.details.setText(tr("reading"))
-        self._worker = InfoWorker(engine, mode or DeviceMode.ADB)
+        self.details.setText(message)
+        self._worker = InfoWorker(engine, mode)
         self._worker.finished.connect(self._show)
         self._thread = start_in_thread(self._worker, self, self._done)
+        self._update_buttons()
         self.busy_changed.emit(True)
 
     @Slot(object)
     def _show(self, info) -> None:
-        if self._changes != self._changes_at_start:
+        if self._changes != self._changes_at_start and not self.waiting:
             return
         lines = info_lines(info)
         mode = self.presence.mode
@@ -128,5 +159,6 @@ class DeviceInfoPage(QWidget):
     @Slot()
     def _done(self) -> None:
         self._worker = self._thread = None
-        self.read_button.setEnabled(not self._flash_busy)
+        self.waiting = False
+        self._update_buttons()
         self.busy_changed.emit(False)

@@ -22,6 +22,30 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "mode_qualcomm_edl": ("وضع Qualcomm EDL", "Qualcomm EDL"),
     "mode_samsung_download": ("وضع تنزيل سامسونج", "Samsung download mode"),
     "usb_error": ("تعذّر فحص منافذ USB", "Could not scan USB"),
+    # Settings
+    "settings": ("الإعدادات", "Settings"),
+    "mtk_files": ("ملفات ميدياتك", "MediaTek files"),
+    "files_hint": ("جهّز هذه الملفات بنفسك، فالبرنامج لا يتضمنها. ملف preloader اختياري، "
+                   "ويلزم غالبًا في وضع BROM.",
+                   "Supply these yourself; the program does not include them. The "
+                   "preloader is optional, but BROM mode often needs it."),
+    "da_file": ("ملف DA", "DA file"),
+    "preloader_file": ("ملف preloader", "Preloader file"),
+    "pick_file": ("اختيار…", "Pick…"),
+    "clear_file": ("إزالة", "Clear"),
+    "file_not_set": ("لم يُحدَّد", "Not set"),
+    "file_missing": ("الملف غير موجود", "file not found"),
+    "language": ("اللغة", "Language"),
+    "language_hint": ("تتغير اللغة عند تشغيل البرنامج من جديد.",
+                      "The language changes the next time the program starts."),
+    "drivers": ("التعريفات", "Drivers"),
+    "drivers_hint": ("نزّل التعريفات من مواقعها الرسمية. تحتاج أيضًا تعريف MediaTek VCOM "
+                     "إن ظهرت علامة تعجب في إدارة الأجهزة.",
+                     "Get the drivers from their official sites. You also need the MediaTek "
+                     "VCOM driver if Device Manager shows a warning sign."),
+    "driver_usbdk": ("UsbDk — لهواتف ميدياتك المطفأة (BROM)",
+                     "UsbDk — for powered-off MediaTek phones (BROM)"),
+    "driver_google": ("Google USB — لوضع ADB", "Google USB — for ADB mode"),
     # Reports
     "save_support": ("حفظ تقرير للدعم الفني…", "Save a report for support…"),
     "support_hint": ("عند أي خطأ احفظ التقرير وأرسله للدعم. لا يحتوي IMEI ولا اسم المستخدم.",
@@ -36,6 +60,16 @@ _STRINGS: dict[str, tuple[str, str]] = {
                          "Unexpected error (details are in the support report)"),
     # Device information
     "read_info": ("قراءة المعلومات", "Read device info"),
+    "wait_mtk": ("انتظار هاتف ميدياتك مطفأ", "Wait for a powered-off MediaTek phone"),
+    "wait_hint": ("البرنامج ينتظر الهاتف (حتى ٣ دقائق)…\n"
+                  "١. أطفئ الهاتف وافصل الكابل.\n"
+                  "٢. اضغط مطولًا رفع الصوت + خفض الصوت.\n"
+                  "٣. صِل الكابل، واترك الأزرار عند ظهور الجهاز.",
+                  "Waiting for the phone (up to 3 minutes)…\n"
+                  "1. Power the phone off and unplug the cable.\n"
+                  "2. Hold volume up + volume down.\n"
+                  "3. Plug the cable in; let go once the device shows up."),
+    "cancel": ("إلغاء", "Cancel"),
     "reading": ("جارٍ القراءة…", "Reading…"),
     "detected_mode": ("الوضع", "Mode"),
     "brand": ("الشركة", "Brand"),
@@ -53,6 +87,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
                        "Device is offline. Reconnect the cable."),
     "status_none": ("لا يوجد جهاز ADB.", "No ADB device."),
     "status_error": ("تعذّرت قراءة معلومات الجهاز.", "Could not read the device."),
+    "status_cancelled": ("أُلغي الانتظار.", "Waiting was cancelled."),
     "status_timeout": ("انتهت مهلة الاتصال بالجهاز.", "The device did not answer in time."),
     "no_engine": ("هذا الوضع غير مدعوم في هذه النسخة.",
                   "This mode is not supported in this build."),
@@ -88,7 +123,21 @@ _STRINGS: dict[str, tuple[str, str]] = {
 }
 
 
-def tr(key: str, lang: str = "ar") -> str:
-    """Return the text for ``key``; English if ``lang`` is not Arabic or has none."""
+_language = "ar"
+
+
+def set_language(lang: str) -> None:
+    """Call before building the window; texts already shown don't change."""
+    global _language
+    _language = lang
+
+
+def is_rtl() -> bool:
+    return _language == "ar"
+
+
+def tr(key: str, lang: str | None = None) -> str:
+    """The text for ``key``; English if the language is not Arabic or has none."""
     arabic, english = _STRINGS[key]
+    lang = lang or _language
     return arabic if lang == "ar" and arabic else english

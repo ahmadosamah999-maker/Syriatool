@@ -1,4 +1,5 @@
 import os; os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,8 +12,9 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 
 from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.core.logbus import LogBus
+from sryatool.core.settings import Settings
 from sryatool.core.types import DeviceInfo, DeviceMode
-from sryatool.detect.monitor import Connected
+from sryatool.detect.monitor import Connected, Disconnected
 from sryatool.engines.mtk_engine import FlashResult
 from sryatool.scatter.parser import is_protected
 from sryatool.ui.main_window import MainWindow
@@ -43,7 +45,7 @@ def logbus(qapp):
 
 def test_window_builds_and_switches(qapp, fake_engines, fake_monitor, logbus):
     w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
-    for page in ["connect", "device_info", "mtk_flash", "logs"]:
+    for page in ["connect", "device_info", "mtk_flash", "logs", "settings"]:
         w.goto(page)
         assert w.current_page_name() == page
     assert w.layoutDirection().name == "RightToLeft"   # Arabic-first
@@ -151,3 +153,98 @@ def test_flash_worker_delivers_result_off_the_ui_thread(qapp):
     loop.exec()
     assert results and results[0].ok
     assert backend_thread[0] is not qapp.thread()
+
+
+class WaitingMtk:
+    """Like mtk with no phone yet: read_info blocks until told to go on."""
+
+    def __init__(self):
+        self.go = threading.Event()
+        self.cancelled = False
+
+    def cancel_read(self):
+        self.cancelled = True
+        self.go.set()
+
+    def read_info(self):
+        self.go.wait(5)
+        if self.cancelled:
+            return DeviceInfo(mode=DeviceMode.MTK_BROM, extra={"status": "cancelled"})
+        return DeviceInfo(mode=DeviceMode.MTK_BROM, chipset="MT6769", storage="64 GiB")
+
+
+def run_until(done):
+    loop = QEventLoop()
+    timer = QTimer()
+    timer.timeout.connect(lambda: done() and loop.quit())
+    timer.start(10)
+    QTimer.singleShot(5000, loop.quit)
+    loop.exec()
+    timer.stop()
+    assert done()
+
+
+def test_wait_reads_a_phone_that_connects_later_and_keeps_the_result(
+        qapp, fake_monitor, logbus):
+    mtk = WaitingMtk()
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=mtk),
+                   monitor=fake_monitor, logbus=logbus)
+    page = w.page("device_info")
+    page.wait_button.click()
+    assert page.busy and not page.read_button.isEnabled()
+    assert page.wait_button.text() == tr("cancel")
+    w.handle_event(Connected(DeviceMode.MTK_PRELOADER, 0x0E8D, 0x2000))
+    mtk.go.set()
+    run_until(lambda: not page.busy)
+    assert "MT6769" in page.details.text() and page.save_button.isEnabled()
+    assert page.wait_button.text() == tr("wait_mtk")
+    w.handle_event(Disconnected(0x0E8D, 0x2000))  # the report outlives the cable
+    assert "MT6769" in page.details.text() and page.save_button.isEnabled()
+
+
+def test_wait_can_be_cancelled(qapp, fake_monitor, logbus):
+    mtk = WaitingMtk()
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=mtk),
+                   monitor=fake_monitor, logbus=logbus)
+    page = w.page("device_info")
+    page.wait_button.click()
+    page.wait_button.click()
+    run_until(lambda: not page.busy)
+    assert page.details.text() == tr("status_cancelled")
+    assert page.wait_button.isEnabled() and page.read_button.isEnabled()
+
+
+def test_closing_while_waiting_cancels_then_closes(qapp, fake_monitor, logbus):
+    mtk = WaitingMtk()
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=mtk),
+                   monitor=fake_monitor, logbus=logbus)
+    w.show()
+    w.page("device_info").wait_button.click()
+    w.close()
+    run_until(lambda: not w.isVisible())
+    assert mtk.cancelled
+
+
+def test_no_wait_button_without_a_flash_engine(qapp, fake_monitor, logbus):
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=None),
+                   monitor=fake_monitor, logbus=logbus)
+    w.page("device_info").set_flash_busy(False)
+    assert not w.page("device_info").wait_button.isEnabled()
+
+
+def test_settings_page_applies_files_and_language(
+        qapp, fake_engines, fake_monitor, logbus, tmp_path, monkeypatch):
+    changes = []
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
+                   settings=Settings(), on_settings=changes.append)
+    page = w.page("settings")
+    da = tmp_path / "DA.bin"
+    da.write_bytes(b"x")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName",
+                        lambda *args, **kwargs: (str(da), ""))
+    page.da.pick_button.click()
+    assert changes[-1].da_file == str(da) and "DA.bin" in page.da.label.text()
+    page.da.clear_button.click()
+    assert changes[-1].da_file == ""
+    page.language.setCurrentIndex(page.language.findData("en"))
+    assert changes[-1].language == "en"

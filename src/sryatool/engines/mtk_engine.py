@@ -16,6 +16,10 @@ _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
 
 
+class ReadCancelled(Exception):
+    """The technician stopped waiting for the phone."""
+
+
 class MtkBackend(Protocol):
     """Device I/O the engine needs; the real one wraps mtkclient.
 
@@ -23,7 +27,8 @@ class MtkBackend(Protocol):
     completed. A ``False`` return is also treated as failure.
 
     A backend may also offer ``check_writes([(name, path, size), ...])``, which
-    raises before anything is written if any of those writes can't be done.
+    raises before anything is written if any of those writes can't be done, and
+    ``cancel_read()``, which makes a ``read_info`` in progress raise ReadCancelled.
     """
 
     def read_info(self) -> dict:
@@ -64,6 +69,9 @@ class MtkEngine:
         info = DeviceInfo(mode=DeviceMode.MTK_BROM)
         try:
             details = dict(self._backend.read_info())
+        except ReadCancelled:
+            info.extra = {"status": "cancelled"}
+            return info
         except Exception as exc:
             info.extra = {"status": "error", "error": _describe(exc)}
             return info
@@ -71,6 +79,10 @@ class MtkEngine:
         info.storage = details.pop("storage", None)
         info.extra = details
         return info
+
+    def cancel_read(self) -> None:
+        """Stop a ``read_info`` in progress; it never affects a backup or a write."""
+        self._backend.cancel_read()
 
     def plan_flash(self, partitions: list[Partition], selected_names: list[str],
                    allow_protected: bool = False) -> list[Partition]:
@@ -169,8 +181,8 @@ class MtkEngine:
 
     def _new_backup_folder(self, out_dir: str) -> str:
         info = self.read_info()
-        if info.extra.get("status") == "error":
-            raise RuntimeError(info.extra["error"])
+        if info.extra.get("status"):
+            raise RuntimeError(info.extra.get("error") or info.extra["status"])
         brand, model = (
             _UNSAFE_CHARS.sub("-", str(info.extra.get(key) or "unknown"))
             for key in ("brand", "model")

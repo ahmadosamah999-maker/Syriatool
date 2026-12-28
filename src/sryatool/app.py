@@ -5,25 +5,31 @@ import sys
 from types import SimpleNamespace
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
-from sryatool import __version__
+import sryatool
 from sryatool.core.logbus import LogBus
 from sryatool.core.support import (
     SessionLog,
     install_crash_hooks,
     log_native_crashes,
     support_report,
+    write_text,
 )
+from sryatool.core.settings import Settings, load_settings, save_settings
 from sryatool.detect.monitor import UsbMonitor
 from sryatool.engines.adb_engine import AdbEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
-from sryatool.ui.strings import tr
+from sryatool.ui.strings import is_rtl, set_language, tr
 
 POLL_INTERVAL_MS = 1000
+SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json")
+ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
+                         "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
@@ -36,26 +42,32 @@ def _adb_path() -> str:
     return bundled if os.path.isfile(bundled) else "adb"
 
 
-def _mtk_engine(trace) -> MtkEngine | None:
+def _mtk_files(settings: Settings) -> tuple[str, str]:
+    """DA and preloader: from the settings, else from the environment."""
+    return (settings.da_file or os.environ.get("SRYATOOL_DA", ""),
+            settings.preloader_file or os.environ.get("SRYATOOL_PRELOADER", ""))
+
+
+def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     """None (flashing disabled) if mtkclient is not installed or bundled."""
     command = default_command()
     if command is None:
         return None
-    return MtkEngine(MtkBackend(
-        command, SESSION_DIR,
-        loader=os.environ.get("SRYATOOL_DA"),
-        preloader=os.environ.get("SRYATOOL_PRELOADER"),
+    loader, preloader = _mtk_files(settings)
+    return MtkBackend(
+        command, SESSION_DIR, loader=loader, preloader=preloader,
         allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
-        trace=trace))
+        trace=trace)
 
 
-def _setup_facts(engines) -> dict[str, str]:
+def _setup_facts(engines, settings: Settings) -> dict[str, str]:
     """What support asks first; file paths may name a customer, so only yes or no."""
+    loader, preloader = _mtk_files(settings)
     checks = {
         "adb bundled": _adb_path() != "adb",
         "Flash engine": engines.mtk is not None,
-        "DA file set": os.path.isfile(os.environ.get("SRYATOOL_DA", "")),
-        "Preloader file set": os.path.isfile(os.environ.get("SRYATOOL_PRELOADER", "")),
+        "DA file set": os.path.isfile(loader),
+        "Preloader file set": os.path.isfile(preloader),
         "Writing enabled": os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
     }
     return {name: "yes" if value else "no" for name, value in checks.items()}
@@ -97,24 +109,54 @@ def _enumerate_usb(backend=None) -> list[tuple]:
     return devices
 
 
+def _self_check(app, window, folder: str) -> int:
+    """Picture every page, so a build can be checked where nobody can look at it."""
+    os.makedirs(folder, exist_ok=True)
+    saved = []
+    for name in ("connect", "device_info", "mtk_flash", "logs", "settings"):
+        window.goto(name)
+        app.processEvents()
+        saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
+    write_text(os.path.join(folder, "support.txt"), window.page("logs").make_report())
+    return 0 if all(saved) and not app.windowIcon().isNull() else 1
+
+
 def main() -> int:
+    settings = load_settings(SETTINGS_PATH)
+    set_language(settings.language)
     app = QApplication(sys.argv)
-    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # dialogs included
+    app.setWindowIcon(QIcon(ICON_PATH))
+    app.setLayoutDirection(  # dialogs included
+        Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
 
     logbus = LogBus()
     session_log = SessionLog(LOG_PATH)
-    session_log.write(f"=== SryaTool {__version__} started ===")
+    session_log.write(f"=== SryaTool {sryatool.__version__} started ===")
     logbus.message.connect(session_log.write)
     install_crash_hooks(
         session_log, lambda error: logbus.log(f"{tr('unexpected_error')}: {error}"))
     log_native_crashes(session_log)
-    engines = SimpleNamespace(adb=AdbEngine(_adb_path()), mtk=_mtk_engine(session_log.write))
+    mtk = _mtk_backend(settings, session_log.write)
+    engines = SimpleNamespace(
+        adb=AdbEngine(_adb_path()), mtk=None if mtk is None else MtkEngine(mtk))
+
+    def apply_settings(changed: Settings) -> None:
+        nonlocal settings
+        settings = changed
+        if mtk is not None:
+            mtk.set_files(*_mtk_files(settings))
+        try:
+            save_settings(SETTINGS_PATH, settings)
+        except OSError as exc:
+            logbus.log(f"{tr('save_failed')}: {exc}")
+
     backend = None
     monitor = UsbMonitor(lambda: _enumerate_usb(backend))
 
     window = MainWindow(
         engines=engines, monitor=monitor, logbus=logbus,
-        make_report=lambda: support_report(session_log.tail(), _setup_facts(engines)))
+        make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
+        settings=settings, on_settings=apply_settings)
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 
@@ -141,6 +183,8 @@ def main() -> int:
     timer.timeout.connect(poll)
     timer.start(POLL_INTERVAL_MS)
 
+    if "--self-check" in sys.argv:
+        return _self_check(app, window, sys.argv[-1])
     return app.exec()
 
 

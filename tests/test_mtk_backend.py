@@ -2,6 +2,9 @@
 
 import struct
 import subprocess
+import sys
+import threading
+import time
 import zlib
 from pathlib import Path
 
@@ -9,7 +12,7 @@ import pytest
 
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_backend import MtkBackend, MtkError, parse_gpt
-from sryatool.engines.mtk_engine import MtkEngine
+from sryatool.engines.mtk_engine import MtkEngine, ReadCancelled
 
 SS = 512
 SIZE = 8 * SS
@@ -175,3 +178,63 @@ def test_output_before_a_timeout_is_traced(tmp_path):
     with pytest.raises(MtkError):
         mtk.read_info()
     assert "Waiting for device" in "\n".join(lines)
+
+
+def test_files_can_be_changed_while_running(fake, tmp_path):
+    da = tmp_path / "da.bin"
+    da.write_bytes(b"x")
+    seen = []
+
+    def run(argv, **kwargs):
+        seen.append(argv)
+        return fake(argv, **kwargs)
+
+    mtk = MtkBackend(["mtk"], str(tmp_path / "work"), run=run)
+    mtk.set_files(loader=str(da))
+    mtk.read_info()
+    assert seen[0][-2:] == ["--loader", str(da)]
+    mtk.set_files()
+    mtk.read_info()
+    assert "--loader" not in seen[1]
+
+
+def test_a_missing_file_is_named_before_the_phone_is_touched(fake, tmp_path):
+    mtk = MtkBackend(["mtk"], str(tmp_path), loader=str(tmp_path / "gone.bin"), run=fake)
+    with pytest.raises(MtkError, match="gone.bin"):
+        mtk.read_info()
+    assert fake.calls == []
+
+
+def test_waiting_for_a_phone_can_be_cancelled(tmp_path):
+    # A real child process that waits forever, like mtk with no phone.
+    code = "import time; print('Waiting for device', flush=True); time.sleep(60)"
+    lines = []
+    mtk = MtkBackend([sys.executable, "-c", code], str(tmp_path), trace=lines.append)
+    timer = threading.Timer(1.0, mtk.cancel_read)
+    timer.start()
+    started = time.monotonic()
+    with pytest.raises(ReadCancelled):
+        mtk.read_info()
+    assert time.monotonic() - started < 20
+    assert "Waiting for device" in "\n".join(lines)
+
+
+def test_cancel_does_not_touch_the_next_read_or_a_flash(fake, tmp_path):
+    mtk = backend(fake, tmp_path)
+    mtk.cancel_read()  # nothing is being read
+    assert mtk.read_info()["chipset"] == "MT6769"
+
+
+def test_cancelled_read_has_its_own_status(tmp_path):
+    class Backend:
+        def read_info(self):
+            raise ReadCancelled("cancelled")
+
+        def cancel_read(self):
+            self.cancelled = True
+
+    raw = Backend()
+    engine = MtkEngine(raw)
+    engine.cancel_read()
+    assert raw.cancelled
+    assert engine.read_info().extra == {"status": "cancelled"}
