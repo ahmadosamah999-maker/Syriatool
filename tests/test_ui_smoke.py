@@ -137,7 +137,7 @@ def test_flash_worker_delivers_result_off_the_ui_thread(qapp):
         def plan_flash(self, partitions, selected):
             return []
 
-        def flash(self, *args):
+        def flash(self, *args, platform):
             backend_thread.append(QThread.currentThread())
             return FlashResult(True, ["boot"])
 
