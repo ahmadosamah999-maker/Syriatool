@@ -47,11 +47,21 @@ for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
     if not os.path.isfile(path):
         raise SystemExit(f"missing {path} (see packaging/README-drivers.md)")
     vendor.append((path, "vendor/adb"))
+# Next to adb.exe because it loads the same DLLs. Without it the program looks on PATH.
+fastboot = os.path.join(root, "vendor", "adb", "fastboot.exe")
+if os.path.isfile(fastboot):
+    vendor.append((fastboot, "vendor/adb"))
+else:
+    print("WARNING: vendor/adb/fastboot.exe is missing; building without fastboot")
+
+profiles = os.path.join(root, "config", "maintenance_profiles.json")
+if not os.path.isfile(profiles):
+    raise SystemExit(f"missing {profiles}")
 
 app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
-    datas=vendor + usb_datas + meta + [(icon, "sryatool/assets")],
+    datas=vendor + usb_datas + meta + [(icon, "sryatool/assets"), (profiles, "config")],
     binaries=usb_binaries,
     hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )

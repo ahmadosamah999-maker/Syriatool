@@ -1,0 +1,86 @@
+{
+  "mtk": [
+    {
+      "id": "mtk_clear_cache",
+      "label": "مسح الكاش",
+      "description": "يمسح قسم الملفات المؤقتة cache فقط، ولا يحذف بيانات الزبون.",
+      "platform": "mtk",
+      "action_type": "erase",
+      "target_partitions": ["cache"],
+      "requires_input": false
+    },
+    {
+      "id": "mtk_fix_logo_hang",
+      "label": "إصلاح التعليق على الشعار",
+      "description": "يمسح userdata و metadata لهاتف لا يكمل الإقلاع. يحذف كل بيانات الزبون.",
+      "platform": "mtk",
+      "action_type": "erase",
+      "target_partitions": ["userdata", "metadata"],
+      "requires_input": false
+    }
+  ],
+  "spd": [
+    {
+      "id": "spd_clear_cache",
+      "label": "مسح الكاش",
+      "description": "يمسح قسم الملفات المؤقتة cache فقط، ولا يحذف بيانات الزبون.",
+      "platform": "spd",
+      "action_type": "erase",
+      "target_partitions": ["cache"],
+      "requires_input": false
+    },
+    {
+      "id": "spd_reset_data",
+      "label": "إعادة ضبط البيانات",
+      "description": "يمسح userdata و metadata و misc. يحذف كل بيانات الزبون.",
+      "platform": "spd",
+      "action_type": "erase",
+      "target_partitions": ["userdata", "metadata", "misc"],
+      "requires_input": false
+    }
+  ],
+  "adb": [
+    {
+      "id": "adb_battery",
+      "label": "فحص البطارية",
+      "description": "يقرأ حالة البطارية ونسبة الشحن والحرارة والجهد.",
+      "platform": "adb",
+      "action_type": "commands",
+      "commands": ["shell dumpsys battery"],
+      "requires_input": false,
+      "timeout": 15
+    },
+    {
+      "id": "adb_reboot",
+      "label": "إعادة تشغيل الجهاز",
+      "description": "إعادة تشغيل عادية لهاتف يعمل بوضع ADB.",
+      "platform": "adb",
+      "action_type": "commands",
+      "commands": ["reboot"],
+      "requires_input": false,
+      "timeout": 30
+    }
+  ],
+  "fastboot": [
+    {
+      "id": "fastboot_getvar_all",
+      "label": "قراءة معلومات الجهاز",
+      "description": "يعرض كل المتغيرات التي يعلنها الهاتف في وضع Fastboot (getvar all).",
+      "platform": "fastboot",
+      "action_type": "commands",
+      "commands": ["getvar all"],
+      "requires_input": false,
+      "timeout": 30
+    },
+    {
+      "id": "fastboot_reboot",
+      "label": "إعادة تشغيل الجهاز",
+      "description": "يخرج من وضع Fastboot ويشغّل الهاتف بشكل عادي.",
+      "platform": "fastboot",
+      "action_type": "commands",
+      "commands": ["reboot"],
+      "requires_input": false,
+      "timeout": 30
+    }
+  ]
+}

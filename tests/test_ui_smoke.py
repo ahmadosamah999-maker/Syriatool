@@ -557,3 +557,156 @@ def test_pages_that_write_are_locked_while_writing_is(qapp, fake_monitor, logbus
     assert flash.selected_names() and not flash.flash_button.isEnabled()
     assert not wipe.wipe_button.isEnabled()
     assert flash.banner.text() == wipe.banner.text() == tr("writing_locked")
+
+
+PROFILES = Path(__file__).parent.parent / "config" / "maintenance_profiles.json"
+
+
+class ServiceMtk:
+    """An engine whose phone shows up when ``go`` is set."""
+
+    writing_enabled = True
+
+    def __init__(self):
+        self.go = threading.Event()
+        self.cancelled = False
+        self.wiped = []
+
+    def cancel_read(self):
+        self.cancelled = True
+        self.go.set()
+
+    def list_partitions(self):
+        self.go.wait(5)
+        if self.cancelled:
+            raise ReadCancelled("cancelled")
+        return [Partition(name, 0, 1, 0, "", False, None)
+                for name in ("cache", "userdata", "metadata")]
+
+    def wipe(self, names, progress_cb):
+        self.wiped.append(names)
+        progress_cb(names[-1], 100)
+        return WipeResult(True, names)
+
+
+class ServiceTool:
+    def __init__(self):
+        self.ran = []
+
+    def status(self):
+        return "device"
+
+    def run_task(self, task, on_line, on_progress, *value):
+        self.ran.append((task.commands, *value))
+        on_line("level: 84")
+        on_progress(100)
+        return TaskResult(True, 1)
+
+
+@pytest.fixture
+def service_window(qapp, fake_monitor, logbus):
+    engines = SimpleNamespace(
+        adb=ServiceTool(), mtk=ServiceMtk(), fastboot=ServiceTool(), spd=None)
+    w = MainWindow(engines=engines, monitor=fake_monitor, logbus=logbus)
+    page = w.page("system_maintenance")
+    page.load(str(PROFILES))
+    return w, page, engines
+
+
+def test_maintenance_buttons_come_from_the_file_and_follow_the_filter(
+        service_window, tmp_path):
+    w, page, _engines = service_window
+    w.goto("system_maintenance")
+    w.show()
+
+    def shown():
+        return {key for key, button in page.task_buttons.items() if button.isVisible()}
+
+    assert len(shown()) == 8
+    page.filters["spd"].click()
+    assert shown() == {"spd_clear_cache", "spd_reset_data"}
+    page.filters["all"].click()
+    assert len(shown()) == 8
+    # This build has no SPD engine, and the page says so.
+    assert not page.task_buttons["spd_clear_cache"].isEnabled()
+    assert tr("spd_no_engine") in page.notes["spd"].text()
+    assert page.task_buttons["mtk_clear_cache"].isEnabled()
+    page.load(str(tmp_path / "missing.json"))
+    assert page.task_buttons == {}
+    assert tr("profiles_error") in w.page("logs").view.toPlainText()
+    w.close()
+
+
+def test_maintenance_shows_the_detected_mode(service_window):
+    w, page, _engines = service_window
+    w.handle_event(Connected(DeviceMode.FASTBOOT, 1, 2))
+    assert tr("platform_fastboot") in page.detected.text()
+    w.handle_event(Disconnected(1, 2))
+    assert tr("detected_none") in page.detected.text()
+
+
+def test_maintenance_erases_only_after_a_yes(service_window, monkeypatch):
+    w, page, engines = service_window
+    asked = answer(monkeypatch, "system_maintenance", False)
+    page.task_buttons["mtk_fix_logo_hang"].click()
+    assert "userdata, metadata" in asked[0] and tr("wipe_confirm_data") in asked[0]
+    assert not page.busy and engines.mtk.wiped == []
+
+    answer(monkeypatch, "system_maintenance", True)
+    page.task_buttons["mtk_fix_logo_hang"].click()
+    assert page.busy and page.waiting and not page.task_buttons["adb_reboot"].isEnabled()
+    assert not w.page("device_info").read_button.isEnabled()
+    engines.mtk.go.set()
+    run_until(lambda: not page.busy)
+    assert engines.mtk.wiped == [["userdata", "metadata"]]
+    assert tr("wipe_ok") in page.banner.text()
+    assert tr("wipe_ok") in w.page("logs").view.toPlainText()
+    assert page.task_buttons["adb_reboot"].isEnabled()
+
+
+def test_maintenance_wait_can_be_cancelled(service_window, monkeypatch):
+    _w, page, engines = service_window
+    answer(monkeypatch, "system_maintenance", True)
+    page.task_buttons["mtk_clear_cache"].click()
+    run_until(lambda: not page.cancel_button.isHidden())
+    page.cancel_button.click()
+    run_until(lambda: not page.busy)
+    assert engines.mtk.wiped == [] and page.cancel_button.isHidden()
+    assert tr("status_cancelled") in page.banner.text()
+
+
+def test_maintenance_commands_run_without_a_dialog(service_window):
+    w, page, engines = service_window
+    page.task_buttons["adb_battery"].click()
+    run_until(lambda: not page.busy)
+    assert engines.adb.ran == [((("shell", "dumpsys", "battery"),),)]
+    log = w.page("logs").view.toPlainText()
+    assert "level: 84" in log and tr("task_ok") in log
+
+
+def test_maintenance_asks_for_a_key_and_stops_without_one(
+        service_window, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QInputDialog
+    _w, page, engines = service_window
+    path = tmp_path / "p.json"
+    path.write_text(
+        '{"fastboot": [{"id": "k", "label": "L", "description": "D", "platform": "fastboot",'
+        ' "action_type": "commands", "commands": ["oem device-info {input}"],'
+        ' "requires_input": true}]}', encoding="utf-8")
+    page.load(str(path))
+    replies = [("KEY", False), ("  KEY ", True)]
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: replies.pop(0))
+    page.task_buttons["k"].click()
+    assert not page.busy
+    page.task_buttons["k"].click()
+    run_until(lambda: not page.busy)
+    assert engines.fastboot.ran[0][1] == "KEY"
+
+
+def test_maintenance_erasing_is_locked_while_writing_is(service_window):
+    _w, page, engines = service_window
+    engines.mtk.writing_enabled = False
+    page.load(str(PROFILES))
+    assert not page.task_buttons["mtk_clear_cache"].isEnabled()
+    assert page.notes["mtk"].text() == tr("writing_locked")
+    assert page.task_buttons["adb_reboot"].isEnabled()

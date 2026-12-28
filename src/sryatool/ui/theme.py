@@ -37,6 +37,9 @@ QPushButton {{
 }}
 QPushButton:hover {{ border-color: {_TEAL}; }}
 QPushButton:disabled {{ color: {_MUTED}; background: #f1f4f4; border-color: #dde4e5; }}
+QPushButton#Filter:checked {{
+    background: {_TEAL_DEEP}; color: #ffffff; border-color: {_TEAL_DEEP}; font-weight: 600;
+}}
 QPushButton#Primary {{ background: {_TEAL}; color: #ffffff; border: none; font-weight: 600; }}
 QPushButton#Primary:hover {{ background: #0c7d6d; }}
 QPushButton#Primary:disabled {{ background: #a9d3cc; color: #eef7f5; }}

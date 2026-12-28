@@ -11,12 +11,18 @@ PROTECTED_PARTITIONS: frozenset[str] = frozenset({
     "preloader", "nvram", "nvdata", "protect1",
     "protect2", "nvcfg", "proinfo", "seccfg",
 })
+SPD_PROTECTED_PARTITIONS: frozenset[str] = frozenset({
+    "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv",
+})
 
 # A name starting with one of these is guarded ("protect" covers protect1,
 # protect_f, protect_s, ...). Over-matching only asks for the dead-boot opt-in.
 _PROTECTED_BASES = (
     "preloader", "protect", "nvram", "nvdata", "nvcfg", "proinfo", "seccfg",
 )
+# Anywhere in the name: Unisoc phones have variants such as l_fixnv1_a and nr_fixnv1.
+# No other platform uses these names, so they are guarded everywhere.
+_SPD_BASES = ("splloader", "fixnv", "runtimenv", "prodnv")
 _SLOT_SUFFIXES = ("_a", "_b", "_c")
 _ALIASES = {"pro_info": "proinfo"}
 _REQUIRED_FIELDS = (
@@ -26,11 +32,19 @@ _REQUIRED_FIELDS = (
 _HEADER_ITEMS = ("- general", "- config_version")
 
 
-def is_protected(name: str) -> bool:
-    """True if the partition holds bootloader or identity data."""
+def is_protected(name: str, platform: str = "mtk") -> bool:
+    """True if the partition holds bootloader or identity data.
+
+    ``platform`` ("mtk" or "spd") only matters for uboot: old MediaTek scatters call
+    lk that, and official firmware must flash it.
+    """
     base = name.strip().lower()
     if base.endswith(_SLOT_SUFFIXES):
         base = base[:-2]
+    if any(part in base for part in _SPD_BASES):
+        return True
+    if platform == "spd" and base.startswith("uboot"):
+        return True
     return _ALIASES.get(base, base).startswith(_PROTECTED_BASES)
 
 

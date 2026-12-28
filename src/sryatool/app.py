@@ -20,6 +20,7 @@ from sryatool.core.support import (
 from sryatool.core.settings import Settings, load_settings, save_settings
 from sryatool.detect.monitor import UsbMonitor
 from sryatool.engines.adb_engine import AdbEngine
+from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.ui.main_window import MainWindow
@@ -39,9 +40,13 @@ BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def _adb_path() -> str:
-    bundled = os.path.join(BUNDLE_DIR, "vendor", "adb", "adb.exe")
-    return bundled if os.path.isfile(bundled) else "adb"
+PROFILES_PATH = os.path.join(BUNDLE_DIR, "config", "maintenance_profiles.json")
+
+
+def _tool_path(name: str) -> str:
+    """Google's adb or fastboot: the bundled one, else whatever is on PATH."""
+    bundled = os.path.join(BUNDLE_DIR, "vendor", "adb", f"{name}.exe")
+    return bundled if os.path.isfile(bundled) else name
 
 
 def _mtk_files(settings: Settings) -> tuple[str, str]:
@@ -66,7 +71,8 @@ def _setup_facts(engines, settings: Settings) -> dict[str, str]:
     """What support asks first; file paths may name a customer, so only yes or no."""
     loader, preloader = _mtk_files(settings)
     checks = {
-        "adb bundled": _adb_path() != "adb",
+        "adb bundled": _tool_path("adb") != "adb",
+        "fastboot bundled": _tool_path("fastboot") != "fastboot",
         "Flash engine": engines.mtk is not None,
         "DA file set": os.path.isfile(loader),
         "Preloader file set": os.path.isfile(preloader),
@@ -141,7 +147,9 @@ def main() -> int:
     log_native_crashes(session_log)
     mtk = _mtk_backend(settings, session_log.write)
     engines = SimpleNamespace(
-        adb=AdbEngine(_adb_path()), mtk=None if mtk is None else MtkEngine(mtk))
+        adb=AdbEngine(_tool_path("adb")), mtk=None if mtk is None else MtkEngine(mtk),
+        fastboot=FastbootEngine(_tool_path("fastboot")),
+        spd=None)  # no backend can talk to an SPD phone yet; see spd_engine
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings
@@ -161,6 +169,7 @@ def main() -> int:
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
         settings=settings, on_settings=apply_settings)
     window.page("adb_tasks").load(TASKS_PATH)
+    window.page("system_maintenance").load(PROFILES_PATH)
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

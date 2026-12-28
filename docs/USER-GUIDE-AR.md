@@ -104,7 +104,30 @@ BROM تجاوز حماية الاتصال (SLA/DAA/SBC) إن وجدها، وقد
 
 لا يقبل الملف كتابة IMEI ولا أوامر تخطّي معالج الإعداد أو قفل الحساب أو قفل الشاشة.
 
-## 7. عند أي مشكلة
+## 7. صيانة النظام
+
+كل مهام الصيانة في صفحة واحدة، بفلاتر: الكل / MTK / SPD / ADB / Fastboot. اضغط المهمة ثم صِل
+الهاتف، والبرنامج ينتظره حتى ٣ دقائق ويمكنك الإلغاء ما دام ينتظر. قبل أي مسح تظهر نافذة تأكيد
+بأسماء الأقسام، ثم يتحقق البرنامج من وجودها في جدول أقسام الهاتف.
+
+- مهام المسح مقفلة حتى تُفعَّل الكتابة، مثل القسم 5.
+- **مهام SPD معطّلة في هذه النسخة:** لا يوجد محرك يتصل بهواتف SPD بعد.
+
+تُقرأ الأزرار من `config\maintenance_profiles.json` في مجلد البرنامج. لكل مهمة: `id` و `label`
+و `description` و `platform` و `action_type` و `requires_input`، ثم:
+
+| `action_type` | المنصة | الحقل | المقبول فقط |
+|---|---|---|---|
+| `erase` | `mtk` | `target_partitions` | `cache` `userdata` `metadata` |
+| `erase` | `spd` | `target_partitions` | `cache` `userdata` `metadata` `misc` |
+| `commands` | `adb` | `commands` | أوامر القسم 6 |
+| `commands` | `fastboot` | `commands` | `getvar …` و `reboot` (أو `bootloader` / `recovery` / `fastboot`) و `flashing get_unlock_ability` و `oem device-info` و `oem get-bootinfo` |
+
+`userdata` و `metadata` يُمسحان معًا دائمًا. إن احتاج أمر OEM مفتاحًا فاكتب `{input}` مكانه واجعل
+`requires_input` يساوي `true`، فيطلبه البرنامج عند التنفيذ ولا يكتبه في السجل. أي مهمة غير مقبولة
+يُرفض معها الملف كله، ولا يقبل الملف أوامر فك القفل ولا مسح FRP ولا كتابة IMEI.
+
+## 8. عند أي مشكلة
 
 | ما تراه | ما تفعله |
 |---|---|

@@ -35,7 +35,7 @@ this program.
    The binary is the one shipped in the libusb-package 1.0.30.1 wheel
    (Apache License 2.0, https://github.com/pyocd/libusb-package).
 
-4. Android SDK Platform-Tools (adb) - Google
+4. Android SDK Platform-Tools (adb, fastboot) - Google
    Android Software Development Kit License Agreement:
    https://developer.android.com/studio/terms
    Open-source parts are under their own licences; see

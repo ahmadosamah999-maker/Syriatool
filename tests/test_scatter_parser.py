@@ -168,3 +168,21 @@ def test_validate_images_rejects_unknown_partition_size(tmp_path, size, sample_s
     problems = validate_images([boot], str(tmp_path))
     assert len(problems) == 1
     assert "boot" in problems[0] and "size unknown/invalid" in problems[0]
+
+
+@pytest.mark.parametrize("name", [
+    "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv",
+    "uboot_a", "UBOOT_B", "l_fixnv1_a", "l_runtimenv1", "nr_fixnv2", "nvram",
+])
+def test_spd_boot_and_identity_partitions_are_protected(name):
+    assert is_protected(name, "spd") is True
+
+
+@pytest.mark.parametrize("name", ["cache", "userdata", "metadata", "misc", "boot", "system"])
+def test_ordinary_spd_partitions_are_not_protected(name):
+    assert is_protected(name, "spd") is False
+
+
+def test_uboot_of_an_old_mediatek_scatter_can_still_be_flashed():
+    assert is_protected("UBOOT") is False  # it is lk there; see PROTECTED_PARTITIONS
+    assert is_protected("fixnv1") is True  # never an ordinary name on any platform

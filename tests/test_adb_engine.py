@@ -360,3 +360,19 @@ def test_adb_that_cannot_start_is_reported():
 
     result, _events = run(BATTERY_TASK, missing)
     assert not result.ok and "no adb" in result.error
+
+
+@pytest.mark.parametrize("listing,status", [
+    ("", "none"), ("A\tdevice\n", "device"), ("A\tunauthorized\n", "unauthorized"),
+    ("A\tdevice\nB\tdevice\n", "several")])
+def test_status_says_whether_one_phone_is_ready(listing, status):
+    def run(argv, **_kwargs):
+        return subprocess.CompletedProcess(
+            argv, 0, f"List of devices attached\n{listing}", "")
+    assert AdbEngine("adb", run=run).status() == status
+
+
+def test_status_of_a_silent_adb_is_none():
+    def run(argv, timeout, **_kwargs):
+        raise subprocess.TimeoutExpired(argv, timeout)
+    assert AdbEngine("adb", run=run).status() == "none"

@@ -22,6 +22,7 @@ from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.maintenance import MaintenancePage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
 from sryatool.ui.pages.settings import SettingsPage
+from sryatool.ui.pages.system_maintenance import SystemMaintenancePage
 from sryatool.ui.strings import is_rtl, tr
 
 _PAGES = {
@@ -30,12 +31,14 @@ _PAGES = {
     "adb_tasks": AdbTasksPage,
     "backup": BackupPage,
     "maintenance": MaintenancePage,
+    "system_maintenance": SystemMaintenancePage,
     "mtk_flash": MtkFlashPage,
     "logs": LogsPage,
     "settings": SettingsPage,
 }
 # The ones that drive the phone.
-_DEVICE_PAGES = ("device_info", "adb_tasks", "backup", "maintenance", "mtk_flash")
+_DEVICE_PAGES = ("device_info", "adb_tasks", "backup", "maintenance",
+                 "system_maintenance", "mtk_flash")
 
 
 class MainWindow(QMainWindow):
@@ -115,7 +118,7 @@ class MainWindow(QMainWindow):
             self.page(name).on_event(event)
 
     def closeEvent(self, event) -> None:
-        for name in ("device_info", "backup"):
+        for name in ("device_info", "backup", "system_maintenance"):
             page = self.page(name)
             if page.waiting:  # nothing is at risk: stop waiting, then close
                 page.busy_changed.connect(lambda _busy: QTimer.singleShot(0, self.close))

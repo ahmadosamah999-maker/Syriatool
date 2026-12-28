@@ -161,6 +161,33 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "wipe_failed": ("✖ فشل المسح", "✖ Erasing failed"),
     "wipe_erased": ("الأقسام الممسوحة", "Erased"),
     "wipe_skipped": ("غير موجودة في هذا الهاتف", "Not on this phone"),
+    # System maintenance
+    "system_maintenance": ("صيانة النظام", "System maintenance"),
+    "system_maintenance_hint": (
+        "اختر المهمة ثم صِل الهاتف، والبرنامج ينتظره. المسح لأقسام البيانات فقط، ولا يمسّ "
+        "أقسام الهوية والإقلاع ولا أقفال الحساب.",
+        "Pick a task, then connect the phone; the program waits for it. Only data "
+        "partitions can be erased, never identity or boot partitions or account locks."),
+    "filter_all": ("الكل", "All"),
+    "platform_mtk": ("MTK", "MTK"),
+    "platform_spd": ("SPD / Unisoc", "SPD / Unisoc"),
+    "platform_adb": ("ADB", "ADB"),
+    "platform_fastboot": ("Fastboot", "Fastboot"),
+    "detected_now": ("الجهاز المكتشف", "Detected device"),
+    "detected_none": ("لا يوجد", "none"),
+    "profiles_error": ("تعذّرت قراءة ملف مهام الصيانة",
+                       "Could not read the maintenance tasks file"),
+    "spd_no_engine": ("محرك SPD غير متوفر في هذه النسخة.",
+                      "The SPD engine is not available in this build."),
+    "engine_missing": ("محرك هذا الوضع غير متوفر في هذه النسخة.",
+                       "The engine for this mode is not available in this build."),
+    "waiting_device": ("بانتظار الجهاز", "Waiting for device"),
+    "status_no_spd": ("لا يوجد هاتف SPD بوضع التنزيل.", "No SPD phone in download mode."),
+    "status_fastboot_none": ("لا يوجد جهاز Fastboot.", "No Fastboot device."),
+    "status_fastboot_several": ("أكثر من جهاز Fastboot متصل. اترك هاتفًا واحدًا فقط.",
+                                "Several Fastboot devices are connected. Leave only one."),
+    "task_input": ("المفتاح أو الرمز (Token) المطلوب لهذا الأمر:",
+                   "The key or token this command needs:"),
     # Flashing
     "pick_scatter": ("اختيار ملف scatter…", "Pick scatter file…"),
     "scatter_error": ("تعذّرت قراءة ملف scatter", "Could not read the scatter file"),

@@ -144,6 +144,13 @@ class AdbEngine:
                 return state
         return "none"
 
+    def status(self) -> str:
+        """Like ``state``, but "several" if more than one phone is connected."""
+        try:
+            return self._only_device()[1]
+        except subprocess.TimeoutExpired:
+            return "none"
+
     def read_info(self) -> DeviceInfo:
         """Read device details; ``extra["status"]`` is set if they can't be read."""
         try:

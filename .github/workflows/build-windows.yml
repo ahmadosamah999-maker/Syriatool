@@ -57,7 +57,7 @@ jobs:
       # The adb binaries are not in git (.gitignore), but the spec refuses to build
       # without them. Versioned downloads from the publishers, each checked by
       # SHA-256: a mismatch fails the build. To upgrade, change version and hash.
-      - name: Fetch and verify adb (Google)
+      - name: Fetch and verify adb and fastboot (Google)
         shell: pwsh
         env:
           PLATFORM_TOOLS_VERSION: '37.0.3'
@@ -79,7 +79,7 @@ jobs:
           Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools_r$pt-win.zip" -OutFile "$tmp/pt.zip"
           Assert-Sha256 "$tmp/pt.zip" $env:PLATFORM_TOOLS_SHA256
           Expand-Archive "$tmp/pt.zip" "$tmp/pt"
-          foreach ($f in 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'NOTICE.txt') {
+          foreach ($f in 'adb.exe', 'fastboot.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'NOTICE.txt') {
             Copy-Item "$tmp/pt/platform-tools/$f" vendor/adb/
           }
 
@@ -97,6 +97,11 @@ jobs:
           $app = Start-Process dist/SryaTool/SryaTool.exe -ArgumentList '--self-check', $out -PassThru
           if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'SryaTool.exe did not finish' }
           Get-Content "$out/support.txt"
+          & dist/SryaTool/_internal/vendor/adb/fastboot.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "fastboot.exe failed with $LASTEXITCODE" }
+          if (-not (Test-Path dist/SryaTool/_internal/config/maintenance_profiles.json)) {
+            throw 'maintenance_profiles.json was not packed'
+          }
           if ($app.ExitCode -ne 0) { throw "SryaTool.exe failed with $($app.ExitCode)" }
 
       # The artifact host is unreachable from some environments, so also put the

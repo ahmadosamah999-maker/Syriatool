@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
+from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import TaskResult
 
@@ -65,6 +66,32 @@ class TaskWorker(QObject):
         except Exception as exc:  # the page stays locked unless this finishes
             result = TaskResult(False, 0, str(exc) or type(exc).__name__)
         self.finished.emit(result)
+
+
+class MaintenanceWorker(QObject):
+    """Run one maintenance task; the service itself never raises."""
+
+    line = Signal(str)
+    progress = Signal(int)
+    phase = Signal(str)
+    finished = Signal(object)  # MaintenanceResult
+
+    def __init__(self, service, profile, value: str):
+        super().__init__()
+        self._service = service
+        self._profile = profile
+        self._value = value
+        self._token = CancelToken()
+
+    def cancel(self) -> bool:
+        """Called from the UI thread, while ``run`` blocks its own."""
+        return self._service.cancel(self._profile.platform, self._token)
+
+    @Slot()
+    def run(self) -> None:
+        self.finished.emit(self._service.run(
+            self._profile, self._value, self._token,
+            self.line.emit, self.progress.emit, self.phase.emit))
 
 
 class InfoWorker(QObject):

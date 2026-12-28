@@ -35,7 +35,7 @@ Exynos ولا تعمل معها الأداة).
 
 | المجلد | الملفات |
 |---|---|
-| `vendor\adb\` | `adb.exe` و `AdbWinApi.dll` و `AdbWinUsbApi.dll` من Platform-Tools |
+| `vendor\adb\` | `adb.exe` و `fastboot.exe` (اختياري) و `AdbWinApi.dll` و `AdbWinUsbApi.dll` من Platform-Tools |
 
 أما `libusb-1.0.dll` فلا تحتاج إلى وضعه يدويًا: تأتي به حزمة `libusb-package` المثبّتة في `requirements.txt`.
 
