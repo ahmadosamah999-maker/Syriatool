@@ -19,7 +19,12 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "tools": ("الأدوات", "Tools"),
     "stop": ("إيقاف", "STOP"),
     "auto": ("تلقائي", "AUTO"),
-    "scan_done": ("نتيجة فحص المنافذ", "Port scan"),
+    "scan_done": ("منفذ", "Port"),
+    "scanning_adb": ("جارٍ فحص ADB… وافق على رسالة تصحيح USB على الهاتف إن ظهرت.",
+                     "Scanning ADB… approve the USB debugging prompt on the phone if it shows."),
+    "scanning_ports": ("جارٍ فحص منافذ COM…", "Scanning COM ports…"),
+    "no_port": ("لا يوجد جهاز على منفذ COM. وصّل هاتف MediaTek مطفأ أو هاتف SPD، أو ثبّت التعريف.",
+                "No device on a COM port. Connect a powered-off MediaTek or an SPD phone, or install the driver."),
     "cannot_stop": ("لا يمكن إيقاف هذه العملية الآن. انتظر انتهاءها ولا تفصل الهاتف.",
                     "This operation can't be stopped now. Let it finish and keep the phone "
                     "connected."),

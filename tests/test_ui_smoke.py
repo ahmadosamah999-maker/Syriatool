@@ -841,21 +841,42 @@ def test_only_what_works_is_offered(tools_window):
 
 def test_the_driver_is_reported_when_a_phone_connects(qapp, fake_engines, fake_monitor, logbus):
     from sryatool.detect.pnp import UsbDevice
-    asked = []
+    asked = {"drivers": [], "ports": 0}
 
     def drivers(vid, pid):
-        asked.append((vid, pid))
+        asked["drivers"].append((vid, pid))
         return [UsbDevice("SAMSUNG Mobile USB", "Samsung", "USB", "Samsung", "2.18", True, "x"),
                 UsbDevice("", "", "", "", "", False, "04E8:6860")]
 
+    def ports():
+        asked["ports"] += 1
+        return [UsbDevice("MediaTek USB Port (COM5)", "MTK", "Ports", "MTK", "3.0", True, "0E8D:2000")]
+
     w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
-                   devices=SimpleNamespace(drivers=drivers))
+                   devices=SimpleNamespace(drivers=drivers, ports=ports))
     w.handle_event(ADB_PHONE)
     run_until(lambda: tr("driver_missing") in w.console.view.toPlainText())
     assert "SAMSUNG Mobile USB" in w.console.view.toPlainText()
+    assert asked["drivers"] == [(0x04E8, 0x6860)]
     w.connection.port_button.click()
-    run_until(lambda: len(asked) == 2)
-    assert asked == [(0x04E8, 0x6860)] * 2
+    run_until(lambda: "COM5" in w.console.view.toPlainText())
+    assert asked["ports"] == 1
+
+
+def test_scan_adb_always_reads_adb_even_with_a_mediatek_phone(tools_window):
+    w, page, engines = tools_window
+    w.handle_event(BROM)  # a MediaTek phone is on the port
+    w.connection.adb_button.click()
+    run_until(lambda: not page.busy)
+    # Scan ADB used the adb engine, not the MediaTek one.
+    assert engines.adb.reads == 1
+
+
+def test_scan_com_without_windows_reports_the_serial_device(tools_window):
+    w, _page, _engines = tools_window  # this window has no `devices`, so no PnP
+    w.handle_event(BROM)
+    w.connection.port_button.click()
+    assert tr("mode_mtk_brom") in w.console.view.toPlainText()
 
 
 def test_stop_does_not_cut_a_job_that_drives_the_phone(backup_window):

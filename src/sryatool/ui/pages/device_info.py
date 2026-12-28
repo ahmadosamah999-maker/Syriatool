@@ -18,7 +18,6 @@ from sryatool.ui.icons import icon
 from sryatool.ui.present import (
     DevicePresence,
     device_report,
-    engine_for,
     info_lines,
     mode_text,
     report_file_name,
@@ -111,16 +110,10 @@ class DeviceInfoPage(QWidget):
         self._update_buttons()
 
     def read(self) -> None:
+        """Scan ADB: always the adb engine, so the phone shows its USB-debug prompt."""
         if self.busy or self._device_busy:
             return
-        mode = self.presence.mode
-        engine = engine_for(mode, self.engines)
-        if engine is None:
-            self.details.setText(f"{mode_text(mode)}\n{tr('no_engine')}")
-            self.notice.emit(self.details.text())
-            return
-
-        self._start(engine, mode or DeviceMode.ADB, tr("reading"))
+        self._start(self.engines.adb, DeviceMode.ADB, tr("scanning_adb"))
 
     def read_mtp(self) -> None:
         engine = getattr(self.engines, "mtp", None)
