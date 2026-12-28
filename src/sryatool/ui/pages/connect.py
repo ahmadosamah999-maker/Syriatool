@@ -16,6 +16,7 @@ class ConnectPage(QWidget):
         self.presence = DevicePresence()
 
         title = QLabel(tr("connect"))
+        title.setObjectName("PageTitle")
         self.status = QLabel()
         self.status.setWordWrap(True)
 

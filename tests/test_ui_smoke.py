@@ -248,3 +248,12 @@ def test_settings_page_applies_files_and_language(
     assert changes[-1].da_file == ""
     page.language.setCurrentIndex(page.language.findData("en"))
     assert changes[-1].language == "en"
+
+
+def test_theme_targets_exist(qapp, fake_engines, fake_monitor, logbus):
+    from sryatool.ui.theme import STYLESHEET
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
+    assert w.findChild(object, "Sidebar") is not None
+    assert w.page("mtk_flash").flash_button.objectName() == "Danger"
+    assert w.page("device_info").read_button.objectName() == "Primary"
+    assert "#Sidebar" in STYLESHEET and "Primary" in STYLESHEET

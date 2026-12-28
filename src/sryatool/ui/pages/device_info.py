@@ -38,7 +38,9 @@ class DeviceInfoPage(QWidget):
         self._changes_at_start = 0
 
         title = QLabel(tr("device_info"))
+        title.setObjectName("PageTitle")
         self.read_button = QPushButton(tr("read_info"))
+        self.read_button.setObjectName("Primary")
         self.read_button.clicked.connect(self.read)
         self.wait_button = QPushButton(tr("wait_mtk"))
         self.wait_button.clicked.connect(self._toggle_wait)

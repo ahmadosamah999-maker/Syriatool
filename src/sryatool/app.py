@@ -25,6 +25,7 @@ from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import is_rtl, set_language, tr
+from sryatool.ui.theme import STYLESHEET
 
 POLL_INTERVAL_MS = 1000
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json")
@@ -126,6 +127,7 @@ def main() -> int:
     set_language(settings.language)
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(ICON_PATH))
+    app.setStyleSheet(STYLESHEET)
     app.setLayoutDirection(  # dialogs included
         Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
 

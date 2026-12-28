@@ -34,7 +34,9 @@ class LogsPage(QWidget):
         hint.setWordWrap(True)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(tr("logs")))
+        title = QLabel(tr("logs"))
+        title.setObjectName("PageTitle")
+        layout.addWidget(title)
         layout.addWidget(self.view)
         layout.addWidget(hint)
         layout.addWidget(self.save_button)

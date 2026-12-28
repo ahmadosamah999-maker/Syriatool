@@ -3,6 +3,7 @@
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QFrame,
     QHBoxLayout,
     QMainWindow,
     QPushButton,
@@ -48,9 +49,16 @@ class MainWindow(QMainWindow):
         group = QButtonGroup(self)
         group.setExclusive(True)
 
-        sidebar = QVBoxLayout()
+        sidebar_frame = QFrame()
+        sidebar_frame.setObjectName("Sidebar")
+        sidebar = QVBoxLayout(sidebar_frame)
+        sidebar.setContentsMargins(0, 8, 0, 8)
+        sidebar.setSpacing(2)
         for name, page_class in _PAGES.items():
             page = page_class(engines, logbus)
+            if page.layout() is not None:
+                page.layout().setContentsMargins(22, 18, 22, 18)
+                page.layout().setSpacing(10)
             self._pages[name] = page
             self._stack.addWidget(page)
 
@@ -64,7 +72,9 @@ class MainWindow(QMainWindow):
 
         central = QWidget()
         layout = QHBoxLayout(central)
-        layout.addLayout(sidebar)  # added first, so it sits on the right in RTL
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(sidebar_frame)  # added first, so it sits on the right in RTL
         layout.addWidget(self._stack, 1)
         self.setCentralWidget(central)
 

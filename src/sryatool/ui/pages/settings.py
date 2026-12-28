@@ -102,7 +102,11 @@ class SettingsPage(QWidget):
             link.setOpenExternalLinks(True)
             drivers_layout.addWidget(link)
 
+        title = QLabel(tr("settings"))
+        title.setObjectName("PageTitle")
+
         layout = QVBoxLayout(self)
+        layout.addWidget(title)
         layout.addWidget(files)
         layout.addWidget(language_box)
         layout.addWidget(drivers)
