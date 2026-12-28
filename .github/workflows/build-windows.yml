@@ -99,6 +99,23 @@ jobs:
           Get-Content "$out/support.txt"
           if ($app.ExitCode -ne 0) { throw "SryaTool.exe failed with $($app.ExitCode)" }
 
+      # The artifact host is unreachable from some environments, so also put the
+      # screenshots in the log as base64 (a small zip) to read them from anywhere.
+      - name: Emit screenshots into the log
+        if: always()
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP/self-check"
+          if (-not (Test-Path "$out/connect.png")) { Write-Output "no screenshots"; exit 0 }
+          $zip = "$env:RUNNER_TEMP/shots.zip"
+          Compress-Archive -Path "$out/*.png" -DestinationPath $zip -Force
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($zip))
+          Write-Output "===SHOTS_B64_START==="
+          for ($i = 0; $i -lt $b64.Length; $i += 120) {
+            Write-Output $b64.Substring($i, [Math]::Min(120, $b64.Length - $i))
+          }
+          Write-Output "===SHOTS_B64_END==="
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
