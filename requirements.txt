@@ -1,5 +1,6 @@
 # Runtime. Keep in step with pyproject.toml.
-PySide6>=6.4
+# Pinned for release builds: re-confirm after the first good CI run.
+PySide6==6.12.1
 # From the upstream repository (needs git). Same ref as pyproject.toml.
 # REPLACE with the hardware-validated commit. The backend depends on mtk's observed
 # behaviour: before building a release, pin the exact commit that passed validation.

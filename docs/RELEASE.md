@@ -31,6 +31,19 @@ SryaTool نفسها. **خذ استشارة قانونية قبل البيع.**
 **لا يثبّت** تعريفات USB ولا ملفات DA/preloader؛ على الفني تجهيزها
 (`packaging/README-drivers.md`). الملف غير موقَّع رقميًا، فقد يعرض SmartScreen تحذيرًا.
 
+## تراخيص المكوّنات
+
+يعرض المثبّت `packaging/THIRD-PARTY-NOTICES.txt` في صفحة الترخيص، ويضعه مع نصوص GPL و
+LGPL في مجلد التثبيت. **املأ خانات `REPLACE`** (اسم البائع وبريده) قبل أي توزيع، وحدّث
+رقم commit الخاص بـ mtkclient فيه كلما غيّرته.
+
+## ⛔ قبل أول تشغيل ناجح: بصمة libusb
+
+في `build-windows.yml` القيمة `LIBUSB_SHA256` مؤقتة (`REPLACE-with-verified-hash`)، و**البناء
+يفشل عمدًا** حتى تضع البصمة الحقيقية: نزّل `libusb-1.0.30.7z` من صفحة الإصدارات الرسمية،
+وتحقّق منه، ثم احسب بصمته: `Get-FileHash libusb-1.0.30.7z -Algorithm SHA256`.
+بصمة platform-tools مأخوذة من فهارس طرف ثالث (Scoop و winget) ولم نحسبها بأنفسنا.
+
 ## البناء الآلي (GitHub Actions)
 
 الملف `.github/workflows/build-windows.yml` يعمل عند: الدفع إلى `main`، ووسم `v*`،
@@ -70,7 +83,7 @@ git push origin v0.1.0
 
 ## بناء محلي على ويندوز
 
-ثبّت Inno Setup 6.3 أو أحدث، وضع ملفات `vendor\`، ثم شغّل `packaging\build-installer.bat`.
+ثبّت Inno Setup 6.5 أو أحدث (يتطلّبه ملف اللغة العربية)، وضع ملفات `vendor\`، ثم شغّل `packaging\build-installer.bat`.
 الناتج في `dist\installer\`.
 
 ## قبل أي إصدار للبيع

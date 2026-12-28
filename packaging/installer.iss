@@ -1,4 +1,4 @@
-; UNRUN: written for Inno Setup 6.3+ (CI pins 6.7.1); never compiled.
+; UNRUN: written for Inno Setup 6.5 or later, needed by Arabic.isl (CI pins 6.7.1); never compiled.
 ; Wraps the PyInstaller one-folder build (dist\SryaTool) into one Setup.exe.
 ; Build the folder first (packaging\build.bat). Paths are relative to this file.
 ; The installer sets no environment variables: device writes stay disabled.
@@ -24,6 +24,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist\installer
 OutputBaseFilename=SryaTool-Setup-{#AppVersion}
 UninstallDisplayIcon={app}\SryaTool.exe
+; Shown as a licence page during install.
+LicenseFile=THIRD-PARTY-NOTICES.txt
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -37,6 +39,18 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "..\dist\SryaTool\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "licenses\*.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
+; Google's own notices for adb; CI copies it here (optional for local builds).
+Source: "..\vendor\adb\NOTICE.txt"; DestDir: "{app}\licenses"; DestName: "platform-tools-NOTICE.txt"; Flags: ignoreversion skipifsourcedoesntexist
+
+[InstallDelete]
+; On upgrade, drop the previous build's modules so none linger.
+Type: filesandordirs; Name: "{app}\_internal"
+
+[UninstallRun]
+; A running adb server would keep its files locked.
+Filename: "{app}\_internal\vendor\adb\adb.exe"; Parameters: "kill-server"; Flags: runhidden skipifdoesntexist; RunOnceId: "KillAdbServer"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\SryaTool.exe"

@@ -1,0 +1,45 @@
+SryaTool - Third-party notices
+==============================
+
+SryaTool is distributed with the components below. Each stays under its own
+licence. Full GPL and LGPL texts are installed in the "licenses" folder next to
+this program.
+
+1. mtkclient - GNU General Public License, version 3 (licenses\GPL-3.0.txt)
+   Copyright (c) Bjoern Kerler and contributors.
+   Source: https://github.com/bkerler/mtkclient
+   Bundled commit: f591dcffa90684ea6e6973c373dd06a8a0a5c640
+   The vendor DA and preloader files of mtkclient are not included.
+
+   WRITTEN OFFER FOR SOURCE CODE
+   For at least three years from the date you received this program, the
+   distributor will give anyone who has it a complete copy of the Corresponding
+   Source of the GPL-covered parts, as built, in machine-readable form, for no
+   more than the cost of physically performing the distribution. Ask:
+       Distributor: [REPLACE: legal name]
+       Contact:     [REPLACE: e-mail or postal address]
+       Source URL:  [REPLACE: download address for the source of this release]
+   You may copy, modify and redistribute those parts under the GPL version 3.
+   They come with NO WARRANTY, as described in that licence.
+
+2. PySide6, shiboken6 and Qt - GNU Lesser General Public License, version 3
+   (licenses\LGPL-3.0.txt, which supplements licenses\GPL-3.0.txt)
+   Source: https://code.qt.io/cgit/pyside/pyside-setup.git/
+           https://download.qt.io/official_releases/
+   The libraries are separate files in the "_internal" folder; you may replace
+   them with your own compatible builds.
+
+3. libusb - GNU Lesser General Public License, version 2.1 or later
+   (licenses\LGPL-2.1.txt)
+   Source: https://github.com/libusb/libusb
+
+4. Android SDK Platform-Tools (adb) - Google
+   Android Software Development Kit License Agreement:
+   https://developer.android.com/studio/terms
+   Open-source parts are under their own licences; see
+   licenses\platform-tools-NOTICE.txt when present.
+
+5. Other components
+   Python (Python Software Foundation License), pyusb, PyYAML, PyCryptodome,
+   colorama, pyserial, mfusepy, and the PyInstaller bootloader (GPL with a
+   bootloader exception). Each is under the licence published with its source.

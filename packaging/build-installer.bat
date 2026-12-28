@@ -1,6 +1,6 @@
 @echo off
 rem UNRUN: written for Windows 11. Builds the app, then the one-click installer.
-rem Needs Python 3.11+, git, and Inno Setup 6.3+ (https://jrsoftware.org/isdl.php),
+rem Needs Python 3.11+, git, and Inno Setup 6.5 or later (https://jrsoftware.org/isdl.php),
 rem plus the files under vendor\ (see packaging\README-drivers.md).
 rem If Inno Setup is somewhere else:  set "ISCC=D:\path\to\ISCC.exe"
 setlocal
@@ -20,7 +20,7 @@ echo Installer is in: %CD%\dist\installer\
 dir /b dist\installer\SryaTool-Setup-*.exe
 exit /b 0
 :noinno
-echo Inno Setup 6 was not found. Install it from https://jrsoftware.org/isdl.php
+echo Inno Setup 6 was not found. Install 6.5 or later from https://jrsoftware.org/isdl.php
 :fail
 echo INSTALLER BUILD FAILED
 exit /b 1
