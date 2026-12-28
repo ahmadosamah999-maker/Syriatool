@@ -24,6 +24,7 @@ class DeviceInfoPage(QWidget):
     """Read details with the engine that matches the current mode."""
 
     busy_changed = Signal(bool)
+    info_read = Signal(object)  # DeviceInfo of a successful read
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -143,6 +144,8 @@ class DeviceInfoPage(QWidget):
             now = datetime.now()
             self._set_report((report_file_name(info, now), device_report(lines, now)))
         self.logbus.log(" | ".join(lines))
+        if not info.extra.get("status"):
+            self.info_read.emit(info)
 
     def _set_report(self, report: tuple[str, str] | None) -> None:
         """(file name, text) of the last good read, or None if there is none."""

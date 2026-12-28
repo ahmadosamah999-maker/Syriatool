@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable, Protocol
 
+from sryatool.core.chips import normalize_platform, platforms_of
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.scatter.parser import is_protected, validate_images
+from sryatool.ui.strings import tr
 
 ProgressCallback = Callable[[str, int], None]
 
@@ -38,12 +40,16 @@ class MtkBackend(Protocol):
 
     A backend may also offer ``check_writes([(name, path, size), ...])``, which
     raises before anything is written if any of those writes can't be done, and
-    ``cancel_read()``, which makes a ``read_info`` or ``list_partitions`` in
-    progress raise ReadCancelled.
+    ``cancel_read()``, which makes a ``read_info``, ``list_partitions`` or
+    ``erasable`` in progress raise ReadCancelled.
     """
 
     def read_info(self) -> dict:
-        """Return "chipset" and "storage"; other keys end up in ``extra``."""
+        """Return "chipset" and "storage"; other keys end up in ``extra``.
+
+        "hwcode" ("0x766") identifies the chip; without it nothing is flashed.
+        "loader_error" says why no other operation will work on this phone.
+        """
 
     def list_partitions(self) -> dict[str, tuple[int, int]]:
         """Return name -> (start, size) in bytes of every readable partition."""
@@ -109,8 +115,14 @@ class MtkEngine:
         return info
 
     def cancel_read(self) -> None:
-        """Stop ``read_info`` or ``list_partitions``; never a backup or a write."""
+        """Stop waiting for a phone; never a backup, a write or an erase."""
         self._backend.cancel_read()
+
+    def set_model(self, model: str | None) -> None:
+        """Tell the backend the model of the phone expected next, if it can use it."""
+        set_model = getattr(self._backend, "set_model", None)
+        if set_model is not None:
+            set_model(model)
 
     def list_partitions(self) -> list[Partition]:
         """The phone's own partitions, to pass to ``backup``; raises on failure.
@@ -175,8 +187,11 @@ class MtkEngine:
         return BackupResult(True, saved)
 
     def flash_problem(self, partitions: list[Partition], selected_names: list[str],
-                      firmware_dir: str) -> str | None:
-        """Why ``flash`` would refuse this, or None. Asks the phone; writes nothing."""
+                      firmware_dir: str, platform: str | None) -> str | None:
+        """Why ``flash`` would refuse this, or None. Asks the phone; writes nothing.
+
+        ``platform`` is the chip named by the scatter (``parse_platform``).
+        """
         plan = self.plan_flash(partitions, selected_names)
         problem = _selection_problem(partitions, selected_names, plan)
         if problem:
@@ -188,6 +203,15 @@ class MtkEngine:
         problems = validate_images(plan, firmware_dir)
         if problems:
             return "; ".join(problems)
+        if normalize_platform(platform) is None:
+            return tr("platform_missing")
+        try:
+            info = self._backend.read_info()
+        except Exception as exc:
+            return _describe(exc)
+        problem = chip_problem(platform, info.get("hwcode")) or info.get("loader_error")
+        if problem:
+            return problem
         check = getattr(self._backend, "check_writes", None)
         if check is not None:
             try:
@@ -198,8 +222,13 @@ class MtkEngine:
         return None
 
     def flash(self, partitions: list[Partition], selected_names: list[str],
-              firmware_dir: str, progress_cb: ProgressCallback) -> FlashResult:
-        """Write the planned partitions; nothing is written if any check fails."""
+              firmware_dir: str, progress_cb: ProgressCallback,
+              platform: str | None) -> FlashResult:
+        """Write the planned partitions; nothing is written if any check fails.
+
+        The phone's chip is read again here, right before the first write, and must be
+        the one the firmware was made for.
+        """
         written: list[str] = []
         skipped: list[str] = []
         current = None
@@ -213,7 +242,8 @@ class MtkEngine:
             skipped = list(dict.fromkeys(
                 p.name for p in partitions
                 if p.name in selected_names and p.name not in planned))
-            problem = self.flash_problem(partitions, selected_names, firmware_dir)
+            problem = self.flash_problem(
+                partitions, selected_names, firmware_dir, platform)
             if problem:
                 return failed(problem)
 
@@ -286,6 +316,20 @@ class MtkEngine:
                 suffix += 1
 
 
+def chip_problem(platform: str | None, hw_code: str | None) -> str | None:
+    """Why firmware for ``platform`` must not go on a phone with this chip, or None."""
+    wanted = normalize_platform(platform)
+    if wanted is None:
+        return tr("platform_missing")
+    names = platforms_of(int(hw_code, 16)) if hw_code else ()
+    if not names:
+        return f"{tr('chip_unknown')} ({hw_code or '—'})"
+    if wanted not in names:
+        return tr("chip_mismatch").format(
+            firmware=wanted, phone=f"{'/'.join(names)} ({hw_code})")
+    return None
+
+
 def _selection_problem(partitions: list[Partition], selected_names: list[str],
                        plan: list[Partition]) -> str | None:
     """Why this selection can't be carried out exactly, or None if it can."""
@@ -302,4 +346,6 @@ def _selection_problem(partitions: list[Partition], selected_names: list[str],
 
 
 def _describe(exc: Exception) -> str:
+    if isinstance(exc, ReadCancelled):
+        return tr("status_cancelled")
     return str(exc) or type(exc).__name__

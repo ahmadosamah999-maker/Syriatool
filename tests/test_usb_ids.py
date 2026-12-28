@@ -32,5 +32,13 @@ def test_identify_mode_by_interface(interfaces, expected):
     assert identify_mode(0x18D1, 0x4EE7, 0, interfaces) == expected
 
 
+@pytest.mark.parametrize("vid, pid", [
+    (0x0E8D, 0x6000), (0x0E8D, 0x201D), (0x0E8D, 0x20FF), (0x0E8D, 0x3000),
+    (0x1004, 0x6000), (0x22D9, 0x0006)])
+def test_other_preloader_ids_yield_to_what_the_interfaces_say(vid, pid):
+    assert identify_mode(vid, pid) == DeviceMode.MTK_PRELOADER
+    assert identify_mode(vid, pid, 0, [MTP, ADB]) == DeviceMode.ADB
+
+
 def test_known_flash_ids_win_over_the_interface():
     assert identify_mode(0x0E8D, 0x2000, 0, [ADB]) == DeviceMode.MTK_PRELOADER

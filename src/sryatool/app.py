@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 import sryatool
+from sryatool.core.loaders import INDEX_NAME, ensure_folder
 from sryatool.core.logbus import LogBus
 from sryatool.core.support import (
     SessionLog,
@@ -33,6 +34,7 @@ ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
 TASKS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "adb_tasks.json")
+LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
@@ -45,7 +47,10 @@ def _adb_path() -> str:
 
 
 def _mtk_files(settings: Settings) -> tuple[str, str]:
-    """DA and preloader: from the settings, else from the environment."""
+    """DA and preloader picked by hand: in the settings, else in the environment.
+
+    Without a DA, mtk_runner chooses the files by the phone's chip.
+    """
     return (settings.da_file or os.environ.get("SRYATOOL_DA", ""),
             settings.preloader_file or os.environ.get("SRYATOOL_PRELOADER", ""))
 
@@ -59,7 +64,7 @@ def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     return MtkBackend(
         command, SESSION_DIR, loader=loader, preloader=preloader,
         allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
-        trace=trace)
+        trace=trace, loaders=os.path.join(LOADERS_DIR, INDEX_NAME))
 
 
 def _setup_facts(engines, settings: Settings) -> dict[str, str]:
@@ -68,8 +73,8 @@ def _setup_facts(engines, settings: Settings) -> dict[str, str]:
     checks = {
         "adb bundled": _adb_path() != "adb",
         "Flash engine": engines.mtk is not None,
-        "DA file set": os.path.isfile(loader),
-        "Preloader file set": os.path.isfile(preloader),
+        "DA file picked by hand": os.path.isfile(loader),
+        "Preloader file picked by hand": os.path.isfile(preloader),
         "Writing enabled": os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
     }
     return {name: "yes" if value else "no" for name, value in checks.items()}
@@ -139,6 +144,10 @@ def main() -> int:
     install_crash_hooks(
         session_log, lambda error: logbus.log(f"{tr('unexpected_error')}: {error}"))
     log_native_crashes(session_log)
+    try:
+        ensure_folder(LOADERS_DIR, os.path.join(BUNDLE_DIR, "loaders"))
+    except OSError as exc:
+        logbus.log(f"{tr('loader_error')}: {exc}")
     mtk = _mtk_backend(settings, session_log.write)
     engines = SimpleNamespace(
         adb=AdbEngine(_adb_path()), mtk=None if mtk is None else MtkEngine(mtk))
@@ -161,6 +170,7 @@ def main() -> int:
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
         settings=settings, on_settings=apply_settings)
     window.page("adb_tasks").load(TASKS_PATH)
+    window.page("settings").loaders_dir = LOADERS_DIR
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

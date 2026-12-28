@@ -98,7 +98,7 @@ def test_adb_and_flash_mode_fields_differ():
     mtk = "\n".join(info_lines(DeviceInfo(
         mode=DeviceMode.MTK_BROM, chipset="MT6765", storage="EMMC 64GB",
         extra={"hwcode": "0x766"})))
-    assert "MT6765" in mtk and "EMMC 64GB" in mtk and "hwcode: 0x766" in mtk
+    assert "MT6765" in mtk and "EMMC 64GB" in mtk and f"{tr('hwcode')}: 0x766" in mtk
     for key in ("imei", "battery", "android_version", "build"):
         assert tr(key) not in mtk
 

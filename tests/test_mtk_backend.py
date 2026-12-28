@@ -1,5 +1,6 @@
 """MtkBackend against a fake ``mtk`` command; real mtkclient is never run here."""
 
+import json
 import struct
 import subprocess
 import sys
@@ -12,10 +13,19 @@ import pytest
 
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_backend import MtkBackend, MtkError, parse_gpt
-from sryatool.engines.mtk_engine import MtkEngine, ReadCancelled
+from sryatool.engines.mtk_engine import MtkEngine as RealMtkEngine
+from sryatool.engines.mtk_engine import ReadCancelled
+from sryatool.ui.strings import tr
 
 SS = 512
 SIZE = 8 * SS
+
+
+class MtkEngine(RealMtkEngine):
+    """Flashes firmware made for the fake phone's own chip, unless told otherwise."""
+
+    def flash(self, *args, platform="MT6768", **kwargs):
+        return super().flash(*args, platform=platform, **kwargs)
 
 
 def make_gpt(names=("boot", "system"), sectors=8, count=16):
@@ -456,3 +466,75 @@ def test_writing_a_protected_partition_is_refused(tmp_path, name):
     with pytest.raises(MtkError, match="protected"):
         backend(phone, tmp_path).write_partition(name, image(tmp_path), SIZE, ignore)
     assert phone.calls == []
+
+
+def with_state(fake, **state):
+    """A later command of a session: mtk logs no chip, but its .state file has it."""
+    def run(argv, **kwargs):
+        Path(kwargs["cwd"], ".state").write_text(json.dumps(state))
+        result = fake(argv, **kwargs)
+        return subprocess.CompletedProcess(argv, result.returncode, "Handling da commands")
+    return run
+
+
+def test_the_chip_is_known_in_a_continued_session_too(fake, tmp_path):
+    info = backend(with_state(fake, hwcode=0x766, flashtype="ufs"), tmp_path).read_info()
+    assert info["hwcode"] == "0x766" and info["chipset"].startswith("MT6765")
+    assert info["storage"].startswith("UFS") and "inferred" not in info["storage"]
+
+
+def test_a_continued_session_with_a_damaged_state_has_no_chip(fake, tmp_path):
+    info = backend(with_state(fake, hwcode="?"), tmp_path).read_info()
+    assert info["chipset"] is None and "hwcode" not in info
+
+
+def test_the_index_and_the_model_are_passed_to_mtk_once(fake, tmp_path):
+    seen = []
+
+    def run(argv, **kwargs):
+        seen.append(kwargs["env"])
+        return fake(argv, **kwargs)
+
+    mtk = MtkBackend(["mtk"], str(tmp_path / "work"), run=run, loaders="index.json")
+    mtk.set_model("SM-A145P")
+    mtk.read_info()
+    mtk.read_info()  # by now it may be another phone
+    assert [env["SRYATOOL_LOADERS"] for env in seen] == ["index.json"] * 2
+    assert [env.get("SRYATOOL_MODEL") for env in seen] == ["SM-A145P", None]
+
+
+def loader_failure(argv, **kwargs):
+    return subprocess.CompletedProcess(
+        argv, 1, "CPU: MT6765(Helio)\nHW code: 0x766\nSryaTool error: none|0x766 MT6765\n")
+
+
+def test_the_chip_is_shown_even_without_files_for_it(tmp_path):
+    info = backend(loader_failure, tmp_path).read_info()
+    assert info["chipset"] == "MT6765" and info["hwcode"] == "0x766"
+    assert tr("loader_none") in info["loader_error"] and info["storage"] is None
+
+
+def test_other_operations_fail_with_the_loader_problem(tmp_path):
+    with pytest.raises(MtkError, match="0x766 MT6765") as caught:
+        backend(loader_failure, tmp_path).list_partitions()
+    assert tr("loader_none") in str(caught.value)
+
+
+def test_the_chosen_files_are_reported(fake, tmp_path):
+    def run(argv, **kwargs):
+        result = fake(argv, **kwargs)
+        result.stdout += "SryaTool files: DA.bin, pl.bin\n"
+        return result
+
+    assert backend(run, tmp_path).read_info()["loader_files"] == "DA.bin, pl.bin"
+
+
+def test_waiting_for_the_phone_before_a_wipe_can_be_cancelled(tmp_path):
+    mtk = MtkBackend([sys.executable, "-c", "import time; time.sleep(30)"],
+                     str(tmp_path), allow_write=True)
+    timer = threading.Timer(0.5, mtk.cancel_read)
+    timer.start()
+    started = time.monotonic()
+    result = MtkEngine(mtk).wipe(["cache"], ignore)
+    assert not result.ok and tr("status_cancelled") in result.error
+    assert time.monotonic() - started < 10

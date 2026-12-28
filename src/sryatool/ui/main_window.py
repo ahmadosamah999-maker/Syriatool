@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sryatool.core.types import DeviceMode
 from sryatool.ui.pages.adb_tasks import AdbTasksPage
 from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
@@ -35,7 +36,7 @@ _PAGES = {
     "settings": SettingsPage,
 }
 # The ones that drive the phone.
-_DEVICE_PAGES = ("device_info", "adb_tasks", "backup", "maintenance", "mtk_flash")
+_DEVICE_PAGES = ("connect", "device_info", "adb_tasks", "backup", "maintenance", "mtk_flash")
 
 
 class MainWindow(QMainWindow):
@@ -91,13 +92,19 @@ class MainWindow(QMainWindow):
         # The device is shared: while one page uses it, the others are locked.
         for name, other in permutations(_DEVICE_PAGES, 2):
             self.page(name).busy_changed.connect(self.page(other).set_device_busy)
+        for name in ("connect", "device_info"):
+            self.page(name).info_read.connect(self._on_info)
+        self.page("connect").unplugged.connect(lambda: self.page("mtk_flash").set_chip(None))
 
         if make_report is not None:
             self.page("logs").make_report = make_report
         if settings is not None:
             self.page("settings").show_settings(settings)
+            self.page("connect").auto.setChecked(settings.auto_connect)
         if on_settings is not None:
             self.page("settings").changed.connect(on_settings)
+        self.page("connect").auto.toggled.connect(
+            lambda on: self.page("settings").change(auto_connect=on))
 
         logbus.message.connect(self.statusBar().showMessage)
         self.goto("connect")
@@ -109,13 +116,22 @@ class MainWindow(QMainWindow):
     def page_names(self) -> list[str]:
         return list(self._pages)
 
+    def _on_info(self, info) -> None:
+        """Share what was read: the chip with the flash page, the model with mtk."""
+        if info.mode is DeviceMode.ADB:
+            set_model = getattr(self.engines.mtk, "set_model", None)
+            if set_model is not None:
+                set_model(info.model)
+        else:
+            self.page("mtk_flash").set_chip(info.extra.get("hwcode"))
+
     def handle_event(self, event) -> None:
         """Pass a monitor event to every page that follows the device."""
-        for name in ("connect", *_DEVICE_PAGES):
+        for name in _DEVICE_PAGES:
             self.page(name).on_event(event)
 
     def closeEvent(self, event) -> None:
-        for name in ("device_info", "backup"):
+        for name in ("connect", "device_info", "backup", "maintenance", "mtk_flash"):
             page = self.page(name)
             if page.waiting:  # nothing is at risk: stop waiting, then close
                 page.busy_changed.connect(lambda _busy: QTimer.singleShot(0, self.close))
