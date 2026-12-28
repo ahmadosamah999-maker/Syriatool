@@ -168,3 +168,47 @@ def test_validate_images_rejects_unknown_partition_size(tmp_path, size, sample_s
     problems = validate_images([boot], str(tmp_path))
     assert len(problems) == 1
     assert "boot" in problems[0] and "size unknown/invalid" in problems[0]
+
+
+@pytest.mark.parametrize("name", [
+    "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv",
+    "uboot_a", "UBOOT_B", "l_fixnv1_a", "l_runtimenv1", "nr_fixnv2", "nvram",
+])
+def test_spd_boot_and_identity_partitions_are_protected(name):
+    assert is_protected(name, "spd") is True
+
+
+@pytest.mark.parametrize("name", ["cache", "userdata", "metadata", "misc", "boot", "system"])
+def test_ordinary_spd_partitions_are_not_protected(name):
+    assert is_protected(name, "spd") is False
+
+
+def test_uboot_of_an_old_mediatek_scatter_can_still_be_flashed():
+    assert is_protected("UBOOT") is False  # it is lk there; see PROTECTED_PARTITIONS
+    assert is_protected("fixnv1") is True  # never an ordinary name on any platform
+
+
+@pytest.mark.parametrize("text, platform", [
+    ("- general: MTK_PLATFORM_CFG\n  info:\n    - config_version: V1\n      platform: MT6768\n",
+     "MT6768"),
+    ("platform: mt6765\r\n", "MT6765"),
+    ("# platform: MT6768\n", None),
+    ("- partition_index: SYS0\n", None),
+    ("platform: unknown\n", None),
+    ("platform: MT6768\nplatform: MT6768\n", "MT6768"),
+])
+def test_parse_platform(text, platform):
+    from sryatool.scatter.parser import parse_platform
+    assert parse_platform(text) == platform
+
+
+def test_a_scatter_that_names_two_chips_is_refused():
+    from sryatool.scatter.parser import parse_platform
+    with pytest.raises(ValueError):
+        parse_platform("platform: MT6768\nplatform: MT6765\n")
+
+
+def test_the_sample_names_its_platform():
+    from sryatool.scatter.parser import parse_platform
+    text = (Path(__file__).parent / "fixtures" / "sample_scatter.txt").read_text()
+    assert parse_platform(text) == "MT6765"

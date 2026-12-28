@@ -1,14 +1,15 @@
-import json
 import subprocess
 
 import pytest
 
 from sryatool.core.types import DeviceMode
+from sryatool.engines import fastboot_engine
 from sryatool.engines.adb_engine import (
+    READ_BATTERY,
+    REBOOT_RECOVERY,
+    REBOOT_SYSTEM,
     AdbEngine,
     AdbTask,
-    ensure_tasks_file,
-    load_tasks,
 )
 
 GETPROP = """\
@@ -213,64 +214,6 @@ def run(task, adb):
     return result, events
 
 
-def tasks_file(tmp_path, tasks):
-    path = tmp_path / "adb_tasks.json"
-    path.write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
-    return str(path)
-
-
-def test_default_file_holds_the_two_trial_tasks(tmp_path):
-    path = str(tmp_path / "new" / "adb_tasks.json")
-    ensure_tasks_file(path)
-    assert [task.commands for task in load_tasks(path)] == [
-        (("shell", "dumpsys", "battery"),), (("reboot",),)]
-    assert all(task.name and task.description for task in load_tasks(path))
-
-
-def test_an_edited_file_is_never_overwritten(tmp_path):
-    path = tasks_file(tmp_path, [])
-    ensure_tasks_file(path)
-    assert load_tasks(path) == []
-
-
-def test_tasks_are_read_in_order(tmp_path):
-    path = tasks_file(tmp_path, [
-        {"name": "فحص", "description": "وصف",
-         "commands": ["adb shell getprop ro.product.model", "shell df -h"], "timeout": 40},
-        {"name": "b", "commands": ["reboot recovery"]}])
-    first, second = load_tasks(path)
-    assert first == AdbTask("فحص", "وصف", (
-        ("shell", "getprop", "ro.product.model"), ("shell", "df", "-h")), 40)
-    assert second.description == "" and second.commands == (("reboot", "recovery"),)
-
-
-def test_a_file_saved_by_notepad_is_read(tmp_path):
-    path = tmp_path / "t.json"
-    path.write_text('{"tasks": []}', encoding="utf-8-sig")
-    assert load_tasks(str(path)) == []
-
-
-GOOD = {"name": "x", "commands": ["reboot"]}
-
-
-@pytest.mark.parametrize("task", [
-    "reboot", {**GOOD, "name": " "}, {**GOOD, "name": 5}, {**GOOD, "description": 5},
-    {**GOOD, "commands": []}, {**GOOD, "commands": "reboot"}, {**GOOD, "commands": [["reboot"]]},
-    {**GOOD, "timeout": 0}, {**GOOD, "timeout": 601}, {**GOOD, "timeout": True},
-    {**GOOD, "timeout": "9"}, {**GOOD, "comands": []}])
-def test_a_wrong_task_rejects_the_file(tmp_path, task):
-    with pytest.raises(ValueError, match="1"):  # says which task
-        load_tasks(tasks_file(tmp_path, [task]))
-
-
-@pytest.mark.parametrize("text", ["", "{", "[]", "{}", '{"tasks": {}}'])
-def test_a_damaged_file_is_an_error(tmp_path, text):
-    path = tmp_path / "t.json"
-    path.write_text(text)
-    with pytest.raises(ValueError):
-        load_tasks(str(path))
-
-
 REFUSED = [
     "", "shell", "shell sh", "root", "push a /sdcard/a", "install a.apk", "remount",
     # setup, account and screen locks
@@ -295,9 +238,7 @@ REFUSED = [
 
 
 @pytest.mark.parametrize("command", REFUSED)
-def test_commands_off_the_list_are_refused_from_the_file_and_when_run(tmp_path, command):
-    with pytest.raises(ValueError):
-        load_tasks(tasks_file(tmp_path, [{"name": "x", "commands": ["reboot", command]}]))
+def test_commands_off_the_list_are_refused(command):
     adb = Adb()
     result, _events = run(AdbTask("x", "", (("reboot",), tuple(command.split()))), adb)
     assert not result.ok and adb.calls == []  # not even the allowed first step
@@ -360,3 +301,31 @@ def test_adb_that_cannot_start_is_reported():
 
     result, _events = run(BATTERY_TASK, missing)
     assert not result.ok and "no adb" in result.error
+
+
+@pytest.mark.parametrize("listing,status", [
+    ("", "none"), ("A\tdevice\n", "device"), ("A\tunauthorized\n", "unauthorized"),
+    ("A\tdevice\nB\tdevice\n", "several")])
+def test_status_says_whether_one_phone_is_ready(listing, status):
+    def run(argv, **_kwargs):
+        return subprocess.CompletedProcess(
+            argv, 0, f"List of devices attached\n{listing}", "")
+    assert AdbEngine("adb", run=run).status() == status
+
+
+def test_status_of_a_silent_adb_is_none():
+    def run(argv, timeout, **_kwargs):
+        raise subprocess.TimeoutExpired(argv, timeout)
+    assert AdbEngine("adb", run=run).status() == "none"
+
+
+@pytest.mark.parametrize("command", [READ_BATTERY, REBOOT_SYSTEM, REBOOT_RECOVERY])
+def test_the_buttons_commands_reach_the_phone(command):
+    adb = Adb()
+    result, _events = run(AdbTask("x", "", (command,)), adb)
+    assert result.ok and adb.calls == [("-s", "R58N", *command)]
+
+
+@pytest.mark.parametrize("command", [REBOOT_SYSTEM, REBOOT_RECOVERY])
+def test_fastboot_accepts_the_same_restarts(command):
+    assert fastboot_engine.is_allowed(command)

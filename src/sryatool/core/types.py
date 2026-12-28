@@ -14,6 +14,7 @@ class DeviceMode(Enum):
     SPD_DOWNLOAD = auto()
     QUALCOMM_EDL = auto()
     SAMSUNG_DOWNLOAD = auto()
+    MTP = auto()  # a running phone without USB debugging; see mtp_engine
     UNKNOWN = auto()
 
 

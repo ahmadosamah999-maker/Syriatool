@@ -2,17 +2,49 @@
 
 _STRINGS: dict[str, tuple[str, str]] = {
     # key: (Arabic, English)
-    "connect": ("الاتصال", "Connect"),
+    "connect": ("الاتصال", "Connection"),
     "device_info": ("معلومات الجهاز", "Device info"),
     "backup": ("النسخ الاحتياطي", "Backup"),
-    "adb_tasks": ("مهام ADB", "ADB tasks"),
-    "maintenance": ("إصلاح الإقلاع", "Bootloop repair"),
     "mtk_flash": ("تفليش MTK", "MTK flash"),
     "logs": ("السجل", "Logs"),
     "connect_hint": ("وصّل الهاتف بكابل USB.", "Connect the phone with a USB cable."),
     "device_info_hint": ("لا توجد معلومات للجهاز بعد.", "No device information yet."),
     "mtk_flash_hint": ("اختر ملف scatter من مجلد الفيرموير.",
                        "Pick the scatter file in the firmware folder."),
+    # Window
+    "app_subtitle": ("أداة صيانة الهواتف الاحترافية", "Professional Mobile Service Tool"),
+    "ready": ("جاهز للعمل", "Ready to Serve"),
+    "working": ("عملية جارية…", "Working…"),
+    "version": ("الإصدار", "Version"),
+    "tools": ("الأدوات", "Tools"),
+    "stop": ("إيقاف", "STOP"),
+    "auto": ("تلقائي", "AUTO"),
+    "scan_done": ("نتيجة فحص المنافذ", "Port scan"),
+    "cannot_stop": ("لا يمكن إيقاف هذه العملية الآن. انتظر انتهاءها ولا تفصل الهاتف.",
+                    "This operation can't be stopped now. Let it finish and keep the phone "
+                    "connected."),
+    "connect_title": ("وصّل هاتفك", "Connect Your Device"),
+    "connect_steps": ("بانتظار توصيل الهاتف…\nفعّل تصحيح USB من خيارات المطوّر\n"
+                      "المدعوم: ADB / MTP / Fastboot / MediaTek",
+                      "Waiting for device connection…\nPlease enable USB debugging mode\n"
+                      "Supported: ADB / MTP / Fastboot / MediaTek"),
+    "console": ("سجل العمليات", "Operation Console"),
+    "clear_log": ("مسح السجل", "Clear Log"),
+    "yes": ("نعم", "Yes"),
+    "no": ("لا", "No"),
+    "ask_reboot": ("سيُعاد تشغيل الهاتف. هل تتابع؟", "The phone will restart. Continue?"),
+    "ask_recovery": ("سيُعاد تشغيل الهاتف إلى وضع Recovery. هل تتابع؟",
+                     "The phone will restart to recovery mode. Continue?"),
+    "declined": ("أُلغيت", "Cancelled"),
+    "driver": ("التعريف", "Driver"),
+    "driver_missing": ("تعريف ناقص أو لا يعمل", "Driver missing or not working"),
+    "driver_unknown": ("لم يتعرف ويندوز على تعريف هذا الجهاز",
+                       "Windows reports no driver for this device"),
+    "driver_error": ("تعذّر فحص التعريف", "Could not check the driver"),
+    "spd_selected": ("SPD: تعمل أدوات ADB وMTP وFastboot. النسخ والتفليش بوضع التنزيل غير "
+                     "متوفرين بعد.",
+                     "SPD: the ADB, MTP and Fastboot tools work. Backup and flashing in "
+                     "download mode are not available yet."),
     # Connection
     "device_connected": ("تم توصيل جهاز", "Device connected"),
     "device_disconnected": ("تم فصل جهاز", "Device disconnected"),
@@ -23,20 +55,48 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "mode_mtk_preloader": ("ميدياتك Preloader", "MediaTek Preloader"),
     "mode_spd_download": ("وضع تنزيل SPD", "SPD download mode"),
     "mode_qualcomm_edl": ("وضع Qualcomm EDL", "Qualcomm EDL"),
+    "mode_mtp": ("وضع MTP", "MTP mode"),
     "mode_samsung_download": ("وضع تنزيل سامسونج", "Samsung download mode"),
     "usb_error": ("تعذّر فحص منافذ USB", "Could not scan USB"),
+    "auto_connect": ("اتصال تلقائي: اقرأ معلومات الهاتف فور توصيله",
+                     "Auto-connect: read the phone as soon as it is plugged in"),
+    "auto_hint": ("هاتف ميدياتك المطفأ يدخل وضع BROM أو Preloader، ويبقى فيه بعد القراءة. "
+                  "لإعادته إلى أندرويد اضغط زر التشغيل مطولًا.",
+                  "A powered-off MediaTek phone enters BROM or Preloader mode and stays "
+                  "there after the read. Hold the power key to start Android again."),
+    "waiting_device": ("بانتظار توصيل الهاتف…", "Waiting for device…"),
+    "auto_mtk_reading": (
+        "جارٍ قراءة المعالج… إن لم يستجب الهاتف فافصل الكابل وأعد توصيله، والبرنامج ينتظره.",
+        "Reading the chip… If the phone does not answer, unplug it and plug it in again; "
+        "the program is waiting for it."),
+    "hwcode": ("رمز المعالج", "HW code"),
+    "loader_files": ("ملفات التوافق المختارة", "Loader files chosen"),
+    "loader_error": ("ملفات التوافق", "Loader files"),
+    "loader_none": ("لا يوجد ملف DA لهذا المعالج. أضفه إلى مجلد loaders أو اختره يدويًا "
+                    "من الإعدادات",
+                    "No DA file for this chip. Add it to the loaders folder or pick it in "
+                    "the settings"),
+    "loader_index": ("ملف الفهرس compatibility.json فيه خطأ",
+                     "compatibility.json is not valid"),
+    "loader_ambiguous": ("لهذا المعالج ملفات لأكثر من موديل. اختر الملف يدويًا من الإعدادات",
+                         "Files for several models fit this chip. Pick them in the settings"),
+    "loader_damaged": ("ملفات التوافق ناقصة أو تالفة", "Loader files are missing or damaged"),
+    "loader_unsupported": ("ملف DA لا يدعم هذا المعالج", "The DA does not support this chip"),
     # Settings
     "settings": ("الإعدادات", "Settings"),
     "mtk_files": ("ملفات ميدياتك", "MediaTek files"),
-    "files_hint": ("جهّز هذه الملفات بنفسك، فالبرنامج لا يتضمنها. ملف preloader اختياري، "
-                   "ويلزم غالبًا في وضع BROM.",
-                   "Supply these yourself; the program does not include them. The "
-                   "preloader is optional, but BROM mode often needs it."),
+    "files_hint": ("اتركها على «تلقائي» ليختار البرنامج الملف حسب معالج الهاتف من مجلد "
+                   "loaders. الاختيار اليدوي يتجاوز ذلك لكل هاتف حتى تزيله. جهّز الملفات "
+                   "بنفسك، فالبرنامج لا يتضمنها.",
+                   "Leave these on automatic to have the file chosen by the phone's chip "
+                   "from the loaders folder. A manual choice overrides that for every phone "
+                   "until you clear it. Supply the files yourself; none are included."),
+    "open_loaders": ("فتح مجلد loaders", "Open the loaders folder"),
     "da_file": ("ملف DA", "DA file"),
     "preloader_file": ("ملف preloader", "Preloader file"),
-    "pick_file": ("اختيار…", "Pick…"),
+    "pick_file": ("اختيار يدوي…", "Pick manually…"),
     "clear_file": ("إزالة", "Clear"),
-    "file_not_set": ("لم يُحدَّد", "Not set"),
+    "file_not_set": ("تلقائي حسب معالج الهاتف", "Automatic, by the phone's chip"),
     "file_missing": ("الملف غير موجود", "file not found"),
     "language": ("اللغة", "Language"),
     "language_hint": ("تتغير اللغة عند تشغيل البرنامج من جديد.",
@@ -62,8 +122,15 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "unexpected_error": ("خطأ غير متوقع (التفاصيل في تقرير الدعم)",
                          "Unexpected error (details are in the support report)"),
     # Device information
-    "read_info": ("قراءة المعلومات", "Read device info"),
-    "wait_mtk": ("انتظار هاتف ميدياتك مطفأ", "Wait for a powered-off MediaTek phone"),
+    "read_info": ("قراءة المعلومات (ADB)", "Read Info (ADB)"),
+    "read_mtp": ("قراءة المعلومات (MTP)", "Read Info (MTP)"),
+    "wait_mtk": ("قراءة المعالج (هاتف مطفأ)", "Read Info (MTK, phone off)"),
+    "battery_info": ("معلومات البطارية", "Battery Info"),
+    "reboot_system": ("إعادة تشغيل النظام", "Reboot System"),
+    "reboot_recovery": ("إعادة التشغيل إلى Recovery", "Reboot Recovery (ADB)"),
+    "tools_hint": ("تظهر النتائج في مربع الاتصال. إعادة التشغيل تعمل في وضع ADB وFastboot.",
+                   "Results appear in the Connection box. The reboots work in ADB and "
+                   "Fastboot mode."),
     "wait_hint": ("البرنامج ينتظر الهاتف (حتى ٣ دقائق)…\n"
                   "١. أطفئ الهاتف وافصل الكابل.\n"
                   "٢. اضغط مطولًا رفع الصوت + خفض الصوت.\n"
@@ -75,6 +142,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "cancel": ("إلغاء", "Cancel"),
     "reading": ("جارٍ القراءة…", "Reading…"),
     "detected_mode": ("الوضع", "Mode"),
+    "usb": ("معرّف USB", "USB ID"),
     "brand": ("الشركة", "Brand"),
     "model": ("الطراز", "Model"),
     "android_version": ("إصدار أندرويد", "Android version"),
@@ -91,6 +159,12 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "status_none": ("لا يوجد جهاز ADB.", "No ADB device."),
     "status_several": ("أكثر من جهاز ADB متصل. اترك هاتفًا واحدًا فقط.",
                        "Several ADB devices are connected. Leave only one."),
+    "status_mtp_none": (
+        "لا يوجد هاتف بوضع MTP. افتح قفل الشاشة واختر «نقل الملفات» من إشعار USB.",
+        "No phone in MTP mode. Unlock the screen and choose File transfer in the USB "
+        "notification."),
+    "status_mtp_several": ("أكثر من جهاز MTP متصل. اترك هاتفًا واحدًا فقط.",
+                           "Several MTP devices are connected. Leave only one."),
     "status_error": ("تعذّرت قراءة معلومات الجهاز.", "Could not read the device."),
     "status_cancelled": ("أُلغي الانتظار.", "Waiting was cancelled."),
     "status_timeout": ("انتهت مهلة الاتصال بالجهاز.", "The device did not answer in time."),
@@ -121,31 +195,11 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "col_name": ("القسم", "Partition"),
     "col_size": ("الحجم", "Size"),
     "col_start": ("العنوان", "Address"),
-    # ADB tasks
-    "adb_tasks_hint": (
-        "مهام فحص لهاتف يعمل ومفعّل عليه تصحيح USB. تُقرأ الأزرار من ملف المهام، "
-        "ولا يقبل الملف إلا أوامر الفحص وإعادة التشغيل.",
-        "Checks for a running phone with USB debugging on. The buttons come from the "
-        "tasks file, which accepts only diagnostic and restart commands."),
-    "tasks_reload": ("تحديث المهام", "Reload tasks"),
-    "tasks_open": ("فتح ملف المهام", "Open tasks file"),
-    "tasks_error": ("تعذّرت قراءة ملف المهام", "Could not read the tasks file"),
-    "task_confirm_title": ("تأكيد تنفيذ المهمة", "Confirm task"),
-    "task_confirm": ("هل تريد تنفيذ هذه المهمة؟", "Run this task?"),
-    "task_run": ("تنفيذ", "Run"),
+    # Tasks
     "task_started": ("جارٍ تنفيذ المهمة", "Running task"),
     "task_ok": ("✔ اكتملت المهمة", "✔ Task finished"),
     "task_failed": ("✖ فشلت المهمة", "✖ Task failed"),
-    # Bootloop repair
-    "maintenance_hint": (
-        "لهاتف ميدياتك يعلق على الشعار. يمسح أقسام البيانات فقط، ولا يمسّ أقسام الهوية "
-        "والإقلاع ولا قفل حساب Google.",
-        "For a MediaTek phone that hangs at its logo. Erases data partitions only; "
-        "identity and boot partitions and the Google account lock are not touched."),
-    "wipe_cache": ("مسح الملفات المؤقتة فقط (cache) — لا يحذف بيانات الزبون",
-                   "Temporary files only (cache) — keeps the customer's data"),
-    "wipe_all": ("إعادة ضبط كاملة (cache + userdata + metadata) — يحذف كل بيانات الزبون",
-                 "Full reset (cache + userdata + metadata) — deletes all customer data"),
+    # Erasing
     "wipe_start": ("مسح…", "Erase…"),
     "wipe_confirm_title": ("تأكيد المسح", "Confirm erasing"),
     "wipe_confirm": ("ستُمسح هذه الأقسام من الهاتف نهائيًا ولا يمكن التراجع:",
@@ -161,6 +215,33 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "wipe_failed": ("✖ فشل المسح", "✖ Erasing failed"),
     "wipe_erased": ("الأقسام الممسوحة", "Erased"),
     "wipe_skipped": ("غير موجودة في هذا الهاتف", "Not on this phone"),
+    # System maintenance
+    "system_maintenance": ("Fastboot والصيانة", "Fastboot & Service"),
+    "system_maintenance_hint": (
+        "اختر المهمة ثم صِل الهاتف، والبرنامج ينتظره. المسح لأقسام البيانات فقط، ولا يمسّ "
+        "أقسام الهوية والإقلاع ولا أقفال الحساب.",
+        "Pick a task, then connect the phone; the program waits for it. Only data "
+        "partitions can be erased, never identity or boot partitions or account locks."),
+    "filter_all": ("الكل", "All"),
+    "platform_mtk": ("MTK", "MTK"),
+    "platform_spd": ("SPD / Unisoc", "SPD / Unisoc"),
+    "platform_adb": ("ADB", "ADB"),
+    "platform_fastboot": ("Fastboot", "Fastboot"),
+    "detected_now": ("الجهاز المكتشف", "Detected device"),
+    "detected_none": ("لا يوجد", "none"),
+    "profiles_error": ("تعذّرت قراءة ملف مهام الصيانة",
+                       "Could not read the maintenance tasks file"),
+    "spd_no_engine": ("محرك SPD غير متوفر في هذه النسخة.",
+                      "The SPD engine is not available in this build."),
+    "engine_missing": ("محرك هذا الوضع غير متوفر في هذه النسخة.",
+                       "The engine for this mode is not available in this build."),
+    "waiting_device": ("بانتظار الجهاز", "Waiting for device"),
+    "status_no_spd": ("لا يوجد هاتف SPD بوضع التنزيل.", "No SPD phone in download mode."),
+    "status_fastboot_none": ("لا يوجد جهاز Fastboot.", "No Fastboot device."),
+    "status_fastboot_several": ("أكثر من جهاز Fastboot متصل. اترك هاتفًا واحدًا فقط.",
+                                "Several Fastboot devices are connected. Leave only one."),
+    "task_input": ("المفتاح أو الرمز (Token) المطلوب لهذا الأمر:",
+                   "The key or token this command needs:"),
     # Flashing
     "pick_scatter": ("اختيار ملف scatter…", "Pick scatter file…"),
     "scatter_error": ("تعذّرت قراءة ملف scatter", "Could not read the scatter file"),
@@ -176,6 +257,18 @@ _STRINGS: dict[str, tuple[str, str]] = {
         "القراءة والنسخ الاحتياطي يعملان.",
         "Writing to the phone is locked in this build until the hardware tests pass. "
         "Reading and backup work."),
+    "firmware_platform": ("معالج الفيرموير", "Firmware chip"),
+    "platform_missing": (
+        "ملف scatter لا يذكر المعالج، فلا يمكن التأكد أنه لهذا الهاتف. التفليش ممنوع.",
+        "The scatter does not name its chip, so it can't be checked against the phone. "
+        "Flashing is blocked."),
+    "chip_unknown": ("تعذّر التعرف على معالج الهاتف. التفليش ممنوع",
+                     "The phone's chip was not recognized. Flashing is blocked"),
+    "chip_mismatch": (
+        "⛔ الفيرموير ليس لهذا الهاتف! معالج الملف {firmware} ومعالج الهاتف {phone}. "
+        "التفليش ممنوع لأنه قد يتلف الجهاز.",
+        "⛔ Wrong firmware for this phone! It is for {firmware}, the phone has {phone}. "
+        "Flashing is blocked because it could brick the phone."),
     "flash_no_engine": ("محرك التفليش غير متوفر في هذه النسخة.",
                         "The flash engine is not available in this build."),
     "flash_skipped": ("أقسام محمية لن تُكتب", "Protected partitions not written"),

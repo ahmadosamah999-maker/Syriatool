@@ -9,9 +9,10 @@ LANGUAGES = ("ar", "en")
 
 @dataclass(frozen=True)
 class Settings:
-    language: str = "ar"
+    language: str = "en"
     da_file: str = ""  # the technician's own DA and preloader; none are shipped
     preloader_file: str = ""
+    auto_connect: bool = False  # read a phone as soon as it is plugged in
 
 
 def load_settings(path: str) -> Settings:
@@ -23,8 +24,8 @@ def load_settings(path: str) -> Settings:
         return Settings()
     if not isinstance(data, dict):
         return Settings()
-    known = {key: data[key] for key in asdict(Settings())
-             if isinstance(data.get(key), str)}
+    known = {key: data[key] for key, default in asdict(Settings()).items()
+             if type(data.get(key)) is type(default)}
     if known.get("language") not in LANGUAGES:
         known.pop("language", None)
     return Settings(**known)

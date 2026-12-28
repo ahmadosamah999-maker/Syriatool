@@ -45,3 +45,25 @@ def test_code_and_payloads_are_not_loaders(tmp_path):
 def test_missing_output_is_an_error(tmp_path):
     with pytest.raises(FileNotFoundError):
         loader_check.find_loaders(str(tmp_path / "nothing"))
+
+
+def test_the_index_and_its_help_may_ship_but_no_file_beside_them(tmp_path):
+    out = build(tmp_path, "_internal/loaders/compatibility.json", "_internal/loaders/README.txt")
+    assert loader_check.find_loaders(out) == []
+    build(tmp_path, "_internal/loaders/MT6765/x.dat", "_internal/loaders/auth_sv5.auth")
+    assert loader_check.find_loaders(out) == [
+        "_internal/loaders/MT6765/x.dat", "_internal/loaders/auth_sv5.auth"]
+
+
+@pytest.mark.parametrize("text, good", [
+    ('{"entries": []}', True), ("", False),
+    ('{"entries": [{"hw_code": "0x766", "da": "x.bin"}]}', False)])
+def test_the_shipped_index_must_be_valid_and_empty(tmp_path, text, good):
+    path = tmp_path / "_internal" / "loaders" / "compatibility.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    assert (loader_check.index_problems(str(tmp_path)) == []) is good
+
+
+def test_a_build_without_the_index_is_a_problem(tmp_path):
+    assert loader_check.index_problems(str(tmp_path))

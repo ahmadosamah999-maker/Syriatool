@@ -2,5 +2,6 @@ Put these files here, from Google's "SDK Platform-Tools for Windows"
 (https://developer.android.com/tools/releases/platform-tools):
 
   adb.exe
+  fastboot.exe  (optional; used by the system maintenance page)
   AdbWinApi.dll
   AdbWinUsbApi.dll

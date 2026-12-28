@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 import sryatool
+from sryatool.core.loaders import INDEX_NAME, ensure_folder
 from sryatool.core.logbus import LogBus
 from sryatool.core.support import (
     SessionLog,
@@ -18,34 +19,45 @@ from sryatool.core.support import (
     write_text,
 )
 from sryatool.core.settings import Settings, load_settings, save_settings
-from sryatool.detect.monitor import UsbMonitor
+from sryatool.detect.monitor import Connected, UsbMonitor
+from sryatool.detect.pnp import PnpDevices
+from sryatool.core.types import DeviceMode
 from sryatool.engines.adb_engine import AdbEngine
+from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
+from sryatool.engines.mtp_engine import MtpEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import is_rtl, set_language, tr
-from sryatool.ui.theme import STYLESHEET
+from sryatool.ui.theme import RTL_EXTRA, STYLESHEET
 
 POLL_INTERVAL_MS = 1000
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json")
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
-TASKS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "adb_tasks.json")
+LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def _adb_path() -> str:
-    bundled = os.path.join(BUNDLE_DIR, "vendor", "adb", "adb.exe")
-    return bundled if os.path.isfile(bundled) else "adb"
+PROFILES_PATH = os.path.join(BUNDLE_DIR, "config", "maintenance_profiles.json")
+
+
+def _tool_path(name: str) -> str:
+    """Google's adb or fastboot: the bundled one, else whatever is on PATH."""
+    bundled = os.path.join(BUNDLE_DIR, "vendor", "adb", f"{name}.exe")
+    return bundled if os.path.isfile(bundled) else name
 
 
 def _mtk_files(settings: Settings) -> tuple[str, str]:
-    """DA and preloader: from the settings, else from the environment."""
+    """DA and preloader picked by hand: in the settings, else in the environment.
+
+    Without a DA, mtk_runner chooses the files by the phone's chip.
+    """
     return (settings.da_file or os.environ.get("SRYATOOL_DA", ""),
             settings.preloader_file or os.environ.get("SRYATOOL_PRELOADER", ""))
 
@@ -59,17 +71,18 @@ def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     return MtkBackend(
         command, SESSION_DIR, loader=loader, preloader=preloader,
         allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
-        trace=trace)
+        trace=trace, loaders=os.path.join(LOADERS_DIR, INDEX_NAME))
 
 
 def _setup_facts(engines, settings: Settings) -> dict[str, str]:
     """What support asks first; file paths may name a customer, so only yes or no."""
     loader, preloader = _mtk_files(settings)
     checks = {
-        "adb bundled": _adb_path() != "adb",
+        "adb bundled": _tool_path("adb") != "adb",
+        "fastboot bundled": _tool_path("fastboot") != "fastboot",
         "Flash engine": engines.mtk is not None,
-        "DA file set": os.path.isfile(loader),
-        "Preloader file set": os.path.isfile(preloader),
+        "DA file picked by hand": os.path.isfile(loader),
+        "Preloader file picked by hand": os.path.isfile(preloader),
         "Writing enabled": os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
     }
     return {name: "yes" if value else "no" for name, value in checks.items()}
@@ -119,6 +132,15 @@ def _self_check(app, window, folder: str) -> int:
         window.goto(name)
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
+    # The look at work, with nothing connected: sample lines and an open question.
+    window.goto("device_info")
+    window.handle_event(Connected(DeviceMode.ADB, 0x04E8, 0x6860))
+    window.connection.work.append("Read Info (ADB)\nBrand: samsung\nModel: SM-A145F\n"
+                                  "Android version: 14\nBattery: 84%")
+    window.connection.progress.setValue(100)
+    window.console.ask(tr("ask_reboot"), lambda: None)
+    app.processEvents()
+    saved.append(window.grab().save(os.path.join(folder, "sample.png")))
     write_text(os.path.join(folder, "support.txt"), window.page("logs").make_report())
     return 0 if all(saved) and not app.windowIcon().isNull() else 1
 
@@ -128,7 +150,7 @@ def main() -> int:
     set_language(settings.language)
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(ICON_PATH))
-    app.setStyleSheet(STYLESHEET)
+    app.setStyleSheet(STYLESHEET + (RTL_EXTRA if is_rtl() else ""))
     app.setLayoutDirection(  # dialogs included
         Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
 
@@ -139,9 +161,17 @@ def main() -> int:
     install_crash_hooks(
         session_log, lambda error: logbus.log(f"{tr('unexpected_error')}: {error}"))
     log_native_crashes(session_log)
+    try:
+        ensure_folder(LOADERS_DIR, os.path.join(BUNDLE_DIR, "loaders"))
+    except OSError as exc:
+        logbus.log(f"{tr('loader_error')}: {exc}")
     mtk = _mtk_backend(settings, session_log.write)
+    devices = PnpDevices() if sys.platform == "win32" else None
     engines = SimpleNamespace(
-        adb=AdbEngine(_adb_path()), mtk=None if mtk is None else MtkEngine(mtk))
+        adb=AdbEngine(_tool_path("adb")), mtk=None if mtk is None else MtkEngine(mtk),
+        fastboot=FastbootEngine(_tool_path("fastboot")),
+        mtp=None if devices is None else MtpEngine(devices),
+        spd=None)  # no backend can talk to an SPD phone yet; see spd_engine
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings
@@ -159,8 +189,9 @@ def main() -> int:
     window = MainWindow(
         engines=engines, monitor=monitor, logbus=logbus,
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
-        settings=settings, on_settings=apply_settings)
-    window.page("adb_tasks").load(TASKS_PATH)
+        settings=settings, on_settings=apply_settings, devices=devices)
+    window.page("system_maintenance").load(PROFILES_PATH)
+    window.page("settings").loaders_dir = LOADERS_DIR
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

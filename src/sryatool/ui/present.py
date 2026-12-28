@@ -2,6 +2,7 @@
 
 import os
 import re
+import time
 from datetime import datetime
 
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
@@ -10,6 +11,7 @@ from sryatool.scatter.parser import is_protected
 from sryatool.ui.strings import tr
 
 MTK_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER)
+BRANDS = ("Samsung", "Tecno", "Infinix")  # the phones this version is for
 # Audio, HID, printer, storage, hub, smart card, video, wireless: never a phone
 # we serve unless its ids or another interface say so.
 _PERIPHERAL_CLASSES = frozenset({0x01, 0x03, 0x07, 0x08, 0x09, 0x0B, 0x0E, 0xE0})
@@ -71,6 +73,45 @@ class DevicePresence:
         return None if target is None else target[0]
 
 
+class AutoConnect:
+    """Decides when to read a phone without being asked. Knows time, not Qt."""
+
+    RETRY_AFTER = 3  # seconds, while the phone shows its "Allow USB debugging?" box
+    MAX_RETRIES = 20
+    SETTLE = 15  # after a read the phone runs the DA and may reappear with other ids
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self.enabled = False
+        self._retry_at: float | None = None
+        self._retries = 0
+        self._quiet_until = 0.0
+
+    def should_read(self, mode: DeviceMode | None, changed: bool) -> bool:
+        """``changed``: the phone just appeared or switched mode. Ask regularly."""
+        if changed:
+            self._retry_at, self._retries = None, 0
+        if not self.enabled:
+            return False
+        if mode in MTK_MODES:
+            return changed and self._clock() >= self._quiet_until
+        if mode is DeviceMode.ADB:
+            return changed or (self._retry_at is not None
+                               and self._clock() >= self._retry_at)
+        return False
+
+    def finished(self, info: DeviceInfo) -> None:
+        """Tell the outcome of a read."""
+        status = info.extra.get("status")
+        self._retry_at = None
+        if status in ("unauthorized", "offline"):
+            if self._retries < self.MAX_RETRIES:
+                self._retries += 1
+                self._retry_at = self._clock() + self.RETRY_AFTER
+        elif status is None and info.mode in MTK_MODES:
+            self._quiet_until = self._clock() + self.SETTLE
+
+
 class EventFilter:
     """Keep devices the UI should not mention out of the monitor's events.
 
@@ -114,6 +155,27 @@ def engine_for(mode: DeviceMode | None, engines):
     return None
 
 
+def driver_lines(devices) -> list[tuple[bool, str]]:
+    """(working, text) for each driver of a phone that was just connected."""
+    lines = []
+    for device in devices:
+        name = device.name or device.kind or device.ids
+        if device.working:
+            text = f"{tr('driver')}: {name} — {device.provider} {device.version}"
+            line = (True, text.rstrip(" —"))
+        else:
+            line = (False, f"{tr('driver_missing')}: {name} (USB {device.ids})")
+        if line not in lines:
+            lines.append(line)
+    return lines or [(False, tr("driver_unknown"))]
+
+
+def brand_of(info: DeviceInfo) -> str | None:
+    """Which of ``BRANDS`` made the phone, or None."""
+    text = f"{info.brand or ''} {info.model or ''}".lower()
+    return next((brand for brand in BRANDS if brand.lower() in text), None)
+
+
 def info_lines(info: DeviceInfo) -> list[str]:
     """The lines to show for ``info``; only fields its mode can expose."""
     status = info.extra.get("status")
@@ -129,9 +191,14 @@ def info_lines(info: DeviceInfo) -> list[str]:
             ("imei", info.imei),
         ]
         return [f"{tr(key)}: {value or '—'}" for key, value in fields]
+    if info.mode is DeviceMode.MTP:
+        fields = [("brand", info.brand), ("model", info.model), ("usb", info.extra.get("usb"))]
+        return [f"{tr(key)}: {value or '—'}" for key, value in fields]
     lines = [f"{tr('chipset')}: {info.chipset or '—'}",
              f"{tr('storage')}: {info.storage or '—'}"]
-    return lines + [f"{key}: {value}" for key, value in info.extra.items()]
+    labels = {key: tr(key) for key in ("hwcode", "loader_files", "loader_error")}
+    return lines + [f"{labels.get(key, key)}: {value}"
+                    for key, value in info.extra.items()]
 
 
 def device_report(lines: list[str], now: datetime) -> str:

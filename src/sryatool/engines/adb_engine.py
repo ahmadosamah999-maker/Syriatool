@@ -1,13 +1,11 @@
 """Device information and technician tasks over the adb CLI.
 
-Tasks come from a JSON file that anyone can edit, so the project's limits are
-enforced on its content: only commands matching ``_ALLOWED`` load or run. The list
+Maintenance tasks come from a JSON file that anyone can edit, so the project's limits
+are enforced on commands: only those matching ``_ALLOWED`` run. The list
 holds diagnostics and restarts. It must not grow anything that writes identity
 data (IMEI), marks setup as finished, or removes an account or screen lock.
 """
 
-import json
-import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -20,16 +18,6 @@ _BATTERY_LEVEL = re.compile(r"^\s*level:\s*(\d+)\s*$", re.MULTILINE)
 
 DEFAULT_TASK_TIMEOUT = 15  # seconds for each command
 MAX_TASK_TIMEOUT = 600
-_TASK_FIELDS = {"name", "description", "commands", "timeout"}
-_DEFAULT_TASKS = {"tasks": [
-    {"name": "معلومات البطارية",
-     "description": "قراءة حالة البطارية ونسبة الشحن والحرارة.",
-     "commands": ["shell dumpsys battery"], "timeout": 15},
-    {"name": "إعادة تشغيل الجهاز",
-     "description": "إعادة تشغيل الهاتف بشكل عادي.",
-     "commands": ["reboot"], "timeout": 30},
-]}
-
 # Matched against the whole command. The phone's shell interprets what follows
 # "shell", so arguments are spelled out: "dumpsys battery" reads, but
 # "dumpsys battery set ..." writes.
@@ -56,6 +44,11 @@ class AdbTask:
     timeout: float = DEFAULT_TASK_TIMEOUT
 
 
+READ_BATTERY = ("shell", "dumpsys", "battery")
+REBOOT_SYSTEM = ("reboot",)  # fastboot accepts both reboots too
+REBOOT_RECOVERY = ("reboot", "recovery")
+
+
 @dataclass
 class TaskResult:
     ok: bool
@@ -67,54 +60,6 @@ class TaskResult:
 def is_allowed(command: tuple[str, ...]) -> bool:
     text = " ".join(command)
     return any(pattern.fullmatch(text) for pattern in _ALLOWED)
-
-
-def ensure_tasks_file(path: str) -> None:
-    """Create the tasks file with the default tasks, unless there is one."""
-    if os.path.dirname(path):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-    try:
-        with open(path, "x", encoding="utf-8") as handle:
-            json.dump(_DEFAULT_TASKS, handle, ensure_ascii=False, indent=2)
-    except FileExistsError:
-        pass
-
-
-def load_tasks(path: str) -> list[AdbTask]:
-    """Read the tasks file; OSError or ValueError if any of it is unusable."""
-    with open(path, encoding="utf-8-sig") as handle:  # Notepad may add a BOM
-        data = json.load(handle)
-    entries = data.get("tasks") if isinstance(data, dict) else None
-    if not isinstance(entries, list):
-        raise ValueError('expected {"tasks": [...]}')
-    return [_to_task(number, entry) for number, entry in enumerate(entries, start=1)]
-
-
-def _to_task(number: int, entry) -> AdbTask:
-    def check(good: bool, problem: str) -> None:
-        if not good:
-            raise ValueError(f"task {number}: {problem}")
-
-    check(isinstance(entry, dict), "must be an object")
-    unknown = sorted(set(entry) - _TASK_FIELDS)
-    check(not unknown, f"unknown field: {', '.join(unknown)}")
-    name, description = entry.get("name"), entry.get("description", "")
-    check(isinstance(name, str) and bool(name.strip()), "name is missing")
-    check(isinstance(description, str), "description must be text")
-    lines = entry.get("commands")
-    check(isinstance(lines, list) and bool(lines)
-          and all(isinstance(line, str) for line in lines),
-          "commands must be a list of texts")
-    timeout = entry.get("timeout", DEFAULT_TASK_TIMEOUT)
-    check(type(timeout) in (int, float) and 0 < timeout <= MAX_TASK_TIMEOUT,
-          f"timeout must be 1 to {MAX_TASK_TIMEOUT} seconds")
-    commands = []
-    for line in lines:
-        words = line.split()
-        command = tuple(words[1:] if words[:1] == ["adb"] else words)
-        check(is_allowed(command), f"command not allowed: {line!r}")
-        commands.append(command)
-    return AdbTask(name.strip(), description.strip(), tuple(commands), timeout)
 
 
 class AdbEngine:
@@ -143,6 +88,13 @@ class AdbEngine:
             if state in result.stderr:
                 return state
         return "none"
+
+    def status(self) -> str:
+        """Like ``state``, but "several" if more than one phone is connected."""
+        try:
+            return self._only_device()[1]
+        except subprocess.TimeoutExpired:
+            return "none"
 
     def read_info(self) -> DeviceInfo:
         """Read device details; ``extra["status"]`` is set if they can't be read."""

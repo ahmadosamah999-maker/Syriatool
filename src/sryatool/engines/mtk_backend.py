@@ -20,6 +20,7 @@ Erasing is limited to ``SAFE_WIPE_PARTITIONS`` here as well as in the engine.
 import contextlib
 import hashlib
 import importlib.util
+import json
 import os
 import re
 import struct
@@ -30,8 +31,10 @@ import threading
 import zlib
 from dataclasses import dataclass
 
+from sryatool.core.chips import platforms_of
 from sryatool.engines.mtk_engine import ReadCancelled, unsafe_to_wipe
 from sryatool.scatter.parser import is_protected
+from sryatool.ui.strings import tr
 
 READ_TIMEOUT = 2 * 60 * 60  # seconds; large partitions are slow
 INFO_TIMEOUT = 3 * 60  # mtkclient waits for a device for as long as we let it
@@ -42,12 +45,24 @@ _SPARSE_MAGIC = b"\x3a\xff\x26\xed"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _CPU = re.compile(r"CPU:\s*(MT\d+[^\s(]*)")
 _HWCODE = re.compile(r"HW code:\s*(0x[0-9A-Fa-f]+)")
+# Printed by sryatool.mtk_runner.
+_FILES = re.compile(r"^SryaTool files: (.+)$", re.MULTILINE)
+_LOADER_ERROR = re.compile(r"^SryaTool error: (\w+)\|(.*)$", re.MULTILINE)
 _CHUNK = 1024 * 1024
 _SAMPLE = 1024 * 1024  # a multiple of any sector size
+_SOURCE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 class MtkError(RuntimeError):
     pass
+
+
+class LoaderProblem(MtkError):
+    """The phone answered, but there is no usable DA for it."""
+
+    def __init__(self, message: str, log: str):
+        super().__init__(message)
+        self.log = log
 
 
 @dataclass(frozen=True)
@@ -113,7 +128,7 @@ def default_command() -> list[str] | None:
         return [exe] if os.path.isfile(exe) else None
     if importlib.util.find_spec("mtkclient") is None:
         return None
-    return [sys.executable, "-m", "mtkclient.mtk"]
+    return [sys.executable, "-m", "sryatool.mtk_runner"]
 
 
 class MtkBackend:
@@ -121,11 +136,13 @@ class MtkBackend:
 
     def __init__(self, command: list[str], work_dir: str, loader: str | None = None,
                  preloader: str | None = None, allow_write: bool = False,
-                 run=None, trace=lambda text: None):
+                 run=None, trace=lambda text: None, loaders: str | None = None):
         self._command = list(command)
         # mtkclient keeps its session state relative to where it runs.
         self._work_dir = os.path.abspath(work_dir)
         self.set_files(loader, preloader)
+        self._loaders = loaders  # the index mtk_runner chooses from, if no loader is set
+        self._model: str | None = None
         self._allow_write = allow_write
         self._run = run or self._run_process
         self._lock = threading.Lock()  # guards the three below
@@ -135,19 +152,39 @@ class MtkBackend:
         self._trace = trace  # gets every command and its full output
 
     def read_info(self) -> dict:
-        """Read-only. ``chipset`` comes from the log and may be None."""
-        with self._cancellable():
-            layout, log = self._read_layout()
-        cpu, hwcode = _CPU.search(log), _HWCODE.search(log)
-        # A heuristic, not a device report: UFS uses 4096-byte sectors, eMMC 512.
-        kind = "UFS" if layout.sector_size == 4096 else "eMMC"
-        info = {
-            "chipset": cpu.group(1) if cpu else None,
-            "storage": f"{kind} (inferred) {layout.disk_size / 1024 ** 3:.1f} GiB",
-        }
-        if hwcode:
-            info["hwcode"] = hwcode.group(1)
+        """Read-only. ``chipset`` may be None, and ``hwcode`` absent.
+
+        A phone with no usable DA still tells its chip: then ``loader_error`` is set.
+        """
+        try:
+            with self._cancellable():
+                layout, log = self._read_layout()
+        except LoaderProblem as exc:
+            return {**_chip(exc.log, {}), "storage": None, "loader_error": str(exc)}
+        state = self._session_state()
+        kind = {"emmc": "eMMC", "ufs": "UFS"}.get(str(state.get("flashtype")).lower())
+        if kind is None:
+            # A heuristic: UFS uses 4096-byte sectors, eMMC 512.
+            kind = f"{'UFS' if layout.sector_size == 4096 else 'eMMC'} (inferred)"
+        info = {**_chip(log, state),
+                "storage": f"{kind} {layout.disk_size / 1024 ** 3:.1f} GiB"}
+        files = _FILES.search(log)
+        if files:
+            info["loader_files"] = files.group(1).strip()
         return info
+
+    def _session_state(self) -> dict:
+        """What mtk keeps about the phone between commands; {} if unreadable.
+
+        A continued session does not log the chip again, but it is in here. After a
+        successful command this is always about the phone that answered.
+        """
+        try:
+            with open(os.path.join(self._work_dir, ".state"), encoding="utf-8") as handle:
+                state = json.load(handle)
+        except (OSError, ValueError):
+            return {}
+        return state if isinstance(state, dict) else {}
 
     def list_partitions(self) -> dict[str, tuple[int, int]]:
         """Read-only: name -> (start, size) of what ``read_partition`` accepts."""
@@ -243,7 +280,8 @@ class MtkBackend:
         Erases nothing. The engine calls it before the first erase.
         """
         self._require_erasable(names)
-        layout, _log = self._read_layout()
+        with self._cancellable():
+            layout, _log = self._read_layout()
         return [name for name in names if name in layout.partitions]
 
     def erase_partition(self, name: str, progress_cb) -> bool:
@@ -295,6 +333,7 @@ class MtkBackend:
             with contextlib.suppress(OSError):
                 os.unlink(os.path.join(self._work_dir, ".state"))
             raise
+        self._model = None  # it described this phone, not the next one
         problem = "mtk saved no GPT file"
         for path in self._saved_tables():
             with open(path, "rb") as handle:
@@ -326,8 +365,12 @@ class MtkBackend:
         self._files = [(option, os.path.abspath(path)) for option, path in
                        (("--loader", loader), ("--preloader", preloader)) if path]
 
+    def set_model(self, model: str | None) -> None:
+        """The model of the phone expected next, to choose between files for one chip."""
+        self._model = model
+
     def cancel_read(self) -> None:
-        """Stop ``read_info`` or ``list_partitions``. Backups and writes are never stopped."""
+        """Stop waiting for a phone. Backups, writes and erases are never stopped."""
         with self._lock:
             if self._reading:
                 self._cancelled = True
@@ -356,6 +399,19 @@ class MtkBackend:
                     self._process = None
         return subprocess.CompletedProcess(argv, process.returncode, output)
 
+    def _environment(self) -> dict[str, str]:
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        for name, value in (("SRYATOOL_LOADERS", self._loaders),
+                            ("SRYATOOL_MODEL", self._model)):
+            env.pop(name, None)
+            if value:
+                env[name] = value
+        if not getattr(sys, "frozen", False):
+            # mtk runs in another folder, where a relative PYTHONPATH finds nothing.
+            env["PYTHONPATH"] = os.pathsep.join(
+                [_SOURCE_DIR, *filter(None, [os.environ.get("PYTHONPATH")])])
+        return env
+
     def _mtk(self, args: list[str], timeout: float) -> str:
         for _option, path in self._files:
             if not os.path.isfile(path):
@@ -371,8 +427,7 @@ class MtkBackend:
                 stderr=subprocess.STDOUT,
                 encoding="utf-8",
                 errors="replace",
-                env={**os.environ, "PYTHONIOENCODING": "utf-8",
-                     "PYTHONUNBUFFERED": "1"},
+                env=self._environment(),
                 timeout=timeout,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
@@ -386,9 +441,24 @@ class MtkBackend:
                 "reconnect the phone in BROM/Preloader mode") from exc
         self._trace(f"{result.stdout or ''}\n(exit code {result.returncode})")
         if result.returncode != 0:
+            problem = _LOADER_ERROR.search(result.stdout or "")
+            if problem:
+                raise LoaderProblem(
+                    f"{tr('loader_' + problem.group(1))}: {problem.group(2).strip()}",
+                    result.stdout)
             raise MtkError(
                 f"mtk {args[0]} exited with {result.returncode}\n{_tail(result.stdout)}")
         return result.stdout or ""
+
+
+def _chip(log: str, state: dict) -> dict:
+    """"chipset" and, if known, "hwcode", from the log or else the session state."""
+    cpu, logged = _CPU.search(log), _HWCODE.search(log)
+    code = int(logged.group(1), 16) if logged else state.get("hwcode")
+    if type(code) is not int:
+        return {"chipset": cpu.group(1) if cpu else None}
+    names = "/".join(platforms_of(code)) or None
+    return {"chipset": cpu.group(1) if cpu else names, "hwcode": f"{code:#x}"}
 
 
 def _cli_path(path: str) -> str:

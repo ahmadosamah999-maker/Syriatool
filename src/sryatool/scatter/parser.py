@@ -1,9 +1,11 @@
 """MediaTek scatter file parsing, protected partitions and image checks."""
 
 import os
+import re
 
 import yaml
 
+from sryatool.core.chips import normalize_platform
 from sryatool.core.types import Partition
 
 # lk, sboot, tee, md1img etc. are deliberately unguarded: official firmware must flash them.
@@ -11,12 +13,18 @@ PROTECTED_PARTITIONS: frozenset[str] = frozenset({
     "preloader", "nvram", "nvdata", "protect1",
     "protect2", "nvcfg", "proinfo", "seccfg",
 })
+SPD_PROTECTED_PARTITIONS: frozenset[str] = frozenset({
+    "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv",
+})
 
 # A name starting with one of these is guarded ("protect" covers protect1,
 # protect_f, protect_s, ...). Over-matching only asks for the dead-boot opt-in.
 _PROTECTED_BASES = (
     "preloader", "protect", "nvram", "nvdata", "nvcfg", "proinfo", "seccfg",
 )
+# Anywhere in the name: Unisoc phones have variants such as l_fixnv1_a and nr_fixnv1.
+# No other platform uses these names, so they are guarded everywhere.
+_SPD_BASES = ("splloader", "fixnv", "runtimenv", "prodnv")
 _SLOT_SUFFIXES = ("_a", "_b", "_c")
 _ALIASES = {"pro_info": "proinfo"}
 _REQUIRED_FIELDS = (
@@ -24,13 +32,22 @@ _REQUIRED_FIELDS = (
 )
 # The only "-" lines, besides partition markers, expected before the layout.
 _HEADER_ITEMS = ("- general", "- config_version")
+_PLATFORM_LINE = re.compile(r"^[ \t]*(?:-[ \t]*)?platform[ \t]*:(.*)$", re.MULTILINE)
 
 
-def is_protected(name: str) -> bool:
-    """True if the partition holds bootloader or identity data."""
+def is_protected(name: str, platform: str = "mtk") -> bool:
+    """True if the partition holds bootloader or identity data.
+
+    ``platform`` ("mtk" or "spd") only matters for uboot: old MediaTek scatters call
+    lk that, and official firmware must flash it.
+    """
     base = name.strip().lower()
     if base.endswith(_SLOT_SUFFIXES):
         base = base[:-2]
+    if any(part in base for part in _SPD_BASES):
+        return True
+    if platform == "spd" and base.startswith("uboot"):
+        return True
     return _ALIASES.get(base, base).startswith(_PROTECTED_BASES)
 
 
@@ -53,6 +70,17 @@ def parse_scatter(text: str) -> list[Partition]:
     if not partitions:
         raise ValueError("no partitions found in scatter file")
     return partitions
+
+
+def parse_platform(text: str) -> str | None:
+    """The chip the firmware is for, such as "MT6768"; None if the scatter names none.
+
+    Raises ValueError if it names two, since then neither can be trusted.
+    """
+    found = {normalize_platform(value) for value in _PLATFORM_LINE.findall(text)} - {None}
+    if len(found) > 1:
+        raise ValueError(f"the scatter names several platforms: {', '.join(sorted(found))}")
+    return found.pop() if found else None
 
 
 def validate_images(partitions: list[Partition], firmware_dir: str) -> list[str]:

@@ -7,11 +7,10 @@ import sys
 
 from PyInstaller.utils.hooks import collect_all, copy_metadata
 
-sys.path.insert(0, SPECPATH)
-from loader_check import find_loaders
-
 root = os.path.dirname(SPECPATH)
 src = os.path.join(root, "src")
+sys.path[:0] = [SPECPATH, src]
+from loader_check import find_loaders, index_problems
 
 # PySide6 is handled by PyInstaller's own hooks.
 mtk_datas, mtk_binaries, mtk_hidden = collect_all("mtkclient")
@@ -47,16 +46,32 @@ for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
     if not os.path.isfile(path):
         raise SystemExit(f"missing {path} (see packaging/README-drivers.md)")
     vendor.append((path, "vendor/adb"))
+# Next to adb.exe because it loads the same DLLs. Without it the program looks on PATH.
+fastboot = os.path.join(root, "vendor", "adb", "fastboot.exe")
+if os.path.isfile(fastboot):
+    vendor.append((fastboot, "vendor/adb"))
+else:
+    print("WARNING: vendor/adb/fastboot.exe is missing; building without fastboot")
+
+profiles = os.path.join(root, "config", "maintenance_profiles.json")
+if not os.path.isfile(profiles):
+    raise SystemExit(f"missing {profiles}")
+
+# Only these two by name: a builder's own DA files in loaders/ must not be packed.
+index = [(os.path.join(root, "loaders", name), "loaders")
+         for name in ("compatibility.json", "README.txt")]
 
 app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
-    datas=vendor + usb_datas + meta + [(icon, "sryatool/assets")],
+    datas=(vendor + usb_datas + meta + index
+           + [(icon, "sryatool/assets"), (profiles, "config")]),
     binaries=usb_binaries,
     hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )
 mtk = Analysis(
     [os.path.join(SPECPATH, "mtk_cli.py")],
+    pathex=[src],
     datas=mtk_datas,
     binaries=mtk_binaries,
     hiddenimports=mtk_hidden,
@@ -72,7 +87,7 @@ dist = COLLECT(app_exe, app.binaries, app.datas,
         name="SryaTool")
 
 # The filter above relies on mtkclient's current layout, so check the result too.
-loaders = find_loaders(dist.name)
+loaders = find_loaders(dist.name) + index_problems(dist.name)
 if loaders:
     shutil.rmtree(dist.name)  # a tainted build must not be shippable
-    raise SystemExit("BUILD FAILED, loader files were collected:\n" + "\n".join(loaders))
+    raise SystemExit("BUILD FAILED, see packaging/loader_check.py:\n" + "\n".join(loaders))
