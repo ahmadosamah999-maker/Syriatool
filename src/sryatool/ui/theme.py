@@ -21,6 +21,7 @@ QMainWindow, QWidget {{ background: {_BG}; }}
 #Sidebar QPushButton {{
     background: transparent; color: #e9f3f2; border: none; border-radius: 0;
     padding: 13px 20px; font-size: 15px; text-align: right;
+    min-width: 125px;  /* room for the longest label in bold, when checked */
 }}
 #Sidebar QPushButton:hover {{ background: rgba(255, 255, 255, 0.10); }}
 #Sidebar QPushButton:checked {{
