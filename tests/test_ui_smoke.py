@@ -13,9 +13,9 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.core.logbus import LogBus
 from sryatool.core.settings import Settings
-from sryatool.core.types import DeviceInfo, DeviceMode
+from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.detect.monitor import Connected, Disconnected
-from sryatool.engines.mtk_engine import FlashResult
+from sryatool.engines.mtk_engine import BackupResult, FlashResult, ReadCancelled
 from sryatool.scatter.parser import is_protected
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.strings import tr
@@ -45,7 +45,7 @@ def logbus(qapp):
 
 def test_window_builds_and_switches(qapp, fake_engines, fake_monitor, logbus):
     w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
-    for page in ["connect", "device_info", "mtk_flash", "logs", "settings"]:
+    for page in ["connect", "device_info", "backup", "mtk_flash", "logs", "settings"]:
         w.goto(page)
         assert w.current_page_name() == page
     assert w.layoutDirection().name == "RightToLeft"   # Arabic-first
@@ -228,7 +228,7 @@ def test_closing_while_waiting_cancels_then_closes(qapp, fake_monitor, logbus):
 def test_no_wait_button_without_a_flash_engine(qapp, fake_monitor, logbus):
     w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=None),
                    monitor=fake_monitor, logbus=logbus)
-    w.page("device_info").set_flash_busy(False)
+    w.page("device_info").set_device_busy(False)
     assert not w.page("device_info").wait_button.isEnabled()
 
 
@@ -257,3 +257,97 @@ def test_theme_targets_exist(qapp, fake_engines, fake_monitor, logbus):
     assert w.page("mtk_flash").flash_button.objectName() == "Danger"
     assert w.page("device_info").read_button.objectName() == "Primary"
     assert "#Sidebar" in STYLESHEET and "Primary" in STYLESHEET
+
+
+class BackupMtk(WaitingMtk):
+    """Lists its partitions once told to go on; every backup is recorded."""
+
+    def __init__(self):
+        super().__init__()
+        self.backups = []
+        self.go_backup = threading.Event()
+
+    def list_partitions(self):
+        self.go.wait(5)
+        if self.cancelled:
+            raise ReadCancelled("cancelled")
+        return [Partition(name, 0, 1024, i, "", False, None)
+                for i, name in enumerate(("nvram", "boot", "userdata"))]
+
+    def backup(self, partitions, names, out_dir, progress_cb):
+        self.go_backup.wait(5)
+        self.backups.append((names, out_dir))
+        return BackupResult(True, [f"{out_dir}/{name}.bin" for name in names])
+
+
+@pytest.fixture
+def backup_window(qapp, fake_monitor, logbus, tmp_path):
+    mtk = BackupMtk()
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=mtk),
+                   monitor=fake_monitor, logbus=logbus)
+    w.page("backup").set_folder(str(tmp_path))
+    return w, w.page("backup"), mtk
+
+
+def test_backup_page_lists_then_saves_the_selection(backup_window, tmp_path):
+    w, page, mtk = backup_window
+    others = (w.page("device_info").read_button, w.page("device_info").wait_button)
+    assert not page.backup_button.isEnabled()
+
+    page.read_button.click()
+    assert page.waiting and page.read_button.text() == tr("cancel")
+    assert not any(button.isEnabled() for button in others)
+    mtk.go.set()
+    run_until(lambda: not page.busy)
+    assert page.selected_names() == ["nvram", "boot"]  # user data is opt-in
+    assert all(button.isEnabled() for button in others)
+
+    page.backup_button.click()
+    assert page.busy and not page.waiting
+    assert not page.read_button.isEnabled() and not page.backup_button.isEnabled()
+    assert not any(button.isEnabled() for button in others)
+    w.show()
+    w.close()
+    assert w.isVisible()  # never closed while it drives the phone
+    mtk.go_backup.set()
+    run_until(lambda: not page.busy)
+    assert mtk.backups == [(["nvram", "boot"], str(tmp_path))]
+    assert tr("backup_ok") in page.banner.text()
+    assert page.backup_button.isEnabled()
+
+
+def test_backup_page_wait_can_be_cancelled(backup_window):
+    _w, page, _mtk = backup_window
+    page.read_button.click()
+    page.read_button.click()
+    run_until(lambda: not page.busy)
+    assert page.status.text() == tr("status_cancelled")
+    assert page.list.count() == 0 and page.read_button.isEnabled()
+
+
+def test_closing_while_the_backup_page_waits_cancels_then_closes(backup_window):
+    w, page, mtk = backup_window
+    w.show()
+    page.read_button.click()
+    w.close()
+    run_until(lambda: not w.isVisible())
+    assert mtk.cancelled
+
+
+def test_other_operations_lock_the_backup_page(backup_window):
+    w, page, mtk = backup_window
+    w.page("device_info").wait_button.click()
+    assert not page.read_button.isEnabled()
+    mtk.go.set()
+    run_until(lambda: not w.page("device_info").busy)
+    assert page.read_button.isEnabled()
+    w.page("mtk_flash").busy_changed.emit(True)
+    assert not page.read_button.isEnabled()
+
+
+def test_backup_page_without_a_flash_engine(qapp, fake_monitor, logbus):
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=None),
+                   monitor=fake_monitor, logbus=logbus)
+    page = w.page("backup")
+    page.set_device_busy(False)
+    assert not page.read_button.isEnabled() and page.banner.text()

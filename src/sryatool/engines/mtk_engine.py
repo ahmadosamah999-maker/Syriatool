@@ -28,11 +28,15 @@ class MtkBackend(Protocol):
 
     A backend may also offer ``check_writes([(name, path, size), ...])``, which
     raises before anything is written if any of those writes can't be done, and
-    ``cancel_read()``, which makes a ``read_info`` in progress raise ReadCancelled.
+    ``cancel_read()``, which makes a ``read_info`` or ``list_partitions`` in
+    progress raise ReadCancelled.
     """
 
     def read_info(self) -> dict:
         """Return "chipset" and "storage"; other keys end up in ``extra``."""
+
+    def list_partitions(self) -> dict[str, int]:
+        """Return name -> size in bytes of every partition that can be read."""
 
     def read_partition(self, name: str, out_path: str,
                        progress_cb: ProgressCallback) -> None:
@@ -81,8 +85,19 @@ class MtkEngine:
         return info
 
     def cancel_read(self) -> None:
-        """Stop a ``read_info`` in progress; it never affects a backup or a write."""
+        """Stop ``read_info`` or ``list_partitions``; never a backup or a write."""
         self._backend.cancel_read()
+
+    def list_partitions(self) -> list[Partition]:
+        """The phone's own partitions, to pass to ``backup``; raises on failure.
+
+        They carry no image and are not downloadable, so ``flash`` refuses them.
+        ``start`` is not known here and stays 0.
+        """
+        return [Partition(name=name, start=0, size=size, index=index, region="",
+                          is_download=False, file_name=None)
+                for index, (name, size)
+                in enumerate(self._backend.list_partitions().items())]
 
     def plan_flash(self, partitions: list[Partition], selected_names: list[str],
                    allow_protected: bool = False) -> list[Partition]:

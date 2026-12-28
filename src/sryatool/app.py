@@ -114,7 +114,7 @@ def _self_check(app, window, folder: str) -> int:
     """Picture every page, so a build can be checked where nobody can look at it."""
     os.makedirs(folder, exist_ok=True)
     saved = []
-    for name in ("connect", "device_info", "mtk_flash", "logs", "settings"):
+    for name in ("connect", "device_info", "backup", "mtk_flash", "logs", "settings"):
         window.goto(name)
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))

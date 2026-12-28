@@ -14,6 +14,7 @@ return value. Neither the exit code nor the log text is trusted as proof:
 * a write is read back and its first ``len(image)`` bytes compared by SHA-256.
 """
 
+import contextlib
 import hashlib
 import importlib.util
 import os
@@ -114,24 +115,15 @@ class MtkBackend:
         self._allow_write = allow_write
         self._run = run or self._run_process
         self._lock = threading.Lock()  # guards the three below
-        self._process = None  # only while read_info runs
+        self._process = None  # only inside _cancellable
         self._reading = False
         self._cancelled = False
         self._trace = trace  # gets every command and its full output
 
     def read_info(self) -> dict:
         """Read-only. ``chipset`` comes from the log and may be None."""
-        with self._lock:
-            self._reading, self._cancelled = True, False
-        try:
+        with self._cancellable():
             layout, log = self._read_layout()
-        except MtkError as exc:
-            if self._cancelled:
-                raise ReadCancelled("cancelled") from exc
-            raise
-        finally:
-            with self._lock:
-                self._reading = False
         cpu, hwcode = _CPU.search(log), _HWCODE.search(log)
         # A heuristic, not a device report: UFS uses 4096-byte sectors, eMMC 512.
         kind = "UFS" if layout.sector_size == 4096 else "eMMC"
@@ -142,6 +134,35 @@ class MtkBackend:
         if hwcode:
             info["hwcode"] = hwcode.group(1)
         return info
+
+    def list_partitions(self) -> dict[str, int]:
+        """Read-only: name -> size of each partition ``read_partition`` accepts."""
+        with self._cancellable():
+            layout, _log = self._read_layout()
+        readable, refused = {}, []
+        for name in layout.partitions:
+            try:
+                readable[name] = _size_of(layout, name)
+            except MtkError:
+                refused.append(name)
+        if refused:
+            self._trace(f"(partitions not offered for backup: {', '.join(refused)})")
+        return readable
+
+    @contextlib.contextmanager
+    def _cancellable(self):
+        """Let ``cancel_read`` stop the commands run inside, as ReadCancelled."""
+        with self._lock:
+            self._reading, self._cancelled = True, False
+        try:
+            yield
+        except MtkError as exc:
+            if self._cancelled:
+                raise ReadCancelled("cancelled") from exc
+            raise
+        finally:
+            with self._lock:
+                self._reading = False
 
     def read_partition(self, name: str, out_path: str, progress_cb) -> bool:
         layout, _log = self._read_layout()
@@ -224,7 +245,7 @@ class MtkBackend:
                        (("--loader", loader), ("--preloader", preloader)) if path]
 
     def cancel_read(self) -> None:
-        """Stop a ``read_info`` in progress. Backups and writes are never stopped."""
+        """Stop ``read_info`` or ``list_partitions``. Backups and writes are never stopped."""
         with self._lock:
             if self._reading:
                 self._cancelled = True

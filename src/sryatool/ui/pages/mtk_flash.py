@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sryatool.core.backup_worker import BACKUP_DIR
 from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.scatter.parser import is_protected, parse_scatter
 from sryatool.ui.present import (
@@ -27,8 +28,6 @@ from sryatool.ui.present import (
 )
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import start_in_thread
-
-BACKUP_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "backups")
 
 
 class MtkFlashPage(QWidget):
@@ -45,7 +44,7 @@ class MtkFlashPage(QWidget):
         self._worker = None
         self._thread = None
         self._result = None
-        self._info_busy = False
+        self._device_busy = False
 
         self.pick_button = QPushButton(tr("pick_scatter"))
         self.pick_button.clicked.connect(self._pick_scatter)
@@ -102,9 +101,9 @@ class MtkFlashPage(QWidget):
     def busy(self) -> bool:
         return self._thread is not None
 
-    def set_info_busy(self, reading: bool) -> None:
-        """Don't start a flash while the device is being read."""
-        self._info_busy = reading
+    def set_device_busy(self, busy: bool) -> None:
+        """Don't start a flash while another page uses the device."""
+        self._device_busy = busy
         self._update_controls()
 
     def on_event(self, event) -> None:
@@ -188,12 +187,12 @@ class MtkFlashPage(QWidget):
                        self.none_button, self.dead_boot, self.backup):
             widget.setEnabled(idle)
         self.flash_button.setEnabled(
-            idle and not self._info_busy and self.engines.mtk is not None
+            idle and not self._device_busy and self.engines.mtk is not None
             and bool(self.selected_names()))
 
     def start_flash(self) -> None:
         names = self.selected_names()
-        if self.busy or self._info_busy or self.engines.mtk is None or not names:
+        if self.busy or self._device_busy or self.engines.mtk is None or not names:
             return
         params = FlashParams(
             partitions=list(self._partitions),
