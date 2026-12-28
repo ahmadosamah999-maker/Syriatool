@@ -237,7 +237,7 @@ def import_da_folder(source: str, loaders_dir: str) -> ImportResult:
             if not is_da_file(path):
                 result.not_da += 1
                 continue
-            relative = os.path.relpath(path, source)
+            relative = os.path.relpath(path, source).replace("\\", "/")
             platforms = _platforms_in_path(relative)
             if not platforms:
                 result.unidentified.append(relative)
