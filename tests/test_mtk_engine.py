@@ -242,3 +242,57 @@ def test_read_info_reports_backend_error():
     info = MtkEngine(RaisingBackend()).read_info()
     assert info.mode is DeviceMode.MTK_BROM and info.chipset is None
     assert info.extra["status"] == "error" and "no device" in info.extra["error"]
+
+
+class PartialReadBackend(FakeBackend):
+    """Writes part of a dump, then drops the USB link."""
+
+    def read_partition(self, name, out_path, progress_cb):
+        Path(out_path).write_bytes(b"du")
+        raise OSError("USB disconnected")
+
+
+class EmptyDumpBackend(FakeBackend):
+    def read_partition(self, name, out_path, progress_cb):
+        Path(out_path).write_bytes(b"")
+
+
+@pytest.mark.parametrize("backend", [PartialReadBackend, EmptyDumpBackend, FalseBackend])
+def test_failed_backup_leaves_no_dump_behind(mtk_parts, tmp_path, backend):
+    res = MtkEngine(backend()).backup(mtk_parts, ["boot"], str(tmp_path), ignore)
+    assert res.ok is False and res.saved == []
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
+
+
+def test_failed_backup_keeps_only_the_completed_dumps(mtk_parts, tmp_path):
+    class SecondReadFails(FakeBackend):
+        def read_partition(self, name, out_path, progress_cb):
+            super().read_partition(name, out_path, progress_cb)
+            if name == "system":
+                raise OSError("USB disconnected")
+
+    res = MtkEngine(SecondReadFails()).backup(
+        mtk_parts, ["boot", "system"], str(tmp_path), ignore)
+    assert res.ok is False and [Path(s).name for s in res.saved] == ["boot.bin"]
+    assert [p.name for p in tmp_path.rglob("*") if p.is_file()] == ["boot.bin"]
+
+
+def test_flash_reports_skipped_protected_partitions(mtk_parts, firmware_dir):
+    res = MtkEngine(FakeBackend()).flash(
+        mtk_parts, ["preloader", "boot"], firmware_dir, ignore)
+    assert res.ok is True and res.written == ["boot"]
+    assert res.skipped == ["preloader"]
+
+
+def test_flash_skips_nothing_with_optin(mtk_parts, firmware_dir):
+    res = MtkEngine(FakeBackend()).flash(
+        mtk_parts, ["preloader"], firmware_dir, ignore, allow_protected=True)
+    assert res.ok is True and res.skipped == []
+
+
+def test_flash_refuses_oversized_image(mtk_parts, firmware_dir):
+    (Path(firmware_dir) / "system.img").write_bytes(b"x" * (0x100000 + 1))
+    res = MtkEngine(FakeBackend()).flash(
+        mtk_parts, ["boot", "system"], firmware_dir, ignore)
+    assert res.ok is False and "larger" in res.error
+    assert res.written == [] and FakeBackend.writes == []

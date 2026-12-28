@@ -1,8 +1,9 @@
 """MediaTek flash-mode info, backup and guarded flash-from-scatter."""
 
+import contextlib
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable, Protocol
 
@@ -39,6 +40,7 @@ class FlashResult:
     ok: bool
     written: list[str]
     error: str | None = None
+    skipped: list[str] = field(default_factory=list)  # protected, not opted in
 
 
 @dataclass
@@ -99,9 +101,17 @@ class MtkEngine:
             for part in plan:
                 current = part.name
                 path = os.path.join(folder, f"{part.name}.bin")
-                done = self._backend.read_partition(part.name, path, progress_cb)
-                if done is False or not os.path.isfile(path) or not os.path.getsize(path):
-                    raise RuntimeError("the device returned no dump")
+                partial = f"{path}.part"
+                try:
+                    done = self._backend.read_partition(part.name, partial, progress_cb)
+                    if (done is False or not os.path.isfile(partial)
+                            or not os.path.getsize(partial)):
+                        raise RuntimeError("the device returned no dump")
+                    os.replace(partial, path)
+                finally:
+                    # Gone after a successful rename; otherwise it is unusable.
+                    with contextlib.suppress(FileNotFoundError):
+                        os.unlink(partial)
                 saved.append(path)
         except Exception as exc:
             where = f"backup of {current} failed" if current else "backup failed"
@@ -113,21 +123,29 @@ class MtkEngine:
               allow_protected: bool = False) -> FlashResult:
         """Write the planned partitions; nothing is written if any check fails."""
         written: list[str] = []
+        skipped: list[str] = []
         current = None
+
+        def failed(error: str) -> FlashResult:
+            return FlashResult(False, written, error, skipped)
+
         try:
             plan = self.plan_flash(partitions, selected_names, allow_protected)
+            planned = {p.name for p in plan}
+            skipped = list(dict.fromkeys(
+                p.name for p in partitions
+                if p.name in selected_names and p.name not in planned))
             problem = _selection_problem(partitions, selected_names, plan)
             if problem:
-                return FlashResult(False, written, problem)
+                return failed(problem)
             # Refused rather than skipped, so success means all was written.
             refused = [p.name for p in plan if not p.is_download]
             if refused:
-                return FlashResult(
-                    False, written,
+                return failed(
                     f"not downloadable according to the scatter: {', '.join(refused)}")
             problems = validate_images(plan, firmware_dir)
             if problems:
-                return FlashResult(False, written, "; ".join(problems))
+                return failed("; ".join(problems))
 
             for part in plan:
                 current = part.name
@@ -139,8 +157,8 @@ class MtkEngine:
         except Exception as exc:
             where = (f"writing {current} failed (it may be partly written)"
                      if current else "flash failed")
-            return FlashResult(False, written, f"{where}: {_describe(exc)}")
-        return FlashResult(True, written)
+            return failed(f"{where}: {_describe(exc)}")
+        return FlashResult(True, written, skipped=skipped)
 
     def _new_backup_folder(self, out_dir: str) -> str:
         info = self.read_info()

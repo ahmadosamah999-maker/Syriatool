@@ -6,6 +6,7 @@ import yaml
 
 from sryatool.core.types import Partition
 
+# lk, sboot, tee, md1img etc. are deliberately unguarded: official firmware must flash them.
 PROTECTED_PARTITIONS: frozenset[str] = frozenset({
     "preloader", "nvram", "nvdata", "protect1",
     "protect2", "nvcfg", "proinfo", "seccfg",
@@ -74,7 +75,11 @@ def validate_images(partitions: list[Partition], firmware_dir: str) -> list[str]
         size = os.path.getsize(path)
         if size == 0:
             problems.append(f"{part.name}: image file {name} is empty")
-        elif part.size and size > part.size:
+        elif part.size <= 0:
+            problems.append(
+                f"{part.name}: partition size unknown/invalid; "
+                f"cannot size-check {name}")
+        elif size > part.size:
             problems.append(
                 f"{part.name}: image file {name} ({size} bytes) is larger "
                 f"than the partition ({part.size} bytes)")

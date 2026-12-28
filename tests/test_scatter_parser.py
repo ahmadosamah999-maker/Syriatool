@@ -157,3 +157,14 @@ def test_parse_lines_accepts_general_header():
               "    - config_version: V1.1.2\n      platform: MT6765\n")
     text = header + entry(0, "boot") + "\t: : not yaml [\n"
     assert [p.name for p in parse_scatter(text)] == ["boot"]
+
+
+@pytest.mark.parametrize("size", [0, -1])
+def test_validate_images_rejects_unknown_partition_size(tmp_path, size, sample_scatter_text):
+    boot = by_name(parse_scatter(sample_scatter_text), "boot")
+    write_images(tmp_path, [boot])
+    assert validate_images([boot], str(tmp_path)) == []  # in range passes
+    boot.size = size
+    problems = validate_images([boot], str(tmp_path))
+    assert len(problems) == 1
+    assert "boot" in problems[0] and "size unknown/invalid" in problems[0]
