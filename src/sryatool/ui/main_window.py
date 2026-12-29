@@ -395,6 +395,8 @@ class MainWindow(QMainWindow):
         quick = self.page("quick_service")
         quick.files_wanted.connect(lambda: self.goto("settings"))
         self.page("settings").changed.connect(lambda _settings: quick.refresh())
+        self.page("settings").changed.connect(
+            lambda _settings: self.page("services").refresh())
         self.page("settings").changed.connect(lambda _settings: tools.refresh())
         self.connection.auto.toggled.connect(
             lambda on: self.page("settings").change(auto_connect=on))

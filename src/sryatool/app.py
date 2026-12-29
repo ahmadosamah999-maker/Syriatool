@@ -258,6 +258,8 @@ def main() -> int:
         settings=settings, on_settings=apply_settings, devices=devices)
     window.page("quick_service").load(find_tools_file(PROGRAM_DIR, QUICK_TOOLS_PATH))
     window.page("settings").loaders_dir = LOADERS_DIR
+    window.page("services").loaders_dir = LOADERS_DIR
+    window.page("services").refresh()
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 
