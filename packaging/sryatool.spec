@@ -65,20 +65,27 @@ if not os.path.isfile(profiles):
 usb_db = os.path.join(root, "config", "usb_devices.json")
 configs = [(profiles, "config")] + ([(usb_db, "config")] if os.path.isfile(usb_db) else [])
 
-def _collect_tree(folder_name):
+def _collect_tree(folder_name, exclude_dirs=(), exclude_names=()):
     items = []
     base = os.path.join(root, folder_name)
     if not os.path.isdir(base):
         return items
-    for cur, _dirs, files in os.walk(base):
+    skip_dirs = {d.lower() for d in exclude_dirs}
+    skip_names = {n.lower() for n in exclude_names}
+    for cur, dirs, files in os.walk(base):
+        dirs[:] = [d for d in sorted(dirs) if d.lower() not in skip_dirs]
         rel = os.path.relpath(cur, root).replace("\\", "/")
         for name in sorted(files):
-            if name.startswith("."):
+            if name.startswith(".") or name.lower() in skip_names:
                 continue
             items.append((os.path.join(cur, name), rel))
     return items
 
-bundled_loaders = _collect_tree("loaders")
+bundled_loaders = _collect_tree(
+    "loaders",
+    exclude_dirs=("qualcomm",),
+    exclude_names=("index.json", "mtk_chips_db.json", "qcom_edl_db.json"),
+)
 bundled_drivers = _collect_tree("drivers")
 
 app = Analysis(

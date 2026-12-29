@@ -1,4 +1,4 @@
-"""Settings page: the technician's files, the language and driver links."""
+"""Settings page: the technician's files, SPD presets/PAC extraction, language and drivers."""
 
 import os
 from dataclasses import replace
@@ -23,6 +23,13 @@ from PySide6.QtWidgets import (
 from sryatool.core.drivers import install_inf_drivers
 from sryatool.core.loader_downloader import download_mtk_loaders
 from sryatool.core.loaders import LoaderError, import_da_folder
+from sryatool.core.pac_extractor import (
+    chip_folder_slug,
+    extract_fdl_from_pac,
+    find_local_spd_fdls,
+    load_spd_profiles,
+    parse_pac_header,
+)
 from sryatool.core.settings import Settings
 from sryatool.ui.present import import_summary
 from sryatool.ui.strings import tr
@@ -136,15 +143,27 @@ class SettingsPage(QWidget):
         files_layout.addWidget(import_hint)
         files_layout.addWidget(self.import_result)
 
+        self.spd_preset = QComboBox()
         self.fdl1 = _FileRow(tr("fdl1_file"), "")
         self.fdl2 = _FileRow(tr("fdl2_file"), "")
         self.fdl1_addr = QLineEdit("0x5000")
         self.fdl2_addr = QLineEdit("0x9efffe00")
+        self.extract_pac_button = QPushButton(tr("extract_pac_fdl"))
+        self.extract_pac_button.clicked.connect(self._extract_pac)
+        self.spd_pac_result = QLabel()
+        self.spd_pac_result.setWordWrap(True)
+        self.spd_pac_result.hide()
         spd_hint = QLabel(tr("spd_files_hint"))
         spd_hint.setWordWrap(True)
         spd_box = QGroupBox(tr("spd_files"))
         spd_layout = QVBoxLayout(spd_box)
         spd_layout.addWidget(spd_hint)
+        preset_row = QHBoxLayout()
+        preset_row.addWidget(QLabel(tr("spd_preset")))
+        preset_row.addWidget(self.spd_preset, 1)
+        spd_layout.addLayout(preset_row)
+        spd_layout.addWidget(self.extract_pac_button)
+        spd_layout.addWidget(self.spd_pac_result)
         spd_layout.addWidget(self.fdl1)
         addr1_row = QHBoxLayout()
         addr1_row.addWidget(QLabel(tr("fdl1_addr")))
@@ -214,10 +233,13 @@ class SettingsPage(QWidget):
         layout.addWidget(title)
         layout.addWidget(scroll)
 
+        self.load_spd_presets()
+
         self.da.changed.connect(lambda path: self.change(da_file=path))
         self.preloader.changed.connect(lambda path: self.change(preloader_file=path))
         self.mtk_transport.currentIndexChanged.connect(
             lambda _index: self.change(mtk_transport=self.mtk_transport.currentData()))
+        self.spd_preset.currentIndexChanged.connect(self._on_spd_preset_changed)
         self.fdl1.changed.connect(lambda path: self.change(spd_fdl1_file=path))
         self.fdl2.changed.connect(lambda path: self.change(spd_fdl2_file=path))
         self.fdl1_addr.editingFinished.connect(
@@ -227,6 +249,94 @@ class SettingsPage(QWidget):
         self.enable_write.toggled.connect(lambda on: self.change(enable_write=on))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
+
+    def load_spd_presets(self, loaders_dir: str = "", bundle_dir: str = "") -> None:
+        """Populate SPD chip presets from ``spd_profiles.json`` without changing current settings."""
+        if loaders_dir:
+            self.loaders_dir = loaders_dir
+        presets = load_spd_profiles(self.loaders_dir or None, bundle_dir or None)
+        self.spd_preset.blockSignals(True)
+        self.spd_preset.clear()
+        self.spd_preset.addItem(tr("spd_preset_custom"), None)
+        for preset in presets:
+            models = ", ".join(preset.get("models", [])[:3])
+            label = f"{preset['chip']} ({models})" if models else preset["chip"]
+            self.spd_preset.addItem(label, preset)
+        self.spd_preset.setCurrentIndex(0)
+        self.spd_preset.blockSignals(False)
+
+    def _on_spd_preset_changed(self, _index: int) -> None:
+        preset = self.spd_preset.currentData()
+        if not isinstance(preset, dict):
+            return
+        updates: dict[str, str] = {
+            "spd_fdl1_addr": preset["fdl1_addr"],
+            "spd_fdl2_addr": preset["fdl2_addr"],
+        }
+        self.fdl1_addr.blockSignals(True)
+        self.fdl1_addr.setText(preset["fdl1_addr"])
+        self.fdl1_addr.blockSignals(False)
+        self.fdl2_addr.blockSignals(True)
+        self.fdl2_addr.setText(preset["fdl2_addr"])
+        self.fdl2_addr.blockSignals(False)
+
+        f1, f2 = find_local_spd_fdls(self.loaders_dir, preset["chip"])
+        if f1 and f2:
+            self.fdl1._show(f1)
+            self.fdl2._show(f2)
+            updates["spd_fdl1_file"] = f1
+            updates["spd_fdl2_file"] = f2
+        self.change(**updates)
+
+    def _extract_pac(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self, tr("extract_pac_fdl"), self.loaders_dir,
+            "Unisoc/SPD Firmware (*.pac);;All files (*)")
+        if path:
+            self.extract_pac_file(path)
+
+    def extract_pac_file(self, pac_path: str) -> bool:
+        """Extract raw FDL1/FDL2 from ``pac_path`` into ``loaders/spd/<chip>/`` and select them."""
+        try:
+            info = parse_pac_header(pac_path)
+            preset = self.spd_preset.currentData()
+            slug_source = (
+                preset["chip"] if isinstance(preset, dict)
+                else (info.product_name or os.path.splitext(os.path.basename(pac_path))[0])
+            )
+            base_dir = self.loaders_dir or os.path.dirname(os.path.abspath(pac_path))
+            out_dir = os.path.join(base_dir, "spd", chip_folder_slug(slug_source))
+            extracted = extract_fdl_from_pac(pac_path, out_dir)
+        except (OSError, ValueError) as exc:
+            text = f"{tr('extract_pac_failed')}: {exc}"
+            self.spd_pac_result.setText(text)
+            self.spd_pac_result.show()
+            self.logbus.log(text)
+            return False
+
+        if not extracted:
+            text = tr("extract_pac_missing")
+            self.spd_pac_result.setText(text)
+            self.spd_pac_result.show()
+            self.logbus.log(text)
+            return False
+
+        updates: dict[str, str] = {}
+        if "fdl1" in extracted:
+            self.fdl1._show(extracted["fdl1"])
+            updates["spd_fdl1_file"] = extracted["fdl1"]
+        if "fdl2" in extracted:
+            self.fdl2._show(extracted["fdl2"])
+            updates["spd_fdl2_file"] = extracted["fdl2"]
+        if updates:
+            self.change(**updates)
+
+        names = ", ".join(os.path.basename(p) for p in extracted.values())
+        text = f"{tr('extract_pac_ok')}: {names} -> {os.path.normpath(out_dir)}"
+        self.spd_pac_result.setText(text)
+        self.spd_pac_result.show()
+        self.logbus.log(text)
+        return True
 
     def _install_drivers(self) -> None:
         result = install_inf_drivers(self.drivers_dir)

@@ -1,8 +1,8 @@
 """Guarded Unisoc / Spreadtrum (SPD) service engine: info, backup, and safe erase.
 
 Protects boot and NV identity partitions (splloader, uboot, fixnv1/2,
-runtimenv1/2, prodnv) against erasing while supporting full NV/partition
-backups and verified FRP/cache/userdata resets.
+runtimenv1/2, prodnv) against erasing while supporting full single-session
+NV/partition backups and verified FRP/cache/userdata resets.
 """
 
 import contextlib
@@ -19,6 +19,7 @@ from sryatool.engines.mtk_engine import (
     WipeResult,
     phone_partitions,
     wipe_partitions,
+    wipe_problem,
 )
 from sryatool.ui.strings import tr
 
@@ -98,19 +99,39 @@ class SpdEngine:
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             folder = os.path.join(out_dir, f"spd_backup_{stamp}")
             os.makedirs(folder, exist_ok=True)
-            for part in plan:
-                current = part.name
-                path = os.path.join(folder, f"{part.name}.bin")
-                partial = f"{path}.part"
+
+            batch_read = getattr(self._backend, "read_partitions", None)
+            if batch_read is not None:
+                items = [(p.name, os.path.join(folder, f"{p.name}.bin.part")) for p in plan]
+                current = ", ".join(p.name for p in plan)
                 try:
-                    done = self._backend.read_partition(part.name, partial, progress_cb)
-                    if done is False or not os.path.isfile(partial) or not os.path.getsize(partial):
+                    done = batch_read(items, progress_cb)
+                    if done is False:
                         raise RuntimeError("the device returned no dump")
-                    os.replace(partial, path)
+                    for part, (_name, partial) in zip(plan, items):
+                        path = os.path.join(folder, f"{part.name}.bin")
+                        if not os.path.isfile(partial) or not os.path.getsize(partial):
+                            raise RuntimeError(f"the device returned no dump for {part.name}")
+                        os.replace(partial, path)
+                        saved.append(path)
                 finally:
-                    with contextlib.suppress(FileNotFoundError):
-                        os.unlink(partial)
-                saved.append(path)
+                    for _name, partial in items:
+                        with contextlib.suppress(FileNotFoundError):
+                            os.unlink(partial)
+            else:
+                for part in plan:
+                    current = part.name
+                    path = os.path.join(folder, f"{part.name}.bin")
+                    partial = f"{path}.part"
+                    try:
+                        done = self._backend.read_partition(part.name, partial, progress_cb)
+                        if done is False or not os.path.isfile(partial) or not os.path.getsize(partial):
+                            raise RuntimeError("the device returned no dump")
+                        os.replace(partial, path)
+                    finally:
+                        with contextlib.suppress(FileNotFoundError):
+                            os.unlink(partial)
+                    saved.append(path)
         except ReadCancelled:
             return BackupResult(False, saved, tr("status_cancelled"))
         except Exception as exc:
@@ -119,4 +140,19 @@ class SpdEngine:
         return BackupResult(True, saved)
 
     def wipe(self, names: list[str], progress_cb: ProgressCallback) -> WipeResult:
-        return wipe_partitions(self._backend, names, progress_cb, "spd")
+        erase_many = getattr(self._backend, "erase_many", None)
+        if erase_many is None:
+            return wipe_partitions(self._backend, names, progress_cb, "spd")
+        problem = wipe_problem(names, "spd")
+        if problem:
+            return WipeResult(False, [], problem, [])
+        try:
+            present = self._backend.erasable(list(names))
+            skipped = [name for name in names if name not in present]
+            plan = [name for name in names if name in present]
+            if not plan:
+                return WipeResult(False, [], "nothing to erase: no such partition on this phone", skipped)
+            erased = erase_many(plan, progress_cb)
+            return WipeResult(True, erased, skipped=skipped)
+        except Exception as exc:
+            return WipeResult(False, [], f"erasing failed: {str(exc) or type(exc).__name__}")

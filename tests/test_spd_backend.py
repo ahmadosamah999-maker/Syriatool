@@ -1,4 +1,4 @@
-"""Strict tests for SpdBackend (over a fake spd_dump) and SpdEngine integration."""
+"""Strict tests for single-session SpdBackend (over a fake spd_dump) and SpdEngine."""
 
 import subprocess
 import sys
@@ -12,6 +12,7 @@ from sryatool.engines.mtk_engine import ReadCancelled
 from sryatool.engines.spd_backend import (
     SpdBackend,
     SpdError,
+    is_encrypted_fdl,
     normalize_hex_addr,
     parse_partition_text,
     parse_partition_xml,
@@ -30,7 +31,7 @@ SAMPLE_XML = """<Partitions>
 
 
 class FakeSpdDump:
-    """Simulates spd_dump CLI: partition_list, r, erase_part, read_part."""
+    """Simulates chained spd_dump CLI invocations (partition_list, r, erase_part, read_part)."""
 
     def __init__(self, blank=b"\x00"):
         self.blank = blank
@@ -49,35 +50,47 @@ class FakeSpdDump:
     def __call__(self, argv, **kwargs):
         idx = argv.index("exec") + 1
         actions = argv[idx:]
-        cmd = actions[0]
         self.calls.append(actions)
-        if cmd == "partition_list":
-            Path(actions[1]).write_text(SAMPLE_XML, encoding="utf-8")
-            return subprocess.CompletedProcess(argv, 0, "Chip: Unisoc T603\n", "")
-        if cmd == "r":
-            name, out_path = actions[1], actions[2]
-            data = self.flash[name.lower()]
-            Path(out_path).write_bytes(data[:-10] if self.short_read else data)
-            return subprocess.CompletedProcess(argv, 0, "read ok\n", "")
-        if cmd == "erase_part":
-            name = actions[1].lower()
-            if not self.ignore_erase:
-                self.flash[name] = self.blank * len(self.flash[name])
-            return subprocess.CompletedProcess(argv, 0, "erase ok\n", "")
-        if cmd == "read_part":
-            name, offset, length, out_path = (
-                actions[1].lower(), int(actions[2], 0), int(actions[3], 0), actions[4]
-            )
-            Path(out_path).write_bytes(self.flash[name][offset:offset + length])
-            return subprocess.CompletedProcess(argv, 0, "read_part ok\n", "")
-        return subprocess.CompletedProcess(argv, 1, "unknown command", "")
+        out_lines = []
+        pos = 0
+        while pos < len(actions):
+            cmd = actions[pos]
+            if cmd == "partition_list":
+                Path(actions[pos + 1]).write_text(SAMPLE_XML, encoding="utf-8")
+                out_lines.append("Chip: Unisoc T603")
+                pos += 2
+            elif cmd == "r":
+                name, out_path = actions[pos + 1], actions[pos + 2]
+                data = self.flash[name.lower()]
+                Path(out_path).write_bytes(data[:-10] if self.short_read else data)
+                out_lines.append(f"read {name} ok")
+                pos += 3
+            elif cmd == "erase_part":
+                name = actions[pos + 1].lower()
+                if not self.ignore_erase:
+                    self.flash[name] = self.blank * len(self.flash[name])
+                out_lines.append(f"erase {name} ok")
+                pos += 2
+            elif cmd == "read_part":
+                name, offset, length, out_path = (
+                    actions[pos + 1].lower(),
+                    int(actions[pos + 2], 0),
+                    int(actions[pos + 3], 0),
+                    actions[pos + 4],
+                )
+                Path(out_path).write_bytes(self.flash[name][offset:offset + length])
+                out_lines.append(f"read_part {name} ok")
+                pos += 5
+            else:
+                return subprocess.CompletedProcess(argv, 1, f"unknown command: {cmd}", "")
+        return subprocess.CompletedProcess(argv, 0, "\n".join(out_lines) + "\n", "")
 
 
 def make_backend(tmp_path, fake=None, allow_write=True):
     fdl1 = tmp_path / "fdl1.bin"
     fdl2 = tmp_path / "fdl2.bin"
-    fdl1.write_bytes(b"FDL1")
-    fdl2.write_bytes(b"FDL2")
+    fdl1.write_bytes(b"RAW_FDL1_BINARY")
+    fdl2.write_bytes(b"RAW_FDL2_BINARY")
     return SpdBackend(
         ["spd_dump"],
         str(tmp_path / "work"),
@@ -110,15 +123,37 @@ def test_missing_fdl_or_bad_address_stops_before_device(tmp_path):
         normalize_hex_addr("not-hex")
 
 
-def test_read_info_and_nv_backup_succeed_with_writing_locked(tmp_path):
+@pytest.mark.parametrize("payload", [
+    b"SC9863A" + b"\x00" * 250 + b"ustar" + b"\x00" * 300,
+    b"HEADER_PADDING" + b"PND_SPRDSC9863A" + b"\x00" * 100,
+])
+def test_encrypted_pandora_fdl_is_rejected_before_usb(tmp_path, payload):
+    fake = FakeSpdDump()
+    fdl1 = tmp_path / "fdl1.bin"
+    fdl2 = tmp_path / "fdl2.bin"
+    fdl1.write_bytes(payload)
+    fdl2.write_bytes(b"RAW_FDL2")
+    assert is_encrypted_fdl(str(fdl1)) is True
+    backend = SpdBackend(
+        ["spd_dump"], str(tmp_path / "w"),
+        fdl1=str(fdl1), fdl2=str(fdl2), allow_write=True, run=fake,
+    )
+    with pytest.raises(SpdError, match="Pandora"):
+        backend.list_partitions()
+    assert fake.calls == []
+
+
+def test_read_info_and_multi_partition_backup_use_single_session(tmp_path):
     fake = FakeSpdDump()
     engine = SpdEngine(make_backend(tmp_path, fake, allow_write=False))
     info = engine.read_info()
     assert info.chipset == "Unisoc T603" and "6 partitions" in info.storage
 
     parts = engine.list_partitions()
-    res = engine.backup(parts, ["l_fixnv1"], str(tmp_path / "bk"), lambda *a: None)
-    assert res.ok and len(res.saved) == 1
+    calls_before = len(fake.calls)
+    res = engine.backup(parts, ["l_fixnv1", "persist"], str(tmp_path / "bk"), lambda *a: None)
+    assert res.ok and len(res.saved) == 2
+    assert len(fake.calls) - calls_before == 1
     assert Path(res.saved[0]).read_bytes().startswith(b"NVDATA")
 
 
@@ -132,11 +167,22 @@ def test_short_read_fails_backup(tmp_path):
 
 
 @pytest.mark.parametrize("blank", [b"\x00", b"\xff"])
-def test_erase_persist_frp_verifies_blank(tmp_path, blank):
+def test_erase_persist_frp_verifies_blank_in_single_erase_session(tmp_path, blank):
     fake = FakeSpdDump(blank=blank)
     engine = SpdEngine(make_backend(tmp_path, fake, allow_write=True))
     res = engine.wipe(["persist", "frp"], lambda *a: None)
     assert res.ok and res.erased == ["persist"] and res.skipped == ["frp"]
+    assert len(fake.calls) == 2
+    assert "erase_part" in fake.calls[-1] and "read_part" in fake.calls[-1]
+
+
+def test_single_partition_erase_runs_in_one_invocation(tmp_path):
+    fake = FakeSpdDump()
+    backend = make_backend(tmp_path, fake, allow_write=True)
+    assert backend.erase_partition("cache", lambda *a: None) is True
+    assert len(fake.calls) == 1
+    assert fake.calls[0][0] == "partition_list"
+    assert "erase_part" in fake.calls[0] and "read_part" in fake.calls[0]
 
 
 def test_erase_that_leaves_data_raises_failure(tmp_path):

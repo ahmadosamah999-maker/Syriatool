@@ -237,6 +237,7 @@ def main() -> int:
     window.page("system_maintenance").load(PROFILES_PATH)
     window.page("settings").loaders_dir = LOADERS_DIR
     window.page("settings").drivers_dir = DRIVERS_DIR
+    window.page("settings").load_spd_presets(LOADERS_DIR, BUNDLE_DIR)
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

@@ -1,7 +1,10 @@
 """Unisoc / Spreadtrum (SPD) backend over the ``spd_dump`` CLI.
 
-Drives ``spd_dump`` in non-interactive batch mode using FDL1 and FDL2 binaries
-supplied by the technician. Enforces strict safety guards:
+Drives ``spd_dump`` in single-session chained batch mode using raw FDL1 and FDL2
+binaries supplied by the technician. Enforces strict safety guards:
+* rejects encrypted Pandora ``PND_SPRD`` / ``ustar`` archives before touching USB;
+* executes each read/backup/erase+verify workflow inside ONE ``spd_dump`` session
+  so FDL2 is never lost between commands on real Unisoc hardware;
 * protected boot & NV identity partitions (splloader, uboot, fixnv1/2,
   runtimenv1/2, prodnv) can be backed up (read) but are NEVER erased;
 * only partitions in ``SPD_SAFE_WIPE_PARTITIONS`` may be erased;
@@ -34,7 +37,7 @@ _TEXT_ROW = re.compile(
     r"^\s*\d+\s+([A-Za-z0-9_-]+)\s+([0-9]+(?:\.[0-9]+)?)\s*([KMGkmg][Bb]?|[Bb])?\b"
 )
 _CHIP_LINE = re.compile(r"(?:chip|soc|id)\s*[:=]\s*([A-Za-z0-9_ -]+)", re.IGNORECASE)
-_SAMPLE = 256 * 1024  # 256 KiB blank check sample
+_SAMPLE = 64 * 1024  # 64 KiB blank check sample (fits even small frp/misc partitions)
 
 
 class SpdError(RuntimeError):
@@ -57,6 +60,31 @@ def normalize_hex_addr(value: str) -> str:
     if not _HEX_ADDR.fullmatch(text):
         raise SpdError(f"invalid FDL load address: {value!r} (expected hex like 0x5000)")
     return hex(int(text, 16))
+
+
+def is_encrypted_fdl(path: str) -> bool:
+    """Detect proprietary Pandora PND_SPRD files or ustar tar archives incompatible with spd_dump."""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(540)
+    except OSError:
+        return False
+    return b"PND_SPRD" in head or (len(head) > 262 and head[257:262] == b"ustar")
+
+
+def validate_fdl_file(path: str, role: str) -> None:
+    """Verify an FDL file exists, is non-empty, and is not an encrypted Pandora archive."""
+    if not path or not os.path.isfile(path):
+        raise SpdError(
+            f"{role} file is missing; pick FDL1 and FDL2 in Settings before running SPD operations"
+        )
+    if os.path.getsize(path) == 0:
+        raise SpdError(f"{role} file is empty: {os.path.basename(path)}")
+    if is_encrypted_fdl(path):
+        raise SpdError(
+            f"{role} ({os.path.basename(path)}) is an encrypted Pandora archive (PND_SPRD/ustar) "
+            "and cannot be used with spd_dump; extract raw fdl1.bin and fdl2.bin from an official .pac firmware"
+        )
 
 
 def parse_partition_xml(xml_text: str) -> dict[str, tuple[int, int]]:
@@ -116,8 +144,19 @@ def _parse_size_mb(raw: str) -> int:
                          ("g", 1024**3), ("m", 1024**2), ("k", 1024), ("b", 1)):
         if text.endswith(suffix):
             return int(float(text[:-len(suffix)]) * mult)
-    # Standard spd_dump XML expresses partition size in MiB.
     return int(float(text) * 1024 * 1024)
+
+
+def _load_table_from_run(xml_path: str, log: str) -> dict[str, tuple[int, int]]:
+    table: dict[str, tuple[int, int]] = {}
+    if os.path.isfile(xml_path) and os.path.getsize(xml_path) > 0:
+        with open(xml_path, encoding="utf-8", errors="replace") as handle:
+            table = parse_partition_xml(handle.read())
+    if not table:
+        table = parse_partition_text(log)
+    if not table:
+        raise SpdError(f"could not read SPD partition table\n{_tail(log)}")
+    return table
 
 
 class SpdBackend:
@@ -179,14 +218,8 @@ class SpdBackend:
             )
 
     def _fdl_prefix(self) -> list[str]:
-        if not self._fdl1 or not os.path.isfile(self._fdl1):
-            raise SpdError(
-                "FDL1 file is missing; pick FDL1 and FDL2 in Settings before running SPD operations"
-            )
-        if not self._fdl2 or not os.path.isfile(self._fdl2):
-            raise SpdError(
-                "FDL2 file is missing; pick FDL1 and FDL2 in Settings before running SPD operations"
-            )
+        validate_fdl_file(self._fdl1, "FDL1")
+        validate_fdl_file(self._fdl2, "FDL2")
         addr1 = normalize_hex_addr(self._fdl1_addr)
         addr2 = normalize_hex_addr(self._fdl2_addr)
         return [
@@ -215,25 +248,43 @@ class SpdBackend:
         return table
 
     def read_partition(self, name: str, out_path: str, progress_cb) -> bool:
-        """Dump one SPD partition to ``out_path`` (allowed for NV backup too)."""
-        if not _SAFE_NAME.fullmatch(name):
-            raise SpdError(f"unsafe partition name: {name!r}")
-        table, _log = self._read_table()
-        key = name.lower()
-        if key not in table:
-            raise SpdError(f"the SPD device has no partition named {name}")
-        _start, expected_size = table[key]
-        target = os.path.abspath(out_path)
-        if os.path.exists(target):
-            os.unlink(target)
-        progress_cb(name, 0)
-        log = self._spd(["r", name, target], READ_TIMEOUT)
-        got = os.path.getsize(target) if os.path.isfile(target) else 0
-        if got <= 0 or (expected_size > 0 and got != expected_size):
-            raise SpdError(
-                f"short read of {name}: {got} of {expected_size} bytes\n{_tail(log)}"
-            )
-        progress_cb(name, 100)
+        """Dump one SPD partition to ``out_path`` in ONE single spd_dump session."""
+        return self.read_partitions([(name, out_path)], progress_cb)
+
+    def read_partitions(self, items: list[tuple[str, str]], progress_cb) -> bool:
+        """Dump one or more SPD partitions in ONE single chained spd_dump session."""
+        if not items:
+            return True
+        targets: list[tuple[str, str]] = []
+        for name, out_path in items:
+            if not _SAFE_NAME.fullmatch(name):
+                raise SpdError(f"unsafe partition name: {name!r}")
+            target = os.path.abspath(out_path)
+            if os.path.exists(target):
+                os.unlink(target)
+            targets.append((name, target))
+            progress_cb(name, 0)
+
+        os.makedirs(self._work_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
+            xml_path = os.path.join(folder, "partitions.xml")
+            actions = ["partition_list", xml_path]
+            for name, target in targets:
+                actions.extend(["r", name, target])
+            log = self._spd(actions, READ_TIMEOUT)
+            table = _load_table_from_run(xml_path, log)
+
+        for name, target in targets:
+            key = name.lower()
+            if key not in table:
+                raise SpdError(f"the SPD device has no partition named {name}")
+            _start, expected_size = table[key]
+            got = os.path.getsize(target) if os.path.isfile(target) else 0
+            if got <= 0 or (expected_size > 0 and got != expected_size):
+                raise SpdError(
+                    f"short read of {name}: {got} of {expected_size} bytes\n{_tail(log)}"
+                )
+            progress_cb(name, 100)
         return True
 
     def erasable(self, names: list[str]) -> list[str]:
@@ -244,21 +295,56 @@ class SpdBackend:
         return [name for name in names if name.lower() in table]
 
     def erase_partition(self, name: str, progress_cb) -> bool:
-        """Erase an allowed SPD data/FRP partition and verify it reads blank."""
-        self._require_erasable([name])
-        table, _log = self._read_table()
-        key = name.lower()
-        if key not in table:
-            raise SpdError(f"the SPD device has no partition named {name}")
-        _start, size = table[key]
-        progress_cb(name, 0)
-        self._spd(["erase_part", name], WRITE_TIMEOUT)
-        progress_cb(name, 50)
-        sample_len = min(_SAMPLE, size) if size > 0 else _SAMPLE
-        if not self._is_blank(name, sample_len):
-            raise SpdError(f"erasing {name} failed: partition still holds non-blank data")
-        progress_cb(name, 100)
+        """Erase one allowed SPD partition and verify blank in ONE single spd_dump session."""
+        self.erase_many([name], progress_cb)
         return True
+
+    def erase_many(self, names: list[str], progress_cb) -> list[str]:
+        """Erase and blank-verify multiple allowed SPD partitions in ONE single spd_dump session."""
+        if not names:
+            return []
+        self._require_erasable(names)
+        for name in names:
+            if not _SAFE_NAME.fullmatch(name):
+                raise SpdError(f"unsafe partition name: {name!r}")
+            progress_cb(name, 0)
+
+        os.makedirs(self._work_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
+            xml_path = os.path.join(folder, "partitions.xml")
+            actions = ["partition_list", xml_path]
+            samples: list[tuple[str, str]] = []
+            for idx, name in enumerate(names):
+                sample_path = os.path.join(folder, f"sample_{idx}_{name}.bin")
+                samples.append((name, sample_path))
+                actions.extend([
+                    "erase_part", name,
+                    "read_part", name, "0", hex(_SAMPLE), sample_path,
+                ])
+            log = self._spd(actions, WRITE_TIMEOUT)
+            table = _load_table_from_run(xml_path, log)
+
+            for name, sample_path in samples:
+                key = name.lower()
+                if key not in table:
+                    raise SpdError(f"the SPD device has no partition named {name}")
+                _start, size = table[key]
+                progress_cb(name, 50)
+                if not os.path.isfile(sample_path):
+                    raise SpdError(
+                        f"{name} was erased but could not be verified: verification dump was not created"
+                    )
+                with open(sample_path, "rb") as handle:
+                    data = handle.read()
+                expected_len = min(_SAMPLE, size) if size > 0 else _SAMPLE
+                if len(data) != expected_len and len(data) != _SAMPLE:
+                    raise SpdError(
+                        f"{name} verification read size mismatch: {len(data)} of {expected_len} bytes"
+                    )
+                if not data or data not in (bytes(len(data)), b"\xff" * len(data)):
+                    raise SpdError(f"erasing {name} failed: partition still holds non-blank data")
+                progress_cb(name, 100)
+        return list(names)
 
     def _require_erasable(self, names: list[str]) -> None:
         refused = [
@@ -269,37 +355,12 @@ class SpdBackend:
             raise SpdError(f"erasing is not allowed for: {', '.join(map(repr, refused))}")
         self._require_writing()
 
-    def _is_blank(self, name: str, length: int) -> bool:
-        os.makedirs(self._work_dir, exist_ok=True)
-        try:
-            with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
-                sample = os.path.join(folder, "sample.bin")
-                self._spd(["read_part", name, "0", hex(length), sample], READ_TIMEOUT)
-                if not os.path.isfile(sample):
-                    raise SpdError("verification dump was not created")
-                with open(sample, "rb") as handle:
-                    data = handle.read()
-        except Exception as exc:
-            raise SpdError(f"{name} was erased but could not be verified: {exc}") from exc
-        if len(data) != length:
-            raise SpdError(
-                f"{name} verification read size mismatch: {len(data)} of {length} bytes"
-            )
-        return data in (bytes(length), b"\xff" * length)
-
     def _read_table(self) -> tuple[dict[str, tuple[int, int]], str]:
         os.makedirs(self._work_dir, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
             xml_path = os.path.join(folder, "partitions.xml")
             log = self._spd(["partition_list", xml_path], INFO_TIMEOUT)
-            table: dict[str, tuple[int, int]] = {}
-            if os.path.isfile(xml_path) and os.path.getsize(xml_path) > 0:
-                with open(xml_path, encoding="utf-8", errors="replace") as handle:
-                    table = parse_partition_xml(handle.read())
-            if not table:
-                table = parse_partition_text(log)
-        if not table:
-            raise SpdError(f"could not read SPD partition table\n{_tail(log)}")
+            table = _load_table_from_run(xml_path, log)
         return table, log
 
     @contextlib.contextmanager
