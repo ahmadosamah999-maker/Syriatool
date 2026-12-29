@@ -1,5 +1,6 @@
 """Entry point: build the real objects, show the window, poll for devices."""
 
+import contextlib
 import os
 import sys
 from types import SimpleNamespace
@@ -42,8 +43,8 @@ ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
 LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
-# PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 LOCK_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "running.lock")
+# PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -183,7 +184,8 @@ def main() -> int:
     app.setLayoutDirection(  # dialogs included
         Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
 
-    os.makedirs(os.path.dirname(LOCK_PATH), exist_ok=True)
+    with contextlib.suppress(OSError):  # without the folder there is just no lock
+        os.makedirs(os.path.dirname(LOCK_PATH), exist_ok=True)
     lock = QLockFile(LOCK_PATH)  # held until this function returns
     lock.setStaleLockTime(0)  # only a program that is gone makes it stale, not time
     if not lock.tryLock(100) and lock.error() == QLockFile.LockError.LockFailedError:
