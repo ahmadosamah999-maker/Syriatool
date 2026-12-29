@@ -129,7 +129,7 @@ class ConnectPage(QWidget):
         self.phone_box.blockSignals(True)
         self.phone_box.clear()
         for phone in phones:
-            self.phone_box.addItem(icon("phone"), phone_label(phone), phone.serial)
+            self.phone_box.addItem(phone_label(phone), phone.serial)
         chosen = self.phone_box.findData(before) if before else -1
         if chosen < 0 and len(phones) == 1:
             chosen = 0

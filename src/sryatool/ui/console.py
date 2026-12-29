@@ -66,7 +66,7 @@ class WorkView(QStackedWidget):
                 self.view.appendHtml(
                     # The mark after the colon keeps 2024-05-01 and 84% in order.
                     f'<p dir="ltr" style="margin:0"><span style="color:#5b6c88">'
-                    f'{escape(name)}:\u200e</span> '
+                    f'{escape(name)}:</span> \u200e'
                     f'<b style="color:#0660bf">{escape(value)}</b></p>')
             elif line.endswith("]") and not colon:  # the title of a read
                 self.view.appendHtml(
