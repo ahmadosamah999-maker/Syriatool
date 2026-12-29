@@ -221,9 +221,12 @@ def build_mtp_open_session_packet(session_id: int = 1, tx_id: int = 0) -> bytes:
 
 
 def build_mtp_browser_url_payload(url: str) -> bytes:
-    """Encode an HTTPS URL as UTF-16-LE null-terminated MTP string payload."""
-    encoded = (url.strip() + "\x00").encode("utf-16-le")
-    return struct.pack("<B", len(url.strip()) + 1) + encoded
+    """Build an MTP Data Container carrying an HTTPS URL (UTF-16-LE null-terminated)."""
+    clean = url.strip()
+    encoded = (clean + "\x00").encode("utf-16-le")
+    body = struct.pack("<B", len(clean) + 1) + encoded
+    # Standard 12-byte MTP Data Container header (type=2 Data, code=0x100C SendObjectInfo, tx_id=1)
+    return struct.pack("<IHHI", 12 + len(body), 2, 0x100C, 1) + body
 
 
 def open_youtube_or_chrome(
@@ -291,7 +294,14 @@ def _send_mtp_url_usb(url: str) -> bool:
     except ImportError as exc:
         raise RuntimeError("pyusb is not installed") from exc
 
-    for dev in usb.core.find(find_all=True):
+    backend = None
+    try:
+        import libusb_package
+        backend = libusb_package.get_libusb1_backend()
+    except Exception:
+        backend = None
+
+    for dev in usb.core.find(find_all=True, backend=backend):
         try:
             cfg = dev.get_active_configuration()
         except Exception:

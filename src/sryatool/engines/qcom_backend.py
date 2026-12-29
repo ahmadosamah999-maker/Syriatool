@@ -299,14 +299,18 @@ class QcomBackend:
         if self._loader:
             loader_path, mem = self._resolve_loader()
             return {}, loader_path, mem
-        # Probe Sahara without flashing anything to capture HWID & PK_HASH
+        # Probe Sahara once without flashing anything to capture HWID & PK_HASH
         probe_log = self._edl(["printgpt"], INFO_TIMEOUT, allow_fail=True)
         telemetry = parse_sahara_telemetry(probe_log)
-        loader_path, mem = self._resolve_loader(
-            hwid=telemetry.get("hwid"),
-            pk_hash=telemetry.get("pk_hash"),
-            soc=telemetry.get("chipset"),
-        )
+        try:
+            loader_path, mem = self._resolve_loader(
+                hwid=telemetry.get("hwid"),
+                pk_hash=telemetry.get("pk_hash"),
+                soc=telemetry.get("chipset"),
+            )
+        except QcomLoaderError as exc:
+            exc.telemetry = telemetry  # type: ignore[attr-defined]
+            raise
         return telemetry, loader_path, mem
 
     def read_info(self) -> dict:
@@ -315,12 +319,8 @@ class QcomBackend:
             try:
                 telemetry, loader_path, mem = self._probe_and_resolve()
             except QcomLoaderError as exc:
-                # Surface Sahara HWID/PK_HASH even when Firehose is missing/ambiguous!
-                probe_log = ""
-                if not self._loader:
-                    with contextlib.suppress(QcomError):
-                        probe_log = self._edl(["printgpt"], INFO_TIMEOUT, allow_fail=True)
-                tel = parse_sahara_telemetry(probe_log)
+                # Reuse Sahara telemetry captured during the single probe
+                tel = getattr(exc, "telemetry", None) or {}
                 out: dict = {
                     "chipset": tel.get("chipset") or "Qualcomm EDL 9008",
                     "storage": None,

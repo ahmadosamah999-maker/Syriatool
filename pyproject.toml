@@ -16,6 +16,7 @@ dependencies = [
     # Ships the native libusb-1.0 that pyusb and mtk.exe load.
     "libusb-package==1.0.30.1",
     "pyusb",
+    "pyserial",
     "PyYAML",
 ]
 
