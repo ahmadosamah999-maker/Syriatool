@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from sryatool.core.chips import platforms_of
 from sryatool.engines.mtk_engine import ReadCancelled, unsafe_to_wipe
 from sryatool.scatter.parser import is_protected
+from sryatool.ui.problems import with_detail
 from sryatool.ui.strings import tr
 
 READ_TIMEOUT = 2 * 60 * 60  # seconds; large partitions are slow
@@ -216,10 +217,11 @@ class MtkBackend:
                 self._reading = False
 
     def read_partition(self, name: str, out_path: str, progress_cb) -> bool:
-        layout, _log = self._read_layout()
-        size = _size_of(layout, name)
-        progress_cb(name, 0)
-        self._dump(name, out_path, size)
+        with self._cancellable():
+            layout, _log = self._read_layout()
+            size = _size_of(layout, name)
+            progress_cb(name, 0)
+            self._dump(name, out_path, size)
         progress_cb(name, 100)
         return True
 
@@ -370,7 +372,7 @@ class MtkBackend:
         self._model = model
 
     def cancel_read(self) -> None:
-        """Stop waiting for a phone. Backups, writes and erases are never stopped."""
+        """Stop waiting for a phone, or a backup. Writes and erases are never stopped."""
         with self._lock:
             if self._reading:
                 self._cancelled = True
@@ -444,7 +446,7 @@ class MtkBackend:
             problem = _LOADER_ERROR.search(result.stdout or "")
             if problem:
                 raise LoaderProblem(
-                    f"{tr('loader_' + problem.group(1))}: {problem.group(2).strip()}",
+                    with_detail(tr(f"loader_{problem.group(1)}"), problem.group(2).strip()),
                     result.stdout)
             raise MtkError(
                 f"mtk {args[0]} exited with {result.returncode}\n{_tail(result.stdout)}")

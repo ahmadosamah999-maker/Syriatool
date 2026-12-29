@@ -4,7 +4,14 @@ from datetime import datetime
 
 from PySide6.QtCore import Signal, Slot
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from sryatool.core.types import DeviceMode
 from sryatool.engines.adb_engine import (
@@ -49,10 +56,6 @@ class DeviceInfoPage(QWidget):
         self._changes = 0  # target changes; a read they overlap is stale
         self._changes_at_start = 0
 
-        title = QLabel(tr("tools"))
-        title.setObjectName("PageTitle")
-        hint = QLabel(tr("tools_hint"))
-        hint.setWordWrap(True)
         self.read_button = _tool("read_info", "info", self.read)
         self.mtp_button = _tool("read_mtp", "phone", self.read_mtp)
         self.battery_button = _tool("battery_info", "battery", self.read_battery)
@@ -75,18 +78,15 @@ class DeviceInfoPage(QWidget):
 
         grid = QGridLayout()
         grid.setSpacing(8)
-        tools = (self.read_button, self.mtp_button, self.battery_button,
-                 self.wait_button, self.reboot_button, self.recovery_button)
-        for number, button in enumerate(tools):
-            grid.addWidget(button, number // 2, number % 2)
+        self._section = "adb"
+        self._tools = (self.read_button, self.mtp_button, self.battery_button,
+                       self.wait_button, self.reboot_button, self.recovery_button)
+        self._grid = grid
 
         layout = QVBoxLayout(self)
-        layout.addWidget(title)
-        layout.addWidget(hint)
         layout.addLayout(grid)
         layout.addLayout(report_buttons)
         layout.addWidget(self.details)
-        layout.addStretch()
         self._update_buttons()
 
     @property
@@ -110,10 +110,10 @@ class DeviceInfoPage(QWidget):
         self._update_buttons()
 
     def read(self) -> None:
-        """Scan ADB: always the adb engine, so the phone shows its USB-debug prompt."""
+        """Always the adb engine, so the phone shows its USB-debug prompt."""
         if self.busy or self._device_busy:
             return
-        self._start(self.engines.adb, DeviceMode.ADB, tr("scanning_adb"))
+        self._start(self.engines.adb, DeviceMode.ADB, tr("reading"))
 
     def read_mtp(self) -> None:
         engine = getattr(self.engines, "mtp", None)
@@ -136,7 +136,9 @@ class DeviceInfoPage(QWidget):
             return
         engine = self.engines.adb
         fastboot = getattr(self.engines, "fastboot", None)
-        if self.presence.mode is DeviceMode.FASTBOOT and command != READ_BATTERY and fastboot:
+        in_fastboot = (self.presence.mode is DeviceMode.FASTBOOT
+                       or self._section == "fastboot")
+        if in_fastboot and command != READ_BATTERY and fastboot:
             engine = fastboot
         self._worker = TaskWorker(engine, AdbTask(name, "", (command,), timeout=30))
         self._worker.line.connect(self._on_line)
@@ -155,8 +157,25 @@ class DeviceInfoPage(QWidget):
     def _on_task(self, result: TaskResult) -> None:
         self.logbus.log(task_result_text(result))
 
-    def show_mediatek(self, shown: bool) -> None:
-        self.wait_button.setVisible(shown)
+    def show_section(self, section: str) -> None:
+        """Offer only what works for a phone in this state."""
+        self._section = section
+        shown = {
+            "adb": (self.read_button, self.mtp_button, self.reboot_button,
+                    self.recovery_button, self.battery_button),
+            "fastboot": (self.reboot_button, self.recovery_button),
+            "mtk": (self.wait_button,)}.get(section, ())
+        for button in self._tools:
+            self._grid.removeWidget(button)
+            button.setVisible(button in shown)
+        for number, button in enumerate(shown):  # a hidden row would leave a gap
+            alone = number == len(shown) - 1 and number % 2 == 0
+            self._grid.addWidget(button, number // 2, number % 2, 1, 2 if alone else 1)
+        for button in (self.copy_button, self.save_button):
+            button.setVisible(section in ("adb", "mtk"))
+        self.setVisible(bool(shown))
+        self.layout().activate()
+        self.updateGeometry()
 
     def _toggle_wait(self) -> None:
         if self.waiting:
@@ -195,15 +214,13 @@ class DeviceInfoPage(QWidget):
     def _show(self, info) -> None:
         if self._changes != self._changes_at_start and not self.waiting:
             return
-        lines = info_lines(info)
         mode = self.presence.mode
-        if info.extra.get("status") == "none" and mode is DeviceMode.UNKNOWN:
-            lines = [mode_text(mode)] + lines
-        elif not info.extra.get("status"):
+        lines = info_lines(info, mode)
+        if not info.extra.get("status"):
             # The detected mode: the MTK engine always reports BROM.
             known = mode not in (None, DeviceMode.UNKNOWN) and info.mode is not DeviceMode.MTP
             shown = mode if known else info.mode
-            lines = [f"{tr('detected_mode')}: {mode_text(shown)}"] + lines
+            lines.insert(1, f"{tr('detected_mode')}: {mode_text(shown)}")
         self.details.setText("\n".join(lines))
         if not info.extra.get("status"):
             now = datetime.now()

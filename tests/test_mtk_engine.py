@@ -3,9 +3,8 @@ from pathlib import Path
 import pytest
 
 from sryatool.core.types import DeviceMode, Partition
-from sryatool.engines.mtk_engine import SAFE_WIPE_PARTITIONS
+from sryatool.engines.mtk_engine import SAFE_WIPE_PARTITIONS, ReadCancelled
 from sryatool.engines.mtk_engine import MtkEngine as RealMtkEngine
-from sryatool.engines.mtk_engine import ReadCancelled
 from sryatool.scatter.parser import PROTECTED_PARTITIONS, is_protected
 from sryatool.ui.strings import tr
 
@@ -199,7 +198,7 @@ def test_backup_reads_selected_before_write(mtk_parts, tmp_path):
     saved = Path(res.saved[0])
     assert saved.read_bytes() == b"dump"
     assert saved.parent.parent == tmp_path
-    assert saved.parent.name.startswith("unknown_unknown_")
+    assert saved.parent.name.startswith("MT6765_")
     assert FakeBackend.writes == []
 
 

@@ -1,6 +1,8 @@
 import pytest
-from sryatool.detect.usb_ids import identify_mode
+
 from sryatool.core.types import DeviceMode
+from sryatool.detect.usb_ids import identify_mode
+
 
 @pytest.mark.parametrize("vid,pid,expected", [
     (0x0E8D, 0x0003, DeviceMode.MTK_BROM),
@@ -25,7 +27,8 @@ MTP = (0x06, 0x01, 0x01)
     ([MTP, ADB], DeviceMode.ADB),  # composite: adb is rarely the only interface
     ([FASTBOOT], DeviceMode.FASTBOOT),
     ([(0xFF, 0x42, 0x02)], DeviceMode.UNKNOWN),
-    ([MTP], DeviceMode.UNKNOWN),
+    ([MTP], DeviceMode.MTP),
+    ([(0xFF, 0xFF, 0x00)], DeviceMode.MTP),
     ([], DeviceMode.UNKNOWN),
 ])
 def test_identify_mode_by_interface(interfaces, expected):
@@ -38,6 +41,11 @@ def test_identify_mode_by_interface(interfaces, expected):
 def test_other_preloader_ids_yield_to_what_the_interfaces_say(vid, pid):
     assert identify_mode(vid, pid) == DeviceMode.MTK_PRELOADER
     assert identify_mode(vid, pid, 0, [MTP, ADB]) == DeviceMode.ADB
+
+
+def test_a_bare_vendor_interface_means_mtp_only_for_phone_makers():
+    assert identify_mode(0x04E8, 0x6860, 0, [(0xFF, 0xFF, 0x00)]) == DeviceMode.MTP
+    assert identify_mode(0x1234, 0x0001, 0, [(0xFF, 0xFF, 0x00)]) == DeviceMode.UNKNOWN
 
 
 def test_known_flash_ids_win_over_the_interface():

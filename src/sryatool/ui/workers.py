@@ -1,12 +1,16 @@
 """Run a worker QObject on its own thread."""
 
+import time
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
+from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import TaskResult
+from sryatool.ui.problems import note
+from sryatool.ui.strings import tr
 
 
 class _Ending(QObject):
@@ -94,6 +98,29 @@ class MaintenanceWorker(QObject):
             self.line.emit, self.progress.emit, self.phase.emit))
 
 
+class ImportWorker(QObject):
+    """Copy DA files into the loaders folder; the source may be a whole drive."""
+
+    finished = Signal(object)  # ImportResult, or the error's text
+
+    def __init__(self, source: str, loaders_dir: str):
+        super().__init__()
+        self._folders = source, loaders_dir
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result = import_da_folder(*self._folders)
+        except LoaderError as exc:
+            note(str(exc))
+            result = tr(f"loader_{exc.code}")
+        except OSError as exc:
+            result = str(exc)
+        except Exception as exc:  # the button stays locked unless this finishes
+            result = f"{type(exc).__name__}: {exc}"
+        self.finished.emit(result)
+
+
 class InfoWorker(QObject):
     """Call ``engine.read_info()``; adb can take many seconds to answer."""
 
@@ -106,9 +133,11 @@ class InfoWorker(QObject):
 
     @Slot()
     def run(self) -> None:
+        started = time.monotonic()
         try:
             info = self._engine.read_info()
         except Exception as exc:  # e.g. adb.exe is missing
             info = DeviceInfo(mode=self._mode, extra={
                 "status": "error", "error": str(exc) or type(exc).__name__})
+        info.extra["seconds"] = time.monotonic() - started
         self.finished.emit(info)

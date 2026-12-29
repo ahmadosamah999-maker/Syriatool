@@ -8,6 +8,7 @@ from datetime import datetime
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.detect.monitor import Connected, Disconnected, Event
 from sryatool.scatter.parser import is_protected
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 
 MTK_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER)
@@ -22,7 +23,7 @@ _PERIPHERAL_CLASSES = frozenset({0x01, 0x03, 0x07, 0x08, 0x09, 0x0B, 0x0E, 0xE0}
 
 def mode_text(mode: DeviceMode) -> str:
     if mode is DeviceMode.UNKNOWN:
-        return f"{tr('unrecognized_mode')} / {tr('unrecognized_mode', 'en')}"
+        return tr("unrecognized_mode")
     return tr(f"mode_{mode.name.lower()}")
 
 
@@ -96,6 +97,8 @@ class AutoConnect:
             self._retry_at, self._retries = None, 0
         if not self.enabled:
             return False
+        if mode is DeviceMode.MTP:
+            return changed
         if mode in MTK_MODES:
             return changed and self._clock() >= self._quiet_until
         if mode is DeviceMode.ADB:
@@ -155,7 +158,16 @@ def engine_for(mode: DeviceMode | None, engines):
         return engines.mtk
     if mode in (None, DeviceMode.UNKNOWN, DeviceMode.ADB):
         return engines.adb
+    if mode is DeviceMode.MTP:
+        return getattr(engines, "mtp", None)
     return None
+
+
+def _driver_problem(device, name: str) -> str:
+    """The missing driver, and which one to install."""
+    fix = {"04E8": "samsung", "0E8D": "mtk", "1782": "spd"}.get(device.ids[:4], "other")
+    return (f"{tr('driver_missing')}: {name} (USB {device.ids})\n"
+            f"{tr(f'fix_driver_{fix}')}")
 
 
 def driver_lines(devices) -> list[tuple[bool, str]]:
@@ -167,7 +179,7 @@ def driver_lines(devices) -> list[tuple[bool, str]]:
             text = f"{tr('driver')}: {name} — {device.provider} {device.version}"
             line = (True, text.rstrip(" —"))
         else:
-            line = (False, f"{tr('driver_missing')}: {name} (USB {device.ids})")
+            line = (False, _driver_problem(device, name))
         if line not in lines:
             lines.append(line)
     return lines or [(False, tr("driver_unknown"))]
@@ -183,7 +195,7 @@ def port_lines(devices) -> list[tuple[bool, str]]:
         if device.working:
             lines.append((True, f"{tr('scan_done')}: {name}"))
         else:
-            lines.append((False, f"{tr('driver_missing')}: {name} (USB {device.ids})"))
+            lines.append((False, _driver_problem(device, name)))
     return lines
 
 
@@ -193,21 +205,35 @@ def brand_of(info: DeviceInfo) -> str | None:
     return next((brand for brand in BRANDS if brand.lower() in text), None)
 
 
-def info_lines(info: DeviceInfo) -> list[str]:
-    """The lines to show for ``info``; only fields its mode can expose."""
+def info_lines(info: DeviceInfo, seen: DeviceMode | None = None) -> list[str]:
+    """The lines to show for ``info``; only fields its mode can expose.
+
+    ``seen`` is the mode in which USB shows the phone. It tells a phone with USB
+    debugging off, or without a driver, from no phone at all.
+    """
     status = info.extra.get("status")
     if status:
-        detail = info.extra.get("error")
-        return [tr(f"status_{status}")] + ([str(detail)] if detail else [])
+        if status == "none" and seen in (DeviceMode.MTP, DeviceMode.UNKNOWN):
+            status = "adb_off"
+        elif status == "none" and seen is DeviceMode.ADB:
+            status = "adb_driver"
+        if status == "error":
+            return [explain(str(info.extra.get("error") or ""))]
+        return [tr(f"status_{status}")]
+    seconds = info.extra.get("seconds")
+    ending = [] if seconds is None else [
+        f"{tr('read_time')}: {int(seconds) // 60:02}:{int(seconds) % 60:02}"]
+    return [_read_title(info.mode), *_fields(info), *ending]
+
+
+def _read_title(mode: DeviceMode) -> str:
+    kind = {DeviceMode.ADB: "ADB", DeviceMode.MTP: "MTP"}.get(mode, "MTK")
+    return f"{tr('read_title')} [{kind}]"
+
+
+def _fields(info: DeviceInfo) -> list[str]:
     if info.mode is DeviceMode.ADB:
-        battery = None if info.battery is None else f"{info.battery}%"
-        fields = [
-            ("brand", info.brand), ("model", info.model),
-            ("android_version", info.android_version), ("build", info.build),
-            ("security_patch", info.security_patch), ("battery", battery),
-            ("imei", info.imei),
-        ]
-        return [f"{tr(key)}: {value or '—'}" for key, value in fields]
+        return _adb_fields(info)
     if info.mode is DeviceMode.MTP:
         fields = [("brand", info.brand), ("model", info.model), ("usb", info.extra.get("usb"))]
         return [f"{tr(key)}: {value or '—'}" for key, value in fields]
@@ -215,7 +241,68 @@ def info_lines(info: DeviceInfo) -> list[str]:
              f"{tr('storage')}: {info.storage or '—'}"]
     labels = {key: tr(key) for key in ("hwcode", "loader_files", "loader_error")}
     return lines + [f"{labels.get(key, key)}: {value}"
-                    for key, value in info.extra.items()]
+                    for key, value in info.extra.items() if key != "seconds"]
+
+
+def _adb_fields(info: DeviceInfo) -> list[str]:
+    """The usual details always; the others only if this phone gave them."""
+    more = dict(info.extra.get("details") or {})
+    if more.get("uptime"):
+        minutes = int(more["uptime"]) // 60
+        days, hours = minutes // 1440, minutes // 60 % 24
+        more["uptime"] = f"{days}d {hours:02}:{minutes % 60:02}"
+    if more.get("root") == "no":
+        more["root"] = tr("root_none")
+    for name in ("hardware", "platform"):  # "mt6765" is written MT6765 elsewhere
+        if re.fullmatch(r"mt\d+\w*", more.get(name) or ""):
+            more[name] = more[name].upper()
+    usual = {
+        "brand": info.brand, "model": info.model,
+        "android_version": info.android_version, "build": info.build,
+        "security_patch": info.security_patch,
+        "battery": None if info.battery is None else f"{info.battery}%",
+        "imei": info.imei}
+    order = ("brand", "model", "product", "board", "hardware", "platform", "soc_maker",
+             "soc_model", "cpu", "serial", "imei", "imei2", "wifi_mac", "bt_mac",
+             "android_version", "sdk", "security_patch", "firmware", "build", "csc",
+             "timezone", "battery", "uptime", "kernel", "selinux", "crypto",
+             "bootloader", "root", "frp")
+    return [f"{tr(key)}: {usual.get(key) or more.get(key) or '—'}"
+            for key in order if key in usual or more.get(key)]
+
+
+def phone_label(phone) -> str:
+    """An AdbDevice as the technician picks it: SM-A125F[a12nnxx]:SERIAL."""
+    name = f"{phone.model}[{phone.product}]:{phone.serial}" if phone.model else phone.serial
+    if phone.ready:
+        return name
+    known = phone.state in ("unauthorized", "offline")
+    return f"{name} — {tr(f'state_{phone.state}') if known else phone.state}"
+
+
+def port_labels(devices) -> list[str]:
+    """The COM ports for the port box, a MediaTek or SPD phone first."""
+    ports = [d for d in devices if d.kind == "Ports" or not (d.kind or d.working)]
+    ports.sort(key=lambda d: not d.ids.startswith(("0E8D:", "1782:")))
+    return [d.name or d.ids if d.working else f"{d.name or d.ids} — {tr('no_driver')}"
+            for d in ports]
+
+
+def key_lines(info: DeviceInfo) -> list[str]:
+    """A short summary for the console: the fields a technician reads first."""
+    details = info.extra.get("details") or {}
+    if info.mode is DeviceMode.ADB:
+        chip = details.get("soc_model") or details.get("hardware") or details.get("platform")
+        if chip and re.fullmatch(r"mt\d+\w*", chip):
+            chip = chip.upper()
+        pairs = [("brand", info.brand), ("chipset", chip),
+                 ("android_version", info.android_version),
+                 ("serial", details.get("serial")), ("imei", info.imei)]
+    elif info.mode is DeviceMode.MTP:
+        pairs = [("brand", info.brand), ("usb", info.extra.get("usb"))]
+    else:
+        pairs = [("chipset", info.chipset), ("storage", info.storage)]
+    return [f"{tr(key)}: {value}" for key, value in pairs if value]
 
 
 def device_report(lines: list[str], now: datetime) -> str:
@@ -275,7 +362,7 @@ def size_text(size: int) -> str:
 def backup_result_lines(result) -> list[str]:
     """Outcome, then how many partitions were saved and where."""
     lines = [tr("backup_ok") if result.ok
-             else f"{tr('backup_error')}: {result.error}"]
+             else f"{tr('backup_error')}: {explain(result.error)}"]
     if result.saved:
         lines.append(f"{tr('backup_count')}: {len(result.saved)} — "
                      f"{os.path.dirname(result.saved[0])}")
@@ -286,13 +373,13 @@ def task_result_text(result) -> str:
     """One line for a finished adb task."""
     if result.ok:
         return tr("task_ok")
-    reason = tr(f"status_{result.status}") if result.status else result.error
+    reason = tr(f"status_{result.status}") if result.status else explain(result.error)
     return f"{tr('task_failed')}: {reason}"
 
 
 def wipe_result_lines(result) -> list[str]:
     """Outcome, then what was erased and what the phone does not have."""
-    lines = [tr("wipe_ok") if result.ok else f"{tr('wipe_failed')}: {result.error}"]
+    lines = [tr("wipe_ok") if result.ok else f"{tr('wipe_failed')}: {explain(result.error)}"]
     if result.erased:
         lines.append(f"{tr('wipe_erased')}: {', '.join(result.erased)}")
     if result.skipped:
@@ -303,7 +390,7 @@ def wipe_result_lines(result) -> list[str]:
 def result_lines(result) -> list[str]:
     """Outcome, then what was written and what was skipped."""
     lines = [tr("flash_ok") if result.ok
-             else f"{tr('flash_failed')}: {result.error}"]
+             else f"{tr('flash_failed')}: {explain(result.error)}"]
     if result.written:
         lines.append(f"{tr('flash_written')}: {', '.join(result.written)}")
     if result.skipped:

@@ -2,8 +2,11 @@
 
 import json
 
+import pytest
+
 from sryatool.core.loaders import (
     ImportResult,
+    LoaderError,
     find_entry,
     import_da_folder,
     is_da_file,
@@ -73,9 +76,32 @@ def test_one_da_per_chip_the_second_is_skipped(tmp_path):
 
 def test_a_da_named_for_two_chips_makes_an_entry_for_each(tmp_path):
     src, loaders = tmp_path / "src", tmp_path / "loaders"
-    put(src, "MT6768_MT6769/da.bin")
+    put(src, "MT6765_MT6768/da.bin")
     result = import_da_folder(str(src), str(loaders))
-    assert {platform for _, platform in result.added} == {"MT6768", "MT6769"}
+    assert {platform for _, platform in result.added} == {"MT6765", "MT6768"}
+
+
+@pytest.mark.parametrize("names", [
+    ("MT6768_MT6769/da.bin",), ("MT6768/a.bin", "MT6769/b.bin")])
+def test_two_names_of_one_chip_make_one_entry(tmp_path, names):
+    src, loaders = tmp_path / "src", tmp_path / "loaders"
+    for name in names:
+        put(src, name)
+    import_da_folder(str(src), str(loaders))
+    entries = load_index(index_path(loaders))
+    assert len(entries) == 1 and find_entry(entries, 0x707) is not None
+
+
+def test_an_index_with_a_typing_mistake_is_not_replaced(tmp_path):
+    src, loaders = tmp_path / "src", tmp_path / "loaders"
+    loaders.mkdir()
+    index = loaders / "compatibility.json"
+    index.write_text('{"entries": [{"hw_code": "0x707", "da": "mine.bin"},]}', encoding="utf-8")
+    before = index.read_bytes()
+    put(src, "MT6765/a.bin")
+    with pytest.raises(LoaderError):
+        import_da_folder(str(src), str(loaders))
+    assert index.read_bytes() == before
 
 
 def test_existing_entries_are_kept_and_never_duplicated(tmp_path):

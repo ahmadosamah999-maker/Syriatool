@@ -6,6 +6,7 @@ from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QWidget
 
 from sryatool.core.support import write_text
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 
 
@@ -20,6 +21,6 @@ def save_text_as(parent: QWidget, title: str, file_name: str, text: str, log) ->
     try:
         write_text(path, text)
     except OSError as exc:
-        log(f"{tr('save_failed')}: {exc}")
+        log(f"{tr('save_failed')}: {explain(str(exc))}")
         return
     log(f"{tr('saved_to')}: {path}")

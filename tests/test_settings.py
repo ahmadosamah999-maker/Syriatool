@@ -57,3 +57,12 @@ def test_auto_connect_is_off_until_chosen_and_must_be_a_bool(tmp_path):
     assert load_settings(str(path)).auto_connect is True
     path.write_text('{"auto_connect": "yes"}')
     assert load_settings(str(path)).auto_connect is False
+
+
+def test_the_technicians_spd_and_google_tools_are_remembered(tmp_path):
+    path = str(tmp_path / "settings.json")
+    wanted = Settings(adb_file="a.exe", fastboot_file="f.exe", spd_dump_file="s.exe",
+                      fdl1_file="1.bin", fdl1_addr="0x5500", fdl2_file="2.bin",
+                      fdl2_addr="0x9efffe00")
+    save_settings(path, wanted)
+    assert load_settings(path) == wanted

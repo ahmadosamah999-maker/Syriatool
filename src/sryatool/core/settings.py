@@ -12,6 +12,13 @@ class Settings:
     language: str = "en"
     da_file: str = ""  # the technician's own DA and preloader; none are shipped
     preloader_file: str = ""
+    adb_file: str = ""  # empty: the bundled one, else the one on PATH
+    fastboot_file: str = ""
+    spd_dump_file: str = ""  # the technician's own, like the FDL files it sends
+    fdl1_file: str = ""
+    fdl1_addr: str = ""  # "0x5500"
+    fdl2_file: str = ""
+    fdl2_addr: str = ""
     auto_connect: bool = False  # read a phone as soon as it is plugged in
 
 

@@ -1,6 +1,7 @@
 """Main window: brands on top, the Connection box, the tools beside it, the console below."""
 
 import threading
+import time
 from itertools import permutations
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
@@ -11,13 +12,14 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 import sryatool
-from sryatool.core.types import DeviceMode
+from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.detect.monitor import Connected
 from sryatool.ui.console import Console
 from sryatool.ui.icons import icon, logo
@@ -26,8 +28,8 @@ from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
 from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
+from sryatool.ui.pages.quick_service import QuickServicePage
 from sryatool.ui.pages.settings import SettingsPage
-from sryatool.ui.pages.system_maintenance import SystemMaintenancePage
 from sryatool.ui.present import (
     BRANDS,
     MTK_MODES,
@@ -35,53 +37,119 @@ from sryatool.ui.present import (
     brand_of,
     describe_event,
     driver_lines,
+    info_lines,
+    key_lines,
     port_lines,
     why_locked,
 )
+from sryatool.ui.problems import has_code, note
 from sryatool.ui.strings import is_rtl, tr
 
-_TABS = {
-    "device_info": DeviceInfoPage,
+_LIST_AGAIN_MS, _LIST_TRIES = 3000, 20
+_SECTIONS = ("adb", "fastboot", "mtk", "spd")  # the state the phone is in
+_TABS = {  # shown beside each other for MediaTek phones
     "backup": BackupPage,
     "mtk_flash": MtkFlashPage,
-    "system_maintenance": SystemMaintenancePage,
-    "logs": LogsPage,
-    "settings": SettingsPage,
 }
+_HEADER = {"logs": LogsPage, "settings": SettingsPage}  # opened from the header
 # The ones that drive the phone.
-_DEVICE_PAGES = ("connect", "device_info", "backup", "system_maintenance", "mtk_flash")
-_MEDIATEK_TABS = ("backup", "mtk_flash")
-_CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc"}
+_DEVICE_PAGES = ("connect", "device_info", "quick_service", "backup", "mtk_flash")
+_SECTION_OF = {
+    DeviceMode.ADB: "adb", DeviceMode.MTP: "adb", DeviceMode.FASTBOOT: "fastboot",
+    DeviceMode.MTK_BROM: "mtk", DeviceMode.MTK_PRELOADER: "mtk",
+    DeviceMode.SPD_DOWNLOAD: "spd"}
 
 
 class _WindowsScan(QObject):
     """Asks Windows about drivers and COM ports without holding up the window."""
 
     found = Signal(object)  # list of (working, text)
+    ports_found = Signal(object)  # list of UsbDevice
 
     def __init__(self, devices, parent=None):
         super().__init__(parent)
         self._devices = devices
 
     def drivers(self, vid: int, pid: int) -> None:
-        self._start(lambda: driver_lines(self._devices.drivers(vid, pid)))
+        self._start(lambda: driver_lines(self._settled(vid, pid)))
+
+    def _settled(self, vid: int, pid: int) -> list:
+        """Windows needs a moment to start the drivers of a phone that just appeared."""
+        for _attempt in range(12):
+            found = self._devices.drivers(vid, pid)
+            if found and all(device.working for device in found):
+                break
+            time.sleep(0.5)
+        return found
 
     def ports(self) -> None:
         self._start(lambda: port_lines(self._devices.ports()))
 
+    def refresh_ports(self) -> None:
+        """Only for the port box: says nothing."""
+        self._start(list)
+
     def _start(self, work) -> None:
-        # A daemon thread: closing the program must not wait for PowerShell.
+        # A daemon thread: closing the program must not wait for Windows.
         threading.Thread(target=self._run, args=(work,), daemon=True).start()
 
     def _run(self, work) -> None:
         try:
             lines = work()
         except Exception as exc:
-            lines = [(False, f"{tr('driver_error')}: {str(exc) or type(exc).__name__}")]
+            note(str(exc) or type(exc).__name__)
+            lines = [(False, tr("driver_error"))]
+        try:
+            ports = self._devices.ports()  # after the drivers had time to start
+        except Exception as exc:
+            note(str(exc) or type(exc).__name__)
+            ports = []
         try:
             self.found.emit(lines)
+            self.ports_found.emit(ports)
         except RuntimeError:
             pass  # the window is gone
+
+
+class _PhoneScan(QObject):
+    """Lists the phones of adb, whose first answer can take many seconds."""
+
+    found = Signal(object, bool)  # list of AdbDevice or the error's text; was asked for
+
+    def __init__(self, engine, parent=None):
+        super().__init__(parent)
+        self._engine = engine
+        self._running = False
+        self._again: bool | None = None
+        self._ended.connect(self._finish)
+
+    _ended = Signal(object, bool)
+
+    def start(self, asked: bool) -> None:
+        if self._running:  # what it finds may be from before this phone
+            self._again = asked or bool(self._again)
+            return
+        self._running = True
+        threading.Thread(target=self._run, args=(asked,), daemon=True).start()
+
+    def _run(self, asked: bool) -> None:
+        try:
+            result = self._engine.devices()
+        except Exception as exc:
+            result = str(exc) or type(exc).__name__
+        try:
+            self._ended.emit(result, asked)
+        except RuntimeError:
+            pass  # the window is gone
+
+    @Slot(object, bool)
+    def _finish(self, result, asked: bool) -> None:
+        self._running = False
+        if self._again is not None:
+            asked, self._again = asked or self._again, None
+            self.start(asked)
+            return
+        self.found.emit(result, asked)
 
 
 class MainWindow(QMainWindow):
@@ -95,6 +163,13 @@ class MainWindow(QMainWindow):
         self.logbus = logbus
         self._usb: dict[tuple[int, int], Connected] = {}  # connected phones, by ids
         self._scan = None if devices is None else _WindowsScan(devices, self)
+        self._phones = (_PhoneScan(engines.adb, self)
+                        if hasattr(engines.adb, "devices") else None)
+        self._retries = 0  # of the list, while the phone shows "Allow USB debugging?"
+        self._retry = QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.setInterval(_LIST_AGAIN_MS)
+        self._retry.timeout.connect(lambda: self._phones.start(False))
 
         direction = (Qt.LayoutDirection.RightToLeft if is_rtl()
                      else Qt.LayoutDirection.LeftToRight)
@@ -110,24 +185,34 @@ class MainWindow(QMainWindow):
         self.chips: dict[str, QPushButton] = {}
         self.console = Console()
 
-        tab_row = self._row("OperationTab", self._tabs, {name: tr(name) for name in _TABS},
-                            self.goto)
-        self._tabs["device_info"].setText(tr("tools"))
-        for name, page_class in _TABS.items():
-            page = page_class(engines, logbus)
+        self._pages["device_info"] = tools = DeviceInfoPage(engines, logbus)
+        self._pages["quick_service"] = quick = QuickServicePage(engines, logbus)
+        pages = {"service": self._service_page(tools, quick)}
+        for name, page_class in {**_TABS, **_HEADER}.items():
+            self._pages[name] = pages[name] = page_class(engines, logbus)
+        for name, page in pages.items():
             page.layout().setContentsMargins(14, 10, 14, 10)
             page.layout().setSpacing(8)
+            self._stack.addWidget(page)
+        self._stacked = pages
+        for page in (quick, *pages.values()):
             for repeated in ("progress", "log_view"):  # the Connection box shows both
                 if hasattr(page, repeated):
                     getattr(page, repeated).hide()
-            self._pages[name] = page
-            self._stack.addWidget(page)
+
+        self._tab_group = QButtonGroup(self)  # one page at a time, also from the header
+        self._tab_group.setExclusive(True)
+        tab_row = self._row("OperationTab", self._tabs,
+                            {name: tr(name) for name in ("service", *_TABS)}, self.goto,
+                            self._tab_group)
 
         right = QWidget()
         column = QVBoxLayout(right)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addLayout(self._row("ChipTab", self.chips, _CHIPS, self.choose_chip))
+        column.addLayout(self._row(
+            "ChipTab", self.chips, {n: tr(f"section_{n}") for n in _SECTIONS},
+            self.open_section))
         column.addSpacing(6)
         column.addLayout(tab_row)
         self._stack.setObjectName("Panel")
@@ -168,8 +253,7 @@ class MainWindow(QMainWindow):
 
         self._wire(make_report, settings, on_settings)
         self.choose_brand(BRANDS[0])
-        self.choose_chip("mtk")
-        self.goto("device_info")
+        self.open_section("adb")
         self.console.say(f"SYRIATOOL {sryatool.__version__} — {tr('ready')}")
 
     def _header(self) -> QFrame:
@@ -181,9 +265,6 @@ class MainWindow(QMainWindow):
         name.setObjectName("AppName")
         self._ready = QLabel()
         self._ready.setObjectName("Ready")
-        settings = QPushButton(icon("gear"), tr("settings"))
-        settings.setObjectName("Quiet")
-        settings.clicked.connect(lambda: self.goto("settings"))
         row = QHBoxLayout(header)
         row.setContentsMargins(14, 6, 14, 6)
         row.setSpacing(12)
@@ -192,13 +273,37 @@ class MainWindow(QMainWindow):
         row.addWidget(QLabel(f"–  {tr('app_subtitle')}"))
         row.addStretch()
         row.addWidget(self._ready)
-        row.addWidget(settings)
+        for page, picture in (("logs", "info"), ("settings", "gear")):
+            button = QPushButton(icon(picture), tr(page))
+            button.setObjectName("Quiet")
+            button.setCheckable(True)
+            button.clicked.connect(lambda _checked=False, n=page: self.goto(n))
+            self._tab_group.addButton(button)
+            self._tabs[page] = button
+            row.addWidget(button)
         return header
 
-    def _row(self, style: str, buttons: dict, labels: dict[str, str], action) -> QHBoxLayout:
+    def _service_page(self, tools: QWidget, quick: QWidget) -> QWidget:
+        """The chosen section: how to connect the phone, then everything it offers."""
+        page = QWidget()
+        self._section_hint = QLabel()
+        self._section_hint.setWordWrap(True)
+        layout = QVBoxLayout(page)
+        layout.addWidget(self._section_hint)
+        # Hidden rows of buttons must not leave a gap.
+        tools.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        for part, stretch in ((tools, 0), (quick, 1)):
+            part.layout().setContentsMargins(0, 0, 0, 0)
+            part.layout().setSpacing(8)
+            layout.addWidget(part, stretch)
+        return page
+
+    def _row(self, style: str, buttons: dict, labels: dict[str, str], action,
+             group: QButtonGroup | None = None) -> QHBoxLayout:
         """Tab buttons of which one is always chosen."""
-        group = QButtonGroup(self)
-        group.setExclusive(True)
+        if group is None:
+            group = QButtonGroup(self)
+            group.setExclusive(True)
         row = QHBoxLayout()
         row.setSpacing(3)
         for name, label in labels.items():
@@ -222,16 +327,24 @@ class MainWindow(QMainWindow):
             page.info_read.connect(self._on_info)
             page.notice.connect(self.connection.work.append)
         self.connection.unplugged.connect(lambda: self.page("mtk_flash").set_chip(None))
-        self.connection.adb_button.clicked.connect(tools.read)
+        if self._phones is None:
+            self.connection.adb_button.clicked.connect(tools.read)
+        else:
+            self.connection.adb_button.clicked.connect(self.scan_adb)
+            self.connection.phone_chosen.connect(
+                lambda serial: self.engines.adb.select(serial or None))
+            self._phones.found.connect(self._show_phones)
         self.connection.port_button.clicked.connect(self.scan_ports)
         self.connection.cancel_button.clicked.connect(self.stop)
         tools.ask.connect(self.console.ask)
         tools.advanced.connect(self.connection.progress.setValue)
-        for name in ("backup", "system_maintenance", "mtk_flash"):
+        for name in ("quick_service", "backup", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
         if self._scan is not None:
             self._scan.found.connect(self._show_lines)
+            self._scan.ports_found.connect(self.connection.show_ports)
+            self._scan.refresh_ports()
 
         if make_report is not None:
             self.page("logs").make_report = make_report
@@ -240,9 +353,13 @@ class MainWindow(QMainWindow):
             self.connection.auto.setChecked(settings.auto_connect)
         if on_settings is not None:
             self.page("settings").changed.connect(on_settings)
+        quick = self.page("quick_service")
+        quick.files_wanted.connect(lambda: self.goto("settings"))
+        self.page("settings").changed.connect(lambda _settings: quick.refresh())
         self.connection.auto.toggled.connect(
             lambda on: self.page("settings").change(auto_connect=on))
-        self.logbus.message.connect(self.statusBar().showMessage)
+        self.logbus.message.connect(
+            lambda text: self.statusBar().showMessage(text.partition("\n")[0]))
         self.logbus.message.connect(self._on_message)
         self._show_ready()
 
@@ -252,7 +369,7 @@ class MainWindow(QMainWindow):
 
     def page_names(self) -> list[str]:
         """The pages that ``goto`` can show."""
-        return list(self._tabs)
+        return list(self._stacked)
 
     def _busy(self) -> bool:
         return any(self.page(name).busy for name in _DEVICE_PAGES)
@@ -265,6 +382,9 @@ class MainWindow(QMainWindow):
             self.connection.progress.setValue(0)
         self.connection.cancel_button.setEnabled(busy)
         self.connection.adb_button.setEnabled(not busy)
+        self.connection.phone_box.setEnabled(
+            not busy and self.connection.phone_box.count() > 0)
+        self.page("settings").set_device_busy(self._busy())
         self._show_ready()
 
     def _show_ready(self) -> None:
@@ -273,14 +393,18 @@ class MainWindow(QMainWindow):
     @Slot(str)
     def _on_message(self, message: str) -> None:
         """A job's lines go to the Connection box, and its outcome to the console too."""
-        if message.startswith(("✔", "✖")):
-            self.console.say(message, "OK" if message.startswith("✔") else "WARN")
+        if message.startswith("✔"):
+            self.console.say(message, "OK")
+        elif message.startswith("✖") or has_code(message):
+            self.console.say(message.replace(" | ", "\n"), "ERROR")
         # The Connection box sends its own reads there itself.
         if self._busy() and not self.connection.busy:
             self.connection.work.append(message)
 
     def _on_info(self, info) -> None:
         """Share what was read: the chip with the flash page, the model with mtk."""
+        head = f"{tr('read_done')}: {info.model or info.chipset or '—'}"
+        self.console.say("\n".join([head, *key_lines(info)]), "OK")
         brand = brand_of(info)
         if brand is not None:
             self.choose_brand(brand)
@@ -300,15 +424,24 @@ class MainWindow(QMainWindow):
             self.console.say(text, "OK")
             if self._scan is not None:
                 self._scan.drivers(*key)
-            if event.mode in MTK_MODES:  # may be the same phone, under the DA's ids
-                self.choose_chip("mtk")
-            elif event.mode is not DeviceMode.UNKNOWN and not self._busy():
+            section = _SECTION_OF.get(event.mode)
+            if section is not None:
+                self.choose_chip(section)
+            # A MediaTek phone may be the same one, under the DA's ids.
+            other = event.mode not in (*MTK_MODES, DeviceMode.UNKNOWN)
+            if other and not self._busy():
                 self.connection.work.reset()  # what it shows was another phone's
-            if event.mode is DeviceMode.SPD_DOWNLOAD:
-                self.choose_chip("spd")
+            follow = event.mode is DeviceMode.ADB
         else:
-            self._usb.pop(key, None)
+            before = self._usb.pop(key, None)
             self.console.say(text)
+            follow = before is not None and before.mode is DeviceMode.ADB
+            if self._scan is not None:
+                self._scan.refresh_ports()
+        if follow and self._phones is not None:
+            self._retries = 0
+            self.connection.show_phones([])  # until adb says which ones are here
+            self._phones.start(False)
         self.console.withdraw()
         for name in _DEVICE_PAGES:
             self.page(name).on_event(event)
@@ -316,8 +449,45 @@ class MainWindow(QMainWindow):
     @Slot(object)
     def _show_lines(self, lines) -> None:
         for working, text in lines:
-            self.console.say(text, "OK" if working else "WARN")
+            if not has_code(text):  # those reach the console through the log
+                self.console.say(text, "OK" if working else "WARN")
             self.logbus.log(text)
+
+    def scan_adb(self) -> None:
+        """Scan ADB: list the phones in the box beside the button."""
+        self.console.say(tr("scanning_adb"))
+        self._retries = 0
+        self._phones.start(True)
+
+    @Slot(object, bool)
+    def _show_phones(self, result, asked: bool) -> None:
+        phones = [] if isinstance(result, str) else result
+        self.connection.show_phones(phones)
+        self.connection.phone_box.setEnabled(bool(phones) and not self._busy())
+        ready = [phone for phone in phones if phone.ready]
+        if asked:
+            self._report_phones(result, phones, ready)
+        here = any(event.mode is DeviceMode.ADB for event in self._usb.values())
+        self._retry.stop()
+        if len(ready) < max(1, len(phones)) and (phones or here) and self._retries < _LIST_TRIES:
+            self._retries += 1
+            self._retry.start()
+
+    def _report_phones(self, result, phones, ready) -> None:
+        # The serial numbers stay in the box: the log goes to the support report.
+        if ready:
+            names = ", ".join(phone.model or "?" for phone in ready)
+            self.console.say(f"{tr('phones_found')} ({len(ready)}): {names}", "OK")
+            return
+        extra = {"status": "none"}
+        if isinstance(result, str):
+            extra = {"status": "error", "error": result}
+        elif phones:
+            state = phones[0].state
+            extra = {"status": state if state == "unauthorized" else "offline"}
+        for line in info_lines(DeviceInfo(DeviceMode.ADB, extra=extra),
+                               self.connection.presence.mode):
+            self.logbus.log(line)
 
     def scan_ports(self) -> None:
         """Scan COM: find MediaTek/SPD serial ports and report their driver."""
@@ -329,10 +499,10 @@ class MainWindow(QMainWindow):
         for event in serial:
             self.console.say(describe_event(event), "OK")
         if not serial:
-            self.console.say(tr("no_port"), "WARN")
+            self.console.say(tr("no_port"), "ERROR")
 
     def stop(self) -> None:
-        """Only waiting can be stopped; cutting a job that drives the phone could harm it."""
+        """Stop what is only waiting or reading; cutting a write or an erase could harm."""
         waiting = [self.page(name) for name in _DEVICE_PAGES if self.page(name).waiting]
         for page in waiting:
             page.cancel_wait()
@@ -347,19 +517,22 @@ class MainWindow(QMainWindow):
     def choose_brand(self, brand: str) -> None:
         self.brands[brand].setChecked(True)
 
-    def choose_chip(self, chip: str) -> None:
-        """Offer only what works for this chip and in this build."""
-        self.chips[chip].setChecked(True)
-        mediatek = chip == "mtk"
-        for name in _MEDIATEK_TABS:
-            self._tabs[name].setVisible(mediatek)
-        if why_locked(self.engines.mtk):
-            self._tabs["mtk_flash"].hide()
-        self.page("device_info").show_mediatek(mediatek)
-        if not mediatek:
-            self.console.say(tr("spd_selected"))
-            if self.current_page_name() in _MEDIATEK_TABS and not self._busy():
-                self.goto("device_info")
+    def open_section(self, section: str) -> None:
+        self.choose_chip(section)
+        self.goto("service")
+
+    def choose_chip(self, section: str) -> None:
+        """Offer only what works for a phone in this state and in this build."""
+        self.chips[section].setChecked(True)
+        self._section_hint.setText(tr(f"section_{section}_hint"))
+        self.page("device_info").show_section(section)
+        self.page("quick_service").choose(section)
+        mediatek = section == "mtk"
+        self._tabs["service"].setVisible(mediatek)
+        self._tabs["backup"].setVisible(mediatek)
+        self._tabs["mtk_flash"].setVisible(mediatek and not why_locked(self.engines.mtk))
+        if not mediatek and self.current_page_name() in _TABS and not self._busy():
+            self.goto("service")
 
     def closeEvent(self, event) -> None:
         for name in _DEVICE_PAGES:
@@ -374,13 +547,20 @@ class MainWindow(QMainWindow):
             self.logbus.log(tr("busy_close"))
             event.ignore()
             return
+        if self.page("settings").importing:
+            self.logbus.log(tr("importing"))
+            event.ignore()
+            return
         event.accept()
 
     def goto(self, page_name: str) -> None:
         """Show the named page; raise KeyError if there is no such page."""
+        page = self._stacked[page_name]
+        if page_name in _TABS and not self.chips["mtk"].isChecked():
+            self.choose_chip("mtk")
         self._tabs[page_name].setChecked(True)
-        self._stack.setCurrentWidget(self._pages[page_name])
+        self._stack.setCurrentWidget(page)
 
     def current_page_name(self) -> str:
         current = self._stack.currentWidget()
-        return next(name for name, page in self._pages.items() if page is current)
+        return next(name for name, page in self._stacked.items() if page is current)

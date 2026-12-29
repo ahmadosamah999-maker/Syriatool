@@ -1,7 +1,7 @@
 """One way to run any maintenance task, whatever mode the phone is in. No Qt here.
 
 The engines keep their own guards; this adds finding or waiting for the phone, the
-check against its partition table, and a cancel that can never interrupt a write.
+check against its partition table, and a cancel that can never interrupt an erase.
 """
 
 import threading
@@ -9,13 +9,15 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from sryatool.core.backup_worker import BACKUP_DIR, run_backup
 from sryatool.core.maintenance_profiles import PLATFORMS, Profile
 from sryatool.core.types import DeviceMode
 from sryatool.core.wipe_worker import run_wipe
 from sryatool.detect.monitor import Connected, Event
 from sryatool.engines.adb_engine import AdbTask, TaskResult
 from sryatool.engines.mtk_engine import ReadCancelled, wipe_problem
-from sryatool.ui.present import task_result_text, why_locked
+from sryatool.ui.present import backup_result_lines, task_result_text, why_locked
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 
 WAIT_TIMEOUT = 180  # seconds; mtkclient waits as long for a powered-off phone
@@ -62,8 +64,10 @@ class CancelToken:
 class MaintenanceService:
     """``engines`` has an attribute per platform; a missing one or None is allowed."""
 
-    def __init__(self, engines, poll_interval: float = 1.0):
+    def __init__(self, engines, poll_interval: float = 1.0,
+                 backup_dir: str = BACKUP_DIR):
         self._engines = engines
+        self.backup_dir = backup_dir
         self._poll_interval = poll_interval
         self._lock = threading.Lock()
         self._usb: dict[tuple[int, int], str] = {}
@@ -81,13 +85,17 @@ class MaintenanceService:
         with self._lock:
             return next(reversed(self._usb.values()), None)
 
-    def why_locked(self, platform: str) -> str:
-        """Why no task of this platform can run; "" if they can."""
+    def why_locked(self, platform: str, action_type: str = "erase") -> str:
+        """Why no task of this platform and type can run; "" if they can."""
         engine = self._engine(platform)
         if platform in ("adb", "fastboot"):
             return tr("engine_missing") if engine is None else ""
         if platform == "spd" and engine is None:
             return tr("spd_no_engine")
+        if action_type == "backup":  # reading, so it works while writing is locked
+            if engine is None:
+                return tr("flash_no_engine")
+            return engine.backup_problem() if platform == "spd" else ""
         return why_locked(engine)
 
     def _engine(self, platform: str):
@@ -136,7 +144,7 @@ class MaintenanceService:
         return None, reason
 
     def cancel(self, platform: str, token: CancelToken) -> bool:
-        """Stop waiting for a phone; False once the task is changing it."""
+        """Stop waiting, reading or running commands; False once the task is erasing."""
         if not token.cancel():
             return False
         stop = getattr(self._engine(platform), "cancel_read", None)
@@ -150,16 +158,18 @@ class MaintenanceService:
             wait_timeout: float = WAIT_TIMEOUT) -> MaintenanceResult:
         """Run one task and log its outcome; blocks, and never raises.
 
-        ``on_phase`` gets "waiting", then "running" from when it can't be cancelled.
+        ``on_phase`` gets "waiting", then "running" once the phone answered. From then
+        on an erase can't be cancelled; everything else still can.
         """
         def failed(reason: str) -> MaintenanceResult:
-            line = f"{tr('task_failed')}: {reason}"
+            line = f"{tr('task_failed')}: {explain(reason)}"
             on_line(line)
             return MaintenanceResult(False, [line])
 
-        steps = self._erase if profile.action_type == "erase" else self._commands
+        steps = {"erase": self._erase, "backup": self._backup}.get(
+            profile.action_type, self._commands)
         try:
-            locked = self.why_locked(profile.platform)
+            locked = self.why_locked(profile.platform, profile.action_type)
             if locked:
                 return failed(locked)
             return steps(profile, value, token, on_line, on_progress, on_phase,
@@ -216,18 +226,63 @@ class MaintenanceService:
         result = run_wipe(engine, names, lambda _name, pct: on_progress(pct), log)
         return MaintenanceResult(result.ok, lines[1:])  # the first says it started
 
+    def _backup(self, profile, _value, token, on_line, on_progress, on_phase,
+                _wait_timeout, failed) -> MaintenanceResult:
+        names = list(profile.target_partitions)
+        engine = self._engine(profile.platform)
+        on_phase("waiting")
+        on_line(f"{tr('waiting_device')}: {tr(f'platform_{profile.platform}')}")
+        if profile.platform == "spd":
+            # Like mtkclient, spd_dump must be waiting before the phone appears.
+            result = engine.backup(names, self.backup_dir, on_line, on_progress,
+                                   lambda: token.wait(0))
+            lines = backup_result_lines(result)
+            for line in lines:
+                on_line(line)
+            return MaintenanceResult(result.ok, lines)
+
+        partitions = engine.list_partitions()
+        if token.wait(0):
+            return failed(tr("status_cancelled"))
+        there = {part.name for part in partitions}
+        absent = [name for name in names if name.lower() not in there]
+        if absent:
+            on_line(f"{tr('wipe_skipped')}: {', '.join(absent)}")
+        found = [name.lower() for name in names if name.lower() in there]
+        if not found:
+            return failed(f"{tr('wipe_skipped')}: {', '.join(names)}")
+        on_phase("running")
+
+        def progress(_name: str, pct: int) -> None:
+            if token.wait(0):  # between two partitions, where nothing is running
+                raise ReadCancelled("stopped")
+            on_progress(pct)
+
+        result = run_backup(engine, partitions, found, self.backup_dir, progress, on_line)
+        lines = backup_result_lines(result)
+        if not result.ok and token.wait(0):
+            lines[0] = f"{tr('backup_error')}: {tr('status_stopped')}"
+        return MaintenanceResult(result.ok, lines)
+
     def _commands(self, profile, value, token, on_line, on_progress, on_phase,
                   wait_timeout, failed) -> MaintenanceResult:
         problem = self._wait(profile.platform, token, on_line, on_phase, wait_timeout)
         if problem:
             return failed(problem)
-        if not token.commit():
+        if token.wait(0):
             return failed(tr("status_cancelled"))
         on_phase("running")
+
+        def show(line: str) -> None:
+            # Called before each step: catches a stop that found no command to end.
+            if token.wait(0):
+                raise ReadCancelled("stopped")
+            on_line(line)
+
         task = AdbTask(profile.label, profile.description, profile.commands, profile.timeout)
         extra = (value,) if profile.requires_input else ()
         result: TaskResult = self._engine(profile.platform).run_task(
-            task, on_line, on_progress, *extra)
+            task, show, on_progress, *extra)
         line = task_result_text(result)
         on_line(line)
         return MaintenanceResult(result.ok, [line])

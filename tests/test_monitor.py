@@ -1,6 +1,8 @@
 import pytest
-from sryatool.detect.monitor import UsbMonitor, Connected, Disconnected
+
 from sryatool.core.types import DeviceMode
+from sryatool.detect.monitor import Connected, Disconnected, UsbMonitor
+
 
 def test_connect_then_disconnect():
     snaps = [[], [(0x0E8D,0x0003,None)], [(0x0E8D,0x0003,None)], []]
@@ -57,7 +59,7 @@ def test_present_device_is_reported_again_when_its_interfaces_change_mode():
         [(1, 2, 0, ADB_IF)],
     ])
     mon = UsbMonitor(enumerate_fn=lambda: next(snaps))
-    assert mon.poll() == [Connected(DeviceMode.UNKNOWN, 1, 2, 0, mtp)]
+    assert mon.poll() == [Connected(DeviceMode.MTP, 1, 2, 0, mtp)]
     assert mon.poll() == [Connected(DeviceMode.ADB, 1, 2, 0, ADB_IF)]
     assert mon.poll() == []
     assert mon.poll() == []

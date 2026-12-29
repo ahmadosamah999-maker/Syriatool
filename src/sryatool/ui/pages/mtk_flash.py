@@ -27,6 +27,7 @@ from sryatool.ui.present import (
     result_lines,
     why_locked,
 )
+from sryatool.ui.problems import note
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import start_in_thread
 
@@ -157,7 +158,8 @@ class MtkFlashPage(QWidget):
                 text = handle.read()
             partitions, platform = parse_scatter(text), parse_platform(text)
         except (OSError, ValueError) as exc:
-            self.path_label.setText(f"{tr('scatter_error')}: {exc}")
+            note(str(exc))
+            self.path_label.setText(tr("scatter_error"))
             self.logbus.log(self.path_label.text())
             self._update_controls()
             return
@@ -251,7 +253,8 @@ class MtkFlashPage(QWidget):
 
     def cancel_wait(self) -> None:
         self.cancel_button.setEnabled(False)
-        self.engines.mtk.cancel_read()  # does nothing once the phone was checked
+        if self._worker is not None:
+            self._worker.cancel()  # does nothing once the phone is being written
 
     @Slot(str, int)
     def _on_progress(self, name: str, pct: int) -> None:

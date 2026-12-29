@@ -511,13 +511,13 @@ def loader_failure(argv, **kwargs):
 def test_the_chip_is_shown_even_without_files_for_it(tmp_path):
     info = backend(loader_failure, tmp_path).read_info()
     assert info["chipset"] == "MT6765" and info["hwcode"] == "0x766"
-    assert tr("loader_none") in info["loader_error"] and info["storage"] is None
+    assert tr("loader_none").split("\n")[1] in info["loader_error"] and info["storage"] is None
 
 
 def test_other_operations_fail_with_the_loader_problem(tmp_path):
     with pytest.raises(MtkError, match="0x766 MT6765") as caught:
         backend(loader_failure, tmp_path).list_partitions()
-    assert tr("loader_none") in str(caught.value)
+    assert tr("loader_none").split("\n")[1] in str(caught.value)
 
 
 def test_the_chosen_files_are_reported(fake, tmp_path):
@@ -538,3 +538,22 @@ def test_waiting_for_the_phone_before_a_wipe_can_be_cancelled(tmp_path):
     result = MtkEngine(mtk).wipe(["cache"], ignore)
     assert not result.ok and tr("status_cancelled") in result.error
     assert time.monotonic() - started < 10
+
+
+def test_a_backup_read_in_progress_can_be_stopped(tmp_path):
+    reading = threading.Event()
+
+    def run(argv, **kwargs):
+        if argv[1] == "gpt":
+            return gpt_only(("boot",))(argv, **kwargs)
+        reading.set()
+        code = "import time; time.sleep(60)"
+        return device._run_process([sys.executable, "-c", code], **kwargs)
+
+    device = MtkBackend(["mtk"], str(tmp_path / "work"), run=run)
+    threading.Thread(target=lambda: reading.wait(20) and (time.sleep(0.5), device.cancel_read()),
+                     daemon=True).start()
+    started = time.monotonic()
+    with pytest.raises(ReadCancelled):
+        device.read_partition("boot", str(tmp_path / "boot.bin"), lambda *a: None)
+    assert time.monotonic() - started < 20

@@ -53,9 +53,11 @@ if os.path.isfile(fastboot):
 else:
     print("WARNING: vendor/adb/fastboot.exe is missing; building without fastboot")
 
-profiles = os.path.join(root, "config", "maintenance_profiles.json")
-if not os.path.isfile(profiles):
-    raise SystemExit(f"missing {profiles}")
+# The buttons of Quick Service: this copy is the fallback, the one placed beside the
+# program further down is for the technician to edit.
+quick_tools = os.path.join(root, "config", "quick_tools.json")
+if not os.path.isfile(quick_tools):
+    raise SystemExit(f"missing {quick_tools}")
 
 # Only these two by name: a builder's own DA files in loaders/ must not be packed.
 index = [(os.path.join(root, "loaders", name), "loaders")
@@ -65,7 +67,7 @@ app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
     datas=(vendor + usb_datas + meta + index
-           + [(icon, "sryatool/assets"), (profiles, "config")]),
+           + [(icon, "sryatool/assets"), (quick_tools, "config")]),
     binaries=usb_binaries,
     hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )
@@ -85,6 +87,8 @@ mtk_exe = EXE(PYZ(mtk.pure), mtk.scripts, [], exclude_binaries=True,
 dist = COLLECT(app_exe, app.binaries, app.datas,
         mtk_exe, mtk.binaries, mtk.datas,
         name="SryaTool")
+
+shutil.copyfile(quick_tools, os.path.join(dist.name, "quick_tools.json"))
 
 # The filter above relies on mtkclient's current layout, so check the result too.
 loaders = find_loaders(dist.name) + index_problems(dist.name)

@@ -14,9 +14,9 @@ from sryatool.core.loaders import INDEX_NAME, LoaderError, load_index
 # binaries (DA_BR.bin among them); payloads/ is mtkclient's own GPL code.
 _OEM_DIR = re.compile(r"(^|/)(loaders?|library/exploit/test)/", re.IGNORECASE)
 _OWN_DIR = re.compile(r"(^|/)mtkclient/payloads/", re.IGNORECASE)
-# DA and preloader images by their usual names, if they turn up anywhere else.
+# DA, preloader and FDL images, and spd_dump, by their usual names, if they turn up anywhere else.
 _LOADER_IMAGE = re.compile(
-    r"(mtk_da|mtk_allinone|da_|preloader_).*\.(bin|img)", re.IGNORECASE)
+    r"(mtk_da|mtk_allinone|da_|preloader_|fdl).*\.(bin|img)|spd_dump.*", re.IGNORECASE)
 
 
 # SryaTool's own index and its help; anything else in that folder is somebody's file.

@@ -37,7 +37,7 @@ def test_progress_covers_the_whole_wipe_and_the_log_tells_the_outcome():
 
 def test_failure_reaches_the_log_with_what_was_already_erased():
     result, progress, log = wipe(MtkEngine(Backend(fail_at="userdata")))
-    assert not result.ok and "USB disconnected" in log and tr("wipe_ok") not in log
+    assert not result.ok and "E411" in log and tr("wipe_ok") not in log
     assert f"{tr('wipe_erased')}: cache" in log
     assert progress[-1][1] < 100
 
@@ -48,4 +48,4 @@ def test_an_engine_that_raises_is_a_failure_not_a_crash():
             raise RuntimeError("boom")
 
     result, _progress, log = wipe(Broken())
-    assert not result.ok and "boom" in log
+    assert not result.ok and "E999" in log and "boom" not in log

@@ -20,7 +20,7 @@ from sryatool.ui.icons import connect_picture, icon
 from sryatool.ui.strings import tr
 
 _KINDS = {"INFO": ("#58d8d0", "#eaf1fb"), "OK": ("#5be36a", "#7beb6e"),
-          "WARN": ("#ffb84d", "#ffd89a")}
+          "WARN": ("#ffb84d", "#ffd89a"), "ERROR": ("#ff6b6b", "#ffb3b3")}
 
 
 class WorkView(QStackedWidget):
@@ -63,7 +63,14 @@ class WorkView(QStackedWidget):
         for line in text.replace(" | ", "\n").splitlines():
             name, colon, value = line.partition(": ")
             if colon and value and len(name) < 32:
-                self.view.appendHtml(f"{escape(name)}: <b>{escape(value)}</b>")
+                self.view.appendHtml(
+                    # The mark after the colon keeps 2024-05-01 and 84% in order.
+                    f'<p dir="ltr" style="margin:0"><span style="color:#5b6c88">'
+                    f'{escape(name)}:</span> \u200e'
+                    f'<b style="color:#0660bf">{escape(value)}</b></p>')
+            elif line.endswith("]") and not colon:  # the title of a read
+                self.view.appendHtml(
+                    f'<b style="color:#0a4ba0; font-size:17px">{escape(line)}</b>')
             else:
                 self.view.appendPlainText(line)
         self.setCurrentWidget(self.view)
@@ -122,11 +129,18 @@ class Console(QFrame):
         layout.addWidget(self.bar)
 
     def say(self, text: str, kind: str = "INFO") -> None:
+        """The first line has the time and the mark; what to do about it goes below."""
         mark, color = _KINDS[kind]
+        text, *more = text.splitlines() or [""]
+        # Isolated, so Arabic text can't reorder the time and the mark before it.
         self.view.appendHtml(
             f'<span style="color:#3db2f2">[{datetime.now():%H:%M:%S}]</span> '
             f'<span style="color:{mark}">{kind}</span> '
-            f'<span style="color:{color}">: {escape(text)}</span>')
+            f'<span style="color:{color}">: \u2068{escape(text)}\u2069</span>')
+        for line in more:
+            self.view.appendHtml(
+                f'<span style="color:#8fd3ff">&nbsp;&nbsp;&nbsp;&nbsp;'
+                f'\u2068{escape(line)}\u2069</span>')
 
     def ask(self, question: str, on_yes: Callable[[], None]) -> None:
         """Nothing happens to the phone unless Yes is clicked."""

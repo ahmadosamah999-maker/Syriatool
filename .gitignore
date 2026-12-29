@@ -9,6 +9,10 @@ build/
 # Third-party binaries the builder drops in.
 vendor/**/*.exe
 vendor/**/*.dll
+# The technician's own SPD files.
+spd_dump*
+fdl*.bin
+FDL*.bin
 # The technician's DA and preloader files must never reach this repository.
 /loaders/*
 !/loaders/compatibility.json

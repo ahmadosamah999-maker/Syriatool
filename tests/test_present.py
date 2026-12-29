@@ -45,7 +45,7 @@ def test_events_are_described_in_arabic_not_repr():
     assert tr("device_connected") in text and tr("mode_mtk_brom") in text
     assert "0E8D:0003" in text and "Connected(" not in text
     unknown = describe_event(Connected(DeviceMode.UNKNOWN, 1, 2))
-    assert "الوضع غير معروف" in unknown and "unrecognized mode" in unknown
+    assert tr("unrecognized_mode") in unknown
     assert tr("device_disconnected") in describe_event(Disconnected(1, 2))
 
 
@@ -77,16 +77,24 @@ def test_engine_matches_the_mode():
 
 
 @pytest.mark.parametrize("status", [
-    "unauthorized", "offline", "none", "error", "timeout"])
+    "unauthorized", "offline", "none", "several", "timeout"])
 def test_every_status_has_a_message_and_no_blank_fields(status):
     info = DeviceInfo(mode=DeviceMode.ADB, extra={"status": status})
     assert info_lines(info) == [tr(f"status_{status}")]
 
 
-def test_error_detail_is_shown():
-    info = DeviceInfo(mode=DeviceMode.MTK_BROM,
-                      extra={"status": "error", "error": "no device"})
-    assert "no device" in info_lines(info)[-1]
+def test_a_connected_phone_without_adb_is_told_from_no_phone():
+    info = DeviceInfo(mode=DeviceMode.ADB, extra={"status": "none"})
+    assert info_lines(info, None) == [tr("status_none")]
+    for mode in (DeviceMode.MTP, DeviceMode.UNKNOWN):
+        assert info_lines(info, mode) == [tr("status_adb_off")]
+    assert info_lines(info, DeviceMode.ADB) == [tr("status_adb_driver")]
+
+
+def test_an_error_is_explained_without_the_engines_own_words():
+    info = DeviceInfo(mode=DeviceMode.MTK_BROM, extra={
+        "status": "error", "error": "mtk gpt did not finish in 180 s; reconnect"})
+    assert info_lines(info) == [tr("err_mtk_wait")]
 
 
 def test_adb_and_flash_mode_fields_differ():
@@ -171,7 +179,7 @@ def test_result_lines():
     ok = result_lines(FlashResult(True, ["boot"], skipped=["preloader"]))
     assert ok[0] == tr("flash_ok") and "boot" in ok[1] and "preloader" in ok[2]
     assert result_lines(FlashResult(False, [], "boom")) == [
-        f"{tr('flash_failed')}: boom"]
+        f"{tr('flash_failed')}: {tr('err_unknown')}"]
 
 
 def test_device_report_is_dated_and_named_after_the_model():
@@ -206,4 +214,66 @@ def test_task_result_text_explains_every_reason_no_phone_was_used():
     for status in ("none", "unauthorized", "offline", "several"):
         text = task_result_text(TaskResult(False, 0, status=status))
         assert tr(f"status_{status}") in text
-    assert "boom" in task_result_text(TaskResult(False, 0, "boom"))
+    assert "E999" in task_result_text(TaskResult(False, 0, "boom"))
+
+
+def test_no_text_is_defined_twice():
+    """A repeated key silently replaces the first text."""
+    import ast
+    import inspect
+
+    from sryatool.ui import strings
+    tree = ast.parse(inspect.getsource(strings))
+    keys = [k.value for node in ast.walk(tree) if isinstance(node, ast.Dict) for k in node.keys]
+    assert sorted({k for k in keys if keys.count(k) > 1}) == []
+
+
+def test_arabic_titles_and_links_start_in_arabic():
+    """Text that starts with a Latin word is laid out from the left."""
+    from sryatool.ui.strings import _STRINGS
+    for key in ("section_adb_hint", "driver_usbdk", "driver_google"):
+        assert "\u0600" <= _STRINGS[key][0][0] <= "\u06ff", key
+
+
+def test_all_details_of_a_phone_are_shown_and_missing_ones_left_out():
+    info = DeviceInfo(mode=DeviceMode.ADB, model="SM-A125F", extra={"seconds": 2.4, "details": {
+        "hardware": "mt6765", "serial": "RZ8X", "uptime": "943165", "root": "no", "csc": ""}})
+    lines = info_lines(info)
+    assert lines[0] == f"{tr('read_title')} [ADB]"
+    assert f"{tr('hardware')}: MT6765" in lines and f"{tr('serial')}: RZ8X" in lines
+    assert f"{tr('uptime')}: 10d 21:59" in lines
+    assert f"{tr('root')}: {tr('root_none')}" in lines
+    assert lines[-1] == f"{tr('read_time')}: 00:02"
+    assert not any(line.startswith(tr("csc")) for line in lines)
+
+
+def test_phones_and_ports_are_named_for_their_boxes():
+    from sryatool.detect.pnp import UsbDevice
+    from sryatool.engines.adb_engine import AdbDevice
+    from sryatool.ui.present import phone_label, port_labels
+    assert phone_label(AdbDevice("RZ8X", "device", "SM-A125F", "a12nnxx")) == (
+        "SM-A125F[a12nnxx]:RZ8X")
+    assert phone_label(AdbDevice("RZ8X", "unauthorized")) == (
+        f"RZ8X — {tr('state_unauthorized')}")
+    other = UsbDevice("USB Serial (COM3)", "", "Ports", "x", "1", True, "1A86:7523")
+    phone = UsbDevice("MediaTek USB Port (COM5)", "", "Ports", "x", "1", True, "0E8D:2000")
+    bare = UsbDevice("", "", "", "", "", False, "0E8D:0003")
+    mtp = UsbDevice("TECNO KL4", "", "WPD", "x", "1", True, "0E8D:201D")
+    assert port_labels([other, mtp, phone, bare]) == [
+        "MediaTek USB Port (COM5)", f"0E8D:0003 — {tr('no_driver')}", "USB Serial (COM3)"]
+
+
+def test_key_lines_are_a_short_console_summary():
+    from sryatool.ui.present import key_lines
+    info = DeviceInfo(mode=DeviceMode.ADB, brand="samsung", model="SM-A145F",
+                      android_version="14", imei="490154203237518",
+                      extra={"details": {"soc_model": "MT6769V/CB", "serial": "R58N"}})
+    lines = key_lines(info)
+    assert f"{tr('chipset')}: MT6769V/CB" in lines
+    assert f"{tr('serial')}: R58N" in lines
+    assert any(line.startswith(tr("brand")) for line in lines)
+    assert f"{tr('imei')}: 490154203237518" in lines
+    assert len(lines) <= 6  # a summary, not the whole report
+    mtk = key_lines(DeviceInfo(mode=DeviceMode.MTK_BROM, chipset="MT6765", storage="64GB"))
+    assert f"{tr('chipset')}: MT6765" in mtk and f"{tr('storage')}: 64GB" in mtk
+    assert key_lines(DeviceInfo(mode=DeviceMode.ADB)) == []  # nothing read yet

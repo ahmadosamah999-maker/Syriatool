@@ -54,6 +54,8 @@ QLabel, QCheckBox {{ background: transparent; }}
     margin: 0 8px; }}
 #Device {{ background: #ffffff; border: 1px solid {_FIELD_LINE}; border-radius: 5px;
     padding: 6px; font-weight: 600; }}
+#DeviceBox {{ padding: 6px 6px; font-size: 13px; font-weight: 600; }}
+#DeviceBox:disabled {{ background: #e3e9f3; color: {_MUTED}; font-weight: 400; }}
 #WorkIdle {{ background: transparent; }}
 #ConnectTitle {{ font-size: 23px; font-weight: 600; color: #0b7a16; }}
 #ConnectSteps {{ font-size: 16px; }}
@@ -84,6 +86,7 @@ QPushButton#Primary:disabled {{ background: #b9cbe4; color: #46597a; border-colo
 QPushButton#Danger:disabled {{ background: #ebcfd2; color: #7a3a3e; border-color: #dcb6ba; }}
 QPushButton#Quiet {{ background: transparent; color: #ffffff; border: 1px solid #3f69a5; }}
 QPushButton#Quiet:hover {{ background: #14386f; }}
+QPushButton#Quiet:checked {{ background: {_BLUE}; border-color: #4ba8ff; }}
 
 QLabel#Danger {{ color: {_RED}; font-weight: 600; }}
 
@@ -100,7 +103,6 @@ QListWidget, QTableWidget, QPlainTextEdit, QComboBox, QLineEdit {{
 }}
 QListWidget::item {{ padding: 5px; }}
 QListWidget::item:selected {{ background: #d3e5fa; color: {_NAVY}; }}
-QComboBox::drop-down {{ border: none; width: 24px; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 
 QGroupBox {{
