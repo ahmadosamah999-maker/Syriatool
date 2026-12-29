@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 
 LANGUAGES = ("ar", "en")
 MTK_TRANSPORTS = ("auto", "serial", "usb")
+QCOM_MEMORIES = ("auto", "ufs", "emmc")
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,8 @@ class Settings:
     spd_fdl2_addr: str = "0x9efffe00"
     mtk_transport: str = "auto"  # "auto" (USB + COM fallback), "serial", or "usb"
     ota_manifest_url: str = ""  # custom HTTPS OTA manifest URL (blank = default GitHub)
+    qcom_firehose_file: str = ""  # manual Qualcomm Firehose .elf/.mbn override
+    qcom_memory: str = "auto"  # "auto", "ufs", or "emmc"
 
 
 def load_settings(path: str) -> Settings:
@@ -38,6 +41,8 @@ def load_settings(path: str) -> Settings:
         known.pop("language", None)
     if known.get("mtk_transport") not in MTK_TRANSPORTS:
         known.pop("mtk_transport", None)
+    if known.get("qcom_memory") not in QCOM_MEMORIES:
+        known.pop("qcom_memory", None)
     return Settings(**known)
 
 

@@ -2302,6 +2302,476 @@
         "mtk_lock_bootloader",
         "adb_frp_reset"
       ]
+    },
+    {
+      "id": "xiaomi_note_8",
+      "brand": "Xiaomi",
+      "model": "M1908C3JG",
+      "name": "Redmi Note 8 (ginkgo / SD665)",
+      "aliases": [
+        "ginkgo",
+        "willow",
+        "Note 8",
+        "Note 8T",
+        "M1908C3JH"
+      ],
+      "platform": "qcom",
+      "soc": "SDM665",
+      "hw_code": "0x0010a0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 665 (SDM665). يدعم Firehose بدون Auth (No-Auth ELF). انسخ modemst1/2 وfsg وpersist قبل أي صيانة.",
+        "notes_en": "Snapdragon 665 (SDM665). Supports No-Auth Firehose ELF. Always back up modemst1/2, fsg and persist first."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_Sm6125_ddr.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "xiaomi_note_11",
+      "brand": "Xiaomi",
+      "model": "2201117TG",
+      "name": "Redmi Note 11 (spes / SD680)",
+      "aliases": [
+        "spes",
+        "spesn",
+        "Note 11",
+        "2201117TY"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 (SM6225) بذاكرة UFS. يتطلب ملف Firehose مخصّص لـ Xiaomi (spes) متطابق مع PK_HASH.",
+        "notes_en": "Snapdragon 680 (SM6225) UFS. Requires Xiaomi spes Firehose matching the device PK_HASH."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_spes.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "xiaomi_note_12_4g",
+      "brand": "Xiaomi",
+      "model": "23021RAAEG",
+      "name": "Redmi Note 12 4G (tapas / topaz)",
+      "aliases": [
+        "tapas",
+        "topaz",
+        "Note 12 4G",
+        "23021RAA2Y"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 685 (SM6225-AD) بذاكرة UFS. يتطلب Firehose متوافق مع HyperOS/MIUI ومطابقة PK_HASH.",
+        "notes_en": "Snapdragon 685 (SM6225-AD) UFS. Requires HyperOS/MIUI Firehose matching PK_HASH."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_tapas.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "xiaomi_note_13_4g",
+      "brand": "Xiaomi",
+      "model": "23129RAA4G",
+      "name": "Redmi Note 13 4G (sapphire / SD685)",
+      "aliases": [
+        "sapphire",
+        "sapphiren",
+        "Note 13 4G",
+        "23124RA7EO"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 685 بحماية HyperOS EDL Auth. يتطلب لودر Firehose موثّق ومطابق لـ PK_HASH الجهاز.",
+        "notes_en": "Snapdragon 685 with HyperOS EDL Auth. Requires authorized Firehose matching device PK_HASH."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_sapphire.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "xiaomi_redmi_10c",
+      "brand": "Xiaomi",
+      "model": "220333QAG",
+      "name": "Redmi 10C (fog / SD680)",
+      "aliases": [
+        "fog",
+        "rain",
+        "wind",
+        "Redmi 10C",
+        "220333QNY"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بذاكرة UFS. يتوفر له لودر Firehose No-Auth؛ لا تلمس قسم persist أو modemst1/2.",
+        "notes_en": "Snapdragon 680 UFS. No-Auth Firehose available; never touch persist or modemst1/2."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_fog.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "xiaomi_poco_x3_pro",
+      "brand": "Xiaomi",
+      "model": "M2102J20SG",
+      "name": "Poco X3 Pro (vayu / SD860)",
+      "aliases": [
+        "vayu",
+        "bhima",
+        "Poco X3 Pro"
+      ],
+      "platform": "qcom",
+      "soc": "SM8150",
+      "hw_code": "0x000a50e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 860 (SM8150) بذاكرة UFS. يحتاج لودر Firehose مطابق لـ PK_HASH شاومي.",
+        "notes_en": "Snapdragon 860 (SM8150) UFS. Requires Xiaomi PK_HASH-matched Firehose loader."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_ufs_firehose_sm8150_vayu.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "samsung_sm_a057f",
+      "brand": "Samsung",
+      "model": "SM-A057F",
+      "name": "Galaxy A05s (Snapdragon 680)",
+      "aliases": [
+        "SM-A057M",
+        "A057F",
+        "A05s"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680؛ يتطلب ملف Firehose خاص بسامسونج مطابق لرقم حماية BIT (U1–U6) وPK_HASH.",
+        "notes_en": "Snapdragon 680; requires Samsung Firehose matching the exact BIT revision and PK_HASH."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_a057f.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "samsung_sm_a235f",
+      "brand": "Samsung",
+      "model": "SM-A235F",
+      "name": "Galaxy A23 4G (Snapdragon 680)",
+      "aliases": [
+        "SM-A235M",
+        "SM-A235N",
+        "A235F",
+        "A23 4G"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": 5,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بذاكرة UFS. تحقق من رقم BIT قبل استخدام Firehose لـ SM-A235F.",
+        "notes_en": "Snapdragon 680 UFS. Verify Samsung BIT before using SM-A235F Firehose loader."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_a235f.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "samsung_sm_a115f",
+      "brand": "Samsung",
+      "model": "SM-A115F",
+      "name": "Galaxy A11 (Snapdragon 450)",
+      "aliases": [
+        "SM-A115M",
+        "SM-A115U",
+        "A115F",
+        "A11"
+      ],
+      "platform": "qcom",
+      "soc": "SDM450",
+      "hw_code": "0x0009a0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 450 (SDM450) بذاكرة eMMC. مدعوم جيدًا في وضع EDL 9008 عبر نقاط Test Point.",
+        "notes_en": "Snapdragon 450 (SDM450) eMMC. Well supported in EDL 9008 via Test Point."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_8953_a115f.mbn"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "samsung_sm_a025f",
+      "brand": "Samsung",
+      "model": "SM-A025F",
+      "name": "Galaxy A02s (Snapdragon 450)",
+      "aliases": [
+        "SM-A025M",
+        "SM-A025G",
+        "A025F",
+        "A02s"
+      ],
+      "platform": "qcom",
+      "soc": "SDM450",
+      "hw_code": "0x0009a0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": 5,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 450 بذاكرة eMMC. احفظ نسخة احتياطية من efs/modemst1/modemst2 قبل مسح البيانات.",
+        "notes_en": "Snapdragon 450 eMMC. Back up efs/modemst1/modemst2 before wiping data."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_8953_a025f.mbn"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "realme_c15_qcom",
+      "brand": "Realme",
+      "model": "RMX2195",
+      "name": "Realme C15 Qualcomm / C17 (SD460)",
+      "aliases": [
+        "RMX2195",
+        "RMX2101",
+        "C15 QCOM",
+        "C17"
+      ],
+      "platform": "qcom",
+      "soc": "SM4250",
+      "hw_code": "0x0014c0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 460 (SM4250) بحماية OPPO/Realme VIP Firehose.",
+        "notes_en": "Snapdragon 460 (SM4250) with OPPO/Realme VIP Firehose authentication."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_firehose_ddr_sm4250_realme.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "realme_9_4g",
+      "brand": "Realme",
+      "model": "RMX3521",
+      "name": "Realme 9 4G (Snapdragon 680)",
+      "aliases": [
+        "RMX3521",
+        "Realme 9 4G"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 (SM6225) بذاكرة UFS. يتطلب Firehose مخصّص لـ Realme مطابق لـ PK_HASH.",
+        "notes_en": "Snapdragon 680 (SM6225) UFS. Requires Realme PK_HASH-matched Firehose loader."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_rmx3521.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
     }
   ]
 }

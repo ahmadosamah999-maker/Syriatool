@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sryatool.core.types import DeviceInfo
 
-VALID_PLATFORMS = frozenset({"mtk", "spd"})
+VALID_PLATFORMS = frozenset({"mtk", "spd", "qcom"})
 VALID_OPERATIONS = frozenset({
     "read_info",
     "backup_partitions",
@@ -24,6 +24,9 @@ VALID_OPERATIONS = frozenset({
     "spd_erase_frp",
     "spd_clear_cache",
     "spd_reset_data",
+    "qcom_erase_frp",
+    "qcom_clear_cache",
+    "qcom_reset_data",
     "adb_frp_reset",
     "fastboot_erase_frp",
     "fastboot_erase_config",
@@ -159,17 +162,18 @@ class ModelCatalog:
             if partial:
                 return partial
 
-        # 2. Match by MediaTek hwcode (BROM/Preloader)
-        raw_hw = info.extra.get("hwcode")
+        # 2. Match by MediaTek hwcode or Qualcomm hwid
+        raw_hw = info.extra.get("hwcode") or info.extra.get("hwid")
         if raw_hw:
             try:
                 hw_int = int(str(raw_hw), 16)
             except ValueError:
                 hw_int = None
             if hw_int is not None:
+                target_plat = "qcom" if info.extra.get("hwid") else "mtk"
                 by_hw = [
                     m for m in self._models
-                    if m.platform == "mtk" and m.hw_code_int() == hw_int
+                    if m.platform == target_plat and m.hw_code_int() == hw_int
                     and (not raw_brand or m.brand.casefold() == raw_brand)
                 ]
                 if by_hw:

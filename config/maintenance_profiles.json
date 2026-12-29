@@ -114,6 +114,49 @@
       "requires_input": false
     }
   ],
+  "qcom": [
+    {
+      "id": "qcom_erase_frp",
+      "label": "إزالة قفل FRP (Qualcomm EDL)",
+      "description": "يمسح قسم frp أو config عبر Firehose ويتحقق من فراغه. لا يمسّ أقسام الشبكة EFS/modemst/persist.",
+      "label_en": "Reset FRP (Qualcomm EDL)",
+      "description_en": "Erases frp or config via Firehose and verifies blank. Never touches modemst1/2, fsg or persist.",
+      "platform": "qcom",
+      "action_type": "erase",
+      "target_partitions": [
+        "frp",
+        "config"
+      ],
+      "requires_input": false
+    },
+    {
+      "id": "qcom_clear_cache",
+      "label": "مسح الكاش (Qualcomm EDL)",
+      "description": "يمسح قسم الملفات المؤقتة cache فقط دون حذف بيانات الزبون.",
+      "label_en": "Wipe Cache (Qualcomm EDL)",
+      "description_en": "Erases only the cache partition; preserves customer data.",
+      "platform": "qcom",
+      "action_type": "erase",
+      "target_partitions": [
+        "cache"
+      ],
+      "requires_input": false
+    },
+    {
+      "id": "qcom_reset_data",
+      "label": "إعادة ضبط البيانات (Qualcomm EDL)",
+      "description": "يمسح userdata و metadata مع التحقق بعد المسح. يحذف كل بيانات الزبون.",
+      "label_en": "Reset Data (Qualcomm EDL)",
+      "description_en": "Erases userdata and metadata with post-erase verification. Deletes all customer data.",
+      "platform": "qcom",
+      "action_type": "erase",
+      "target_partitions": [
+        "userdata",
+        "metadata"
+      ],
+      "requires_input": false
+    }
+  ],
   "adb": [
     {
       "id": "adb_frp_reset",

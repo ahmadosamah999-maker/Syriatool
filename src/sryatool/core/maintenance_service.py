@@ -23,6 +23,7 @@ WAIT_TIMEOUT = 180  # seconds; mtkclient waits as long for a powered-off phone
 _PLATFORM_OF = {
     DeviceMode.MTK_BROM: "mtk", DeviceMode.MTK_PRELOADER: "mtk",
     DeviceMode.SPD_DOWNLOAD: "spd",  # Windows calls it "SPRD U2S Diag"
+    DeviceMode.QUALCOMM_EDL: "qcom",  # Qualcomm HS-USB QDLoader 9008
     DeviceMode.ADB: "adb", DeviceMode.FASTBOOT: "fastboot",
 }
 
@@ -88,6 +89,8 @@ class MaintenanceService:
             return tr("engine_missing") if engine is None else ""
         if platform == "spd" and engine is None:
             return tr("spd_no_engine")
+        if platform == "qcom" and engine is None:
+            return tr("qcom_no_engine")
         return why_locked(engine)
 
     def _engine(self, platform: str):
@@ -122,7 +125,7 @@ class MaintenanceService:
     def _look(self, wanted: str | None) -> tuple[str | None, str]:
         reason = "none"
         for platform in PLATFORMS if wanted is None else (wanted,):
-            if platform in ("mtk", "spd"):
+            if platform in ("mtk", "spd", "qcom"):
                 with self._lock:
                     status = "device" if platform in self._usb.values() else "none"
             else:
@@ -174,6 +177,8 @@ class MaintenanceService:
         def text(status: str) -> str:
             if platform == "spd" and status == "none":
                 return tr("status_no_spd")
+            if platform == "qcom" and status == "none":
+                return tr("status_no_qcom")
             if platform == "fastboot" and status != "cancelled":
                 return tr(f"status_fastboot_{status}")
             return tr(f"status_{status}")

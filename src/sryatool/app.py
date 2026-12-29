@@ -28,6 +28,8 @@ from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.engines.mtp_engine import MtpEngine
+from sryatool.engines.qcom_backend import QcomBackend, default_qcom_command
+from sryatool.engines.qcom_engine import QcomEngine
 from sryatool.engines.spd_backend import SpdBackend, default_spd_command
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
@@ -98,6 +100,18 @@ def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
         transport=settings.mtk_transport)
 
 
+def _qcom_backend(settings: Settings, trace) -> QcomBackend | None:
+    """None if Qualcomm edl tool is neither bundled nor installed."""
+    command = default_qcom_command(BUNDLE_DIR)
+    if command is None:
+        return None
+    loader = settings.qcom_firehose_file or os.environ.get("SRYATOOL_QCOM_LOADER", "")
+    return QcomBackend(
+        command, os.path.join(SESSION_DIR, "qcom"),
+        loader=loader, loaders_dir=LOADERS_DIR, memory=settings.qcom_memory,
+        allow_write=_write_enabled(settings), trace=trace)
+
+
 def _spd_backend(settings: Settings, trace) -> SpdBackend | None:
     """None if spd_dump is neither bundled nor on PATH."""
     command = default_spd_command(BUNDLE_DIR)
@@ -119,6 +133,7 @@ def _setup_facts(engines, settings: Settings) -> dict[str, str]:
         "fastboot bundled": _tool_path("fastboot") != "fastboot",
         "Flash engine": engines.mtk is not None,
         "SPD engine": getattr(engines, "spd", None) is not None,
+        "Qualcomm EDL engine": getattr(engines, "qcom", None) is not None,
         "DA file picked by hand": os.path.isfile(loader),
         "Preloader file picked by hand": os.path.isfile(preloader),
         "SPD FDL files set": os.path.isfile(fdl1) and os.path.isfile(fdl2),
@@ -207,12 +222,14 @@ def main() -> int:
         logbus.log(tr("loader_error") + f": {exc}")
     mtk = _mtk_backend(settings, session_log.write)
     spd = _spd_backend(settings, session_log.write)
+    qcom = _qcom_backend(settings, session_log.write)
     devices = PnpDevices() if sys.platform == "win32" else None
     engines = SimpleNamespace(
         adb=AdbEngine(_tool_path("adb")), mtk=None if mtk is None else MtkEngine(mtk),
         fastboot=FastbootEngine(_tool_path("fastboot")),
         mtp=None if devices is None else MtpEngine(devices),
-        spd=None if spd is None else SpdEngine(spd))
+        spd=None if spd is None else SpdEngine(spd),
+        qcom=None if qcom is None else QcomEngine(qcom))
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings
@@ -224,6 +241,10 @@ def main() -> int:
         if spd is not None:
             spd.set_files(*_spd_files(settings))
             spd.set_writing_enabled(_write_enabled(settings))
+        if qcom is not None:
+            loader = settings.qcom_firehose_file or os.environ.get("SRYATOOL_QCOM_LOADER", "")
+            qcom.set_loader(loader, settings.qcom_memory)
+            qcom.set_writing_enabled(_write_enabled(settings))
         window.refresh_write_state()
         try:
             save_settings(SETTINGS_PATH, settings)

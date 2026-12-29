@@ -58,6 +58,12 @@ if os.path.isfile(spd_exe):
             vendor.append((os.path.join(spd_dir, name), "vendor/spd"))
 else:
     print("WARNING: vendor/spd/spd_dump.exe is missing; SPD will use PATH if installed")
+qcom_dir = os.path.join(root, "vendor", "qcom")
+qcom_exe = os.path.join(qcom_dir, "edl.exe")
+if os.path.isfile(qcom_exe):
+    for name in sorted(os.listdir(qcom_dir)):
+        if name.lower().endswith((".exe", ".dll")):
+            vendor.append((os.path.join(qcom_dir, name), "vendor/qcom"))
 
 profiles = os.path.join(root, "config", "maintenance_profiles.json")
 if not os.path.isfile(profiles):

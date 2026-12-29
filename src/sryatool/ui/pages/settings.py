@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from sryatool.core.drivers import install_inf_drivers
 from sryatool.core.loader_downloader import download_mtk_loaders
 from sryatool.core.loaders import LoaderError, import_da_folder
+from sryatool.core.qcom_loaders import QcomLoaderError, import_firehose_folder
 from sryatool.core.ota_updater import (
     DEFAULT_OTA_MANIFEST_URL,
     ota_summary_text,
@@ -202,6 +203,29 @@ class SettingsPage(QWidget):
         addr2_row.addWidget(self.fdl2_addr, 1)
         spd_layout.addLayout(addr2_row)
 
+        self.qcom_firehose = _FileRow(tr("qcom_firehose_file"), "")
+        self.qcom_memory = QComboBox()
+        self.qcom_memory.addItem(tr("qcom_mem_auto"), "auto")
+        self.qcom_memory.addItem("UFS", "ufs")
+        self.qcom_memory.addItem("eMMC", "emmc")
+        self.import_firehose_button = QPushButton(tr("import_firehose"))
+        self.import_firehose_button.clicked.connect(self._import_firehose)
+        self.qcom_import_result = QLabel()
+        self.qcom_import_result.setWordWrap(True)
+        self.qcom_import_result.hide()
+        qcom_hint = QLabel(tr("qcom_files_hint"))
+        qcom_hint.setWordWrap(True)
+        qcom_box = QGroupBox(tr("qcom_files"))
+        qcom_layout = QVBoxLayout(qcom_box)
+        qcom_layout.addWidget(qcom_hint)
+        qcom_layout.addWidget(self.qcom_firehose)
+        qmem_row = QHBoxLayout()
+        qmem_row.addWidget(QLabel(tr("qcom_memory")))
+        qmem_row.addWidget(self.qcom_memory, 1)
+        qcom_layout.addLayout(qmem_row)
+        qcom_layout.addWidget(self.import_firehose_button)
+        qcom_layout.addWidget(self.qcom_import_result)
+
         self.ota_url = QLineEdit()
         self.ota_url.setPlaceholderText(DEFAULT_OTA_MANIFEST_URL)
         self.ota_update_button = QPushButton(tr("ota_update_now"))
@@ -269,7 +293,7 @@ class SettingsPage(QWidget):
         content = QWidget()
         boxes = QVBoxLayout(content)
         boxes.setContentsMargins(0, 0, 8, 0)
-        for box in (ota_box, files, spd_box, write_box, language_box, drivers):
+        for box in (ota_box, files, spd_box, qcom_box, write_box, language_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
         scroll = QScrollArea()  # a small window must not squeeze the texts
@@ -293,6 +317,9 @@ class SettingsPage(QWidget):
             lambda: self.change(spd_fdl1_addr=self.fdl1_addr.text().strip() or "0x5000"))
         self.fdl2_addr.editingFinished.connect(
             lambda: self.change(spd_fdl2_addr=self.fdl2_addr.text().strip() or "0x9efffe00"))
+        self.qcom_firehose.changed.connect(lambda path: self.change(qcom_firehose_file=path))
+        self.qcom_memory.currentIndexChanged.connect(
+            lambda _index: self.change(qcom_memory=self.qcom_memory.currentData()))
         self.ota_url.editingFinished.connect(
             lambda: self.change(ota_manifest_url=self.ota_url.text().strip()))
         self.enable_write.toggled.connect(self._on_enable_write_toggled)
@@ -494,6 +521,34 @@ class SettingsPage(QWidget):
         self._dl_worker = self._dl_thread = None
         self.download_loaders_button.setEnabled(True)
 
+    def apply_qcom_model_config(self, memory: str) -> None:
+        """Auto-apply Qualcomm storage memory type (ufs/emmc) for a chosen model."""
+        mem = memory.lower() if memory and memory.lower() in ("ufs", "emmc") else "auto"
+        idx = self.qcom_memory.findData(mem)
+        if idx >= 0:
+            self.qcom_memory.blockSignals(True)
+            self.qcom_memory.setCurrentIndex(idx)
+            self.qcom_memory.blockSignals(False)
+        self.change(qcom_memory=mem)
+
+    def _import_firehose(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, tr("import_firehose"), self.loaders_dir)
+        if not folder:
+            return
+        try:
+            res = import_firehose_folder(folder, self.loaders_dir)
+        except (OSError, QcomLoaderError) as exc:
+            text = f"{tr('import_failed')}: {exc}"
+        else:
+            if res.added:
+                chips = ", ".join(sorted({tag for _rel, tag in res.added}))
+                text = f"{tr('import_firehose_ok')}: {chips} ({len(res.added)})"
+            else:
+                text = tr("import_firehose_none")
+        self.qcom_import_result.setText(text)
+        self.qcom_import_result.show()
+        self.logbus.log(text)
+
     def _import_da(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, tr("import_da"), self.loaders_dir)
         if not folder:
@@ -524,6 +579,10 @@ class SettingsPage(QWidget):
         self.fdl2_addr.blockSignals(True)
         self.fdl2_addr.setText(settings.spd_fdl2_addr)
         self.fdl2_addr.blockSignals(False)
+        self.qcom_firehose._show(settings.qcom_firehose_file)
+        self.qcom_memory.blockSignals(True)
+        self.qcom_memory.setCurrentIndex(self.qcom_memory.findData(settings.qcom_memory))
+        self.qcom_memory.blockSignals(False)
         self.ota_url.blockSignals(True)
         self.ota_url.setText(settings.ota_manifest_url)
         self.ota_url.blockSignals(False)

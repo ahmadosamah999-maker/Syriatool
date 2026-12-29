@@ -215,7 +215,7 @@ def info_lines(info: DeviceInfo) -> list[str]:
         return [f"{tr(key)}: {value or '—'}" for key, value in fields]
     lines = [f"{tr('chipset')}: {info.chipset or '—'}",
              f"{tr('storage')}: {info.storage or '—'}"]
-    labels = {key: tr(key) for key in ("hwcode", "loader_files", "loader_error")}
+    labels = {key: tr(key) for key in ("hwcode", "hwid", "pk_hash", "loader_files", "loader_error")}
     return lines + [f"{labels.get(key, key)}: {value}"
                     for key, value in info.extra.items()]
 

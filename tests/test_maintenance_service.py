@@ -86,7 +86,8 @@ SPD_PHONE = Connected(DeviceMode.SPD_DOWNLOAD, 0x1782, 0x4D00)
 @pytest.mark.parametrize("mode,platform", [
     (DeviceMode.MTK_BROM, "mtk"), (DeviceMode.MTK_PRELOADER, "mtk"),
     (DeviceMode.SPD_DOWNLOAD, "spd"), (DeviceMode.ADB, "adb"),
-    (DeviceMode.FASTBOOT, "fastboot"), (DeviceMode.QUALCOMM_EDL, None),
+    (DeviceMode.FASTBOOT, "fastboot"), (DeviceMode.QUALCOMM_EDL, "qcom"),
+    (DeviceMode.SAMSUNG_DOWNLOAD, None),
     (DeviceMode.UNKNOWN, None)])
 def test_usb_events_tell_the_platform(mode, platform):
     s = service()

@@ -113,6 +113,17 @@ def inspect_security(
             details_en.append(f"Unisoc Secure Boot ({model.soc}): requires raw signed FDL1/FDL2.")
             rec_ar.append("استخرج FDL1 وFDL2 من فلاشة .pac الرسمية من صفحة الإعدادات (تجنب ملفات Pandora).")
             rec_en.append("Extract raw FDL1/FDL2 from official .pac firmware in Settings (no Pandora files).")
+        elif brom_status == "firehose_vip_auth" or auth_mode == "firehose_vip_auth":
+            level = "caution"
+            details_ar.append(f"حماية Qualcomm EDL VIP / Auth ({model.soc}): يتطلب Firehose مطابق لـ PK_HASH.")
+            details_en.append(f"Qualcomm EDL VIP / Auth ({model.soc}): requires PK_HASH-matched Firehose.")
+            rec_ar.append("تحقق من مطابقة HWID وPK_HASH في الإعدادات واحفظ نسخة احتياطية من modemst1/2 وfsg وpersist أولًا.")
+            rec_en.append("Verify HWID & PK_HASH match in Settings and back up modemst1/2, fsg and persist first.")
+        elif brom_status == "firehose_no_auth" or auth_mode == "firehose_no_auth":
+            details_ar.append(f"معالج كوالكوم ({model.soc}) يدعم Firehose قياسي بدون مصادقة سحابية (No-Auth).")
+            details_en.append(f"Qualcomm SoC ({model.soc}) supports standard No-Auth Firehose programmer.")
+            rec_ar.append("انسخ أقسام الشبكة (modemst1 وmodemst2 وfsg وpersist) احتياطيًا قبل أي عملية.")
+            rec_en.append("Back up EFS/NV partitions (modemst1, modemst2, fsg, persist) before servicing.")
         elif brom_status == "open":
             details_ar.append(f"حماية قياسية مدعومة بالكامل عبر BROM/Preloader ({model.soc}).")
             details_en.append(f"Standard protection fully supported via BROM/Preloader ({model.soc}).")
@@ -161,7 +172,14 @@ def inspect_security(
                 rec_ar.append("حماية SLA/DAA مفعّلة؛ سيتولى mtkclient تجاوز مصادقة الاتصال أو استخدام DA المطابق.")
                 rec_en.append("SLA/DAA active; mtkclient will handle handshake bypass or use matching DA.")
 
-    # 5. Live loader_error from MTK backend
+    # 4b. Live Qualcomm Sahara HWID / PK_HASH telemetry
+    if info and info.extra.get("pk_hash"):
+        pk = str(info.extra["pk_hash"])
+        hwid = str(info.extra.get("hwid") or "—")
+        details_ar.append(f"معرّف كوالكوم Sahara: HWID={hwid} | PK_HASH={pk[:16]}…")
+        details_en.append(f"Qualcomm Sahara ID: HWID={hwid} | PK_HASH={pk[:16]}…")
+
+    # 5. Live loader_error from MTK / QCOM backend
     if info and info.extra.get("loader_error"):
         level = "restricted"
         err = str(info.extra["loader_error"])

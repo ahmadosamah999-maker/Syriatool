@@ -20,6 +20,8 @@ ProgressCallback = Callable[[str, int], None]
 SAFE_WIPE_PARTITIONS = ("cache", "userdata", "metadata", "frp", "persistent")
 # Unisoc/SPD uses persist/frp for FRP and misc for boot recovery messages.
 SPD_SAFE_WIPE_PARTITIONS = (*SAFE_WIPE_PARTITIONS, "misc", "persist")
+# Qualcomm uses frp/config for FRP; persist holds WiFi/BT/sensor calibration and is PROTECTED!
+QCOM_SAFE_WIPE_PARTITIONS = ("cache", "userdata", "metadata", "frp", "config", "misc")
 
 # Whitelisted MediaTek DA service commands (bootloader unlock / relock).
 MTK_ALLOWED_COMMANDS: tuple[tuple[str, ...], ...] = (
@@ -38,7 +40,11 @@ _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
 
 def unsafe_to_wipe(names: list[str], platform: str = "mtk") -> list[str]:
     """The names that may not be erased; exact match only, nothing is normalized."""
-    safe = SPD_SAFE_WIPE_PARTITIONS if platform == "spd" else SAFE_WIPE_PARTITIONS
+    safe = (
+        SPD_SAFE_WIPE_PARTITIONS if platform == "spd"
+        else QCOM_SAFE_WIPE_PARTITIONS if platform == "qcom"
+        else SAFE_WIPE_PARTITIONS
+    )
     return [name for name in names if name not in safe or is_protected(name, platform)]
 
 

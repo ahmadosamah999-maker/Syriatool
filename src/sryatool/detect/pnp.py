@@ -61,7 +61,8 @@ class PnpDevices:
         return self._query(
             "USB\\VID_*",
             "-and ($_.Class -eq 'Ports' -or $_.InstanceId -like '*VID_0E8D*' "
-            "-or $_.InstanceId -like '*VID_1782*') ")
+            "-or $_.InstanceId -like '*VID_1782*' "
+            "-or $_.InstanceId -like '*VID_05C6*') ")
 
     def _query(self, match: str, also: str = "") -> list[UsbDevice]:
         """Raises OSError, TimeoutExpired or RuntimeError if Windows can't be asked."""

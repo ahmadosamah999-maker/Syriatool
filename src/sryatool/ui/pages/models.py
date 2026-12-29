@@ -37,6 +37,9 @@ _OP_META: dict[str, tuple[str, str, bool]] = {
     "spd_erase_frp": ("reset_frp_spd", "link", True),
     "spd_clear_cache": ("op_wipe_cache", "trash", False),
     "spd_reset_data": ("format_data_spd", "trash", True),
+    "qcom_erase_frp": ("reset_frp_qcom", "link", True),
+    "qcom_clear_cache": ("op_wipe_cache", "trash", False),
+    "qcom_reset_data": ("format_data_qcom", "trash", True),
     "adb_frp_reset": ("reset_frp_adb", "link", True),
     "fastboot_erase_frp": ("op_fb_frp", "link", True),
     "fastboot_erase_config": ("op_fb_config", "link", True),
@@ -241,7 +244,7 @@ class ModelsPage(QWidget):
         self.model_list.blockSignals(True)
         self.model_list.clear()
         for m in matches:
-            plat_tag = "MTK" if m.platform == "mtk" else "SPD"
+            plat_tag = "MTK" if m.platform == "mtk" else ("QCOM" if m.platform == "qcom" else "SPD")
             item = QListWidgetItem(f"{m.name}\n{m.model}  •  {plat_tag} {m.soc}")
             item.setData(Qt.ItemDataRole.UserRole, m.id)
             self.model_list.addItem(item)
@@ -274,7 +277,11 @@ class ModelsPage(QWidget):
         self._current = profile
         lang = "ar" if is_rtl() else "en"
         self.model_title.setText(profile.display_title())
-        plat_name = "MediaTek (MTK)" if profile.platform == "mtk" else "Unisoc / SPD"
+        plat_name = (
+            "MediaTek (MTK)" if profile.platform == "mtk"
+            else "Qualcomm EDL 9008" if profile.platform == "qcom"
+            else "Unisoc / SPD"
+        )
         hw = f" ({profile.hw_code})" if profile.hw_code else ""
         self.spec_label.setText(
             f"{tr('brand')}: {profile.brand}  |  {plat_name}  |  {profile.soc}{hw}  |  {profile.storage}"
@@ -285,6 +292,10 @@ class ModelsPage(QWidget):
             da_mode = profile.loader.get("da_mode", "v5").upper()
             pre = profile.loader.get("preloader_hint") or "—"
             self.loader_label.setText(f"DA: {da_mode}  |  Preloader: {pre}")
+        elif profile.platform == "qcom":
+            fh = profile.loader.get("firehose_hint") or "Auto (HWID / PK_HASH)"
+            mem = profile.loader.get("memory", "auto").upper()
+            self.loader_label.setText(f"Firehose: {fh}  |  Memory: {mem}")
         else:
             a1 = profile.loader.get("fdl1_addr", "0x5000")
             a2 = profile.loader.get("fdl2_addr", "0x9efffe00")
@@ -328,19 +339,22 @@ class ModelsPage(QWidget):
         idle = not self._device_busy
         mtk = getattr(self.engines, "mtk", None)
         spd = getattr(self.engines, "spd", None)
+        qcom = getattr(self.engines, "qcom", None)
         mtk_write = mtk is not None and getattr(mtk, "writing_enabled", False)
         spd_write = spd is not None and getattr(spd, "writing_enabled", False)
+        qcom_write = qcom is not None and getattr(qcom, "writing_enabled", False)
+        plat_engine = mtk if self._current.platform == "mtk" else (qcom if self._current.platform == "qcom" else spd)
         for op_id, btn in self.op_buttons.items():
             if not idle:
                 btn.setEnabled(False)
-            elif op_id == "read_info":
-                btn.setEnabled((mtk is not None) if self._current.platform == "mtk" else (spd is not None))
-            elif op_id == "backup_partitions":
-                btn.setEnabled((mtk is not None) if self._current.platform == "mtk" else (spd is not None))
+            elif op_id in ("read_info", "backup_partitions"):
+                btn.setEnabled(plat_engine is not None)
             elif op_id.startswith("mtk_"):
                 btn.setEnabled(mtk_write)
             elif op_id.startswith("spd_"):
                 btn.setEnabled(spd_write)
+            elif op_id.startswith("qcom_"):
+                btn.setEnabled(qcom_write)
             elif op_id.startswith("adb_"):
                 btn.setEnabled(getattr(self.engines, "adb", None) is not None)
             elif op_id.startswith("fastboot_"):

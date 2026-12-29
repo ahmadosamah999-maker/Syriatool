@@ -12,14 +12,14 @@ from sryatool.engines import adb_engine, fastboot_engine
 from sryatool.engines.mtk_engine import is_mtk_command_allowed, wipe_problem
 from sryatool.ui.strings import is_rtl
 
-PLATFORMS = ("mtk", "spd", "adb", "fastboot")
+PLATFORMS = ("mtk", "spd", "qcom", "adb", "fastboot")
 
 _COMMAND_RULES = {
     "adb": adb_engine.is_allowed,
     "fastboot": fastboot_engine.is_allowed,
     "mtk": is_mtk_command_allowed,
 }
-_ERASE_PLATFORMS = ("mtk", "spd")
+_ERASE_PLATFORMS = ("mtk", "spd", "qcom")
 _COMMON = {"id", "label", "description", "label_en", "description_en",
            "platform", "action_type", "requires_input"}
 _FIELDS = {"erase": _COMMON | {"target_partitions"},

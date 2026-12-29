@@ -16,6 +16,11 @@ PROTECTED_PARTITIONS: frozenset[str] = frozenset({
 SPD_PROTECTED_PARTITIONS: frozenset[str] = frozenset({
     "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv",
 })
+QCOM_PROTECTED_PARTITIONS: frozenset[str] = frozenset({
+    "modemst1", "modemst2", "fsg", "fsc", "persist", "efs1", "efs2", "efs3",
+    "xbl", "xbl_config", "sbl1", "tz", "rpm", "hyp", "devinfo", "ddr", "cdt",
+    "sec", "secdata", "keymaster", "aop", "qupfw", "storsec", "uefisecapp",
+})
 
 # A name starting with one of these is guarded ("protect" covers protect1,
 # protect_f, protect_s, ...). Over-matching only asks for the dead-boot opt-in.
@@ -25,6 +30,11 @@ _PROTECTED_BASES = (
 # Anywhere in the name: Unisoc phones have variants such as l_fixnv1_a and nr_fixnv1.
 # No other platform uses these names, so they are guarded everywhere.
 _SPD_BASES = ("splloader", "fixnv", "runtimenv", "prodnv")
+_QCOM_BASES = (
+    "modemst", "fsg", "fsc", "persist", "efs", "xbl", "sbl1", "tz", "rpm",
+    "hyp", "devinfo", "ddr", "cdt", "secdata", "keymaster", "aop", "qupfw",
+    "storsec", "uefisecapp",
+)
 _SLOT_SUFFIXES = ("_a", "_b", "_c")
 _ALIASES = {"pro_info": "proinfo"}
 _REQUIRED_FIELDS = (
@@ -48,6 +58,11 @@ def is_protected(name: str, platform: str = "mtk") -> bool:
         return True
     if platform == "spd" and base.startswith("uboot"):
         return True
+    if platform == "qcom":
+        if base in ("sec", "fsg", "fsc", "tz", "rpm", "hyp", "ddr", "cdt", "aop"):
+            return True
+        if base.startswith(_QCOM_BASES):
+            return True
     return _ALIASES.get(base, base).startswith(_PROTECTED_BASES)
 
 

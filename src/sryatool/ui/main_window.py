@@ -54,7 +54,7 @@ _TABS = {
 # The ones that drive the phone.
 _DEVICE_PAGES = ("connect", "device_info", "backup", "system_maintenance", "mtk_flash")
 _MEDIATEK_TABS = ("backup", "mtk_flash")
-_CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc"}
+_CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc", "qcom": "Qualcomm EDL"}
 
 
 class _WindowsScan(QObject):
@@ -322,6 +322,8 @@ class MainWindow(QMainWindow):
                 self.connection.work.reset()  # what it shows was another phone's
             if event.mode is DeviceMode.SPD_DOWNLOAD:
                 self.choose_chip("spd")
+            elif event.mode is DeviceMode.QUALCOMM_EDL:
+                self.choose_chip("qcom")
         else:
             self._usb.pop(key, None)
             self.console.say(text)
@@ -396,6 +398,8 @@ class MainWindow(QMainWindow):
             a1 = model.loader.get("fdl1_addr", "0x5000")
             a2 = model.loader.get("fdl2_addr", "0x9efffe00")
             self.page("settings").apply_spd_model_config(model.soc, a1, a2)
+        elif model.platform == "qcom":
+            self.page("settings").apply_qcom_model_config(model.loader.get("memory", model.storage))
 
     def _read_device_for_platform(self, platform: str) -> None:
         tools = self.page("device_info")
@@ -403,12 +407,14 @@ class MainWindow(QMainWindow):
             tools._toggle_wait()
         elif platform == "spd":
             tools._toggle_wait_spd()
+        elif platform == "qcom":
+            tools._toggle_wait_qcom()
         else:
             tools.read()
 
     def refresh_write_state(self) -> None:
         """Update tabs and controls after enabling or locking write operations."""
-        chip = "mtk" if self.chips["mtk"].isChecked() else "spd"
+        chip = next((k for k, b in self.chips.items() if b.isChecked()), "mtk")
         self.choose_chip(chip)
         self.page("device_info")._update_buttons()
         self.page("models")._update_op_states()
@@ -425,15 +431,15 @@ class MainWindow(QMainWindow):
         """Offer only what works for this chip and in this build."""
         self.chips[chip].setChecked(True)
         mediatek = chip == "mtk"
-        has_spd = getattr(self.engines, "spd", None) is not None
-        self._tabs["backup"].setVisible(mediatek or has_spd)
+        has_engine = getattr(self.engines, chip, None) is not None
+        self._tabs["backup"].setVisible(mediatek or has_engine)
         self._tabs["mtk_flash"].setVisible(mediatek and not why_locked(self.engines.mtk))
-        self.page("backup").set_platform("mtk" if mediatek else "spd")
-        self.page("device_info").show_mediatek(mediatek)
+        self.page("backup").set_platform(chip)
+        self.page("device_info").show_platform(chip)
         if not mediatek:
-            if not has_spd:
-                self.console.say(tr("spd_selected"))
-            hidden_now = ("mtk_flash",) if has_spd else _MEDIATEK_TABS
+            if not has_engine:
+                self.console.say(tr("qcom_selected" if chip == "qcom" else "spd_selected"))
+            hidden_now = ("mtk_flash",) if has_engine else _MEDIATEK_TABS
             if self.current_page_name() in hidden_now and not self._busy():
                 self.goto("device_info")
 

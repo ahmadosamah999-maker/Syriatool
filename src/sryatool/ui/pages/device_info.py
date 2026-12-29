@@ -77,6 +77,15 @@ class DeviceInfoPage(QWidget):
         self.spd_info_button.hide()
         self.spd_frp_button.hide()
         self.spd_format_button.hide()
+        self.qcom_info_button = _tool("wait_qcom", "chip", self._toggle_wait_qcom)
+        self.qcom_frp_button = _tool(
+            "reset_frp_qcom", "link", lambda: self.run_profile.emit("qcom_erase_frp"), danger=True)
+        self.qcom_format_button = _tool(
+            "format_data_qcom", "trash", lambda: self.run_profile.emit("qcom_reset_data"),
+            danger=True)
+        self.qcom_info_button.hide()
+        self.qcom_frp_button.hide()
+        self.qcom_format_button.hide()
         self.details = QLabel(tr("device_info_hint"))
         self.details.setWordWrap(True)
         self.details.hide()  # shown in the Connection box; kept for the report
@@ -94,9 +103,10 @@ class DeviceInfoPage(QWidget):
         grid = QGridLayout()
         grid.setSpacing(8)
         tools = (self.read_button, self.mtp_button, self.battery_button,
-                 self.wait_button, self.spd_info_button, self.reboot_button,
-                 self.recovery_button, self.adb_frp_button, self.mtk_frp_button,
-                 self.mtk_format_button, self.spd_frp_button, self.spd_format_button)
+                 self.wait_button, self.spd_info_button, self.qcom_info_button,
+                 self.reboot_button, self.recovery_button, self.adb_frp_button,
+                 self.mtk_frp_button, self.mtk_format_button, self.spd_frp_button,
+                 self.spd_format_button, self.qcom_frp_button, self.qcom_format_button)
         for number, button in enumerate(tools):
             grid.addWidget(button, number // 2, number % 2)
 
@@ -183,14 +193,23 @@ class DeviceInfoPage(QWidget):
     def _on_task(self, result: TaskResult) -> None:
         self.logbus.log(task_result_text(result))
 
-    def show_mediatek(self, shown: bool) -> None:
-        self.wait_button.setVisible(shown)
-        self.mtk_frp_button.setVisible(shown)
-        self.mtk_format_button.setVisible(shown)
-        self.spd_info_button.setVisible(not shown)
-        self.spd_frp_button.setVisible(not shown)
-        self.spd_format_button.setVisible(not shown)
+    def show_platform(self, platform: str) -> None:
+        is_mtk = platform == "mtk"
+        is_spd = platform == "spd"
+        is_qcom = platform == "qcom"
+        self.wait_button.setVisible(is_mtk)
+        self.mtk_frp_button.setVisible(is_mtk)
+        self.mtk_format_button.setVisible(is_mtk)
+        self.spd_info_button.setVisible(is_spd)
+        self.spd_frp_button.setVisible(is_spd)
+        self.spd_format_button.setVisible(is_spd)
+        self.qcom_info_button.setVisible(is_qcom)
+        self.qcom_frp_button.setVisible(is_qcom)
+        self.qcom_format_button.setVisible(is_qcom)
         self._update_buttons()
+
+    def show_mediatek(self, shown: bool) -> None:
+        self.show_platform("mtk" if shown else "spd")
 
     def _toggle_wait(self) -> None:
         if self.waiting:
@@ -211,9 +230,19 @@ class DeviceInfoPage(QWidget):
             self._waiting_engine = spd
             self._start(spd, DeviceMode.SPD_DOWNLOAD, tr("wait_hint"))
 
+    def _toggle_wait_qcom(self) -> None:
+        qcom = getattr(self.engines, "qcom", None)
+        if self.waiting:
+            self.cancel_wait()
+        elif qcom is not None and not self.busy and not self._device_busy:
+            self.waiting = True
+            self._waiting_engine = qcom
+            self._start(qcom, DeviceMode.QUALCOMM_EDL, tr("wait_hint"))
+
     def cancel_wait(self) -> None:
         self.wait_button.setEnabled(False)
         self.spd_info_button.setEnabled(False)
+        self.qcom_info_button.setEnabled(False)
         engine = self._waiting_engine or self.engines.mtk
         if engine is not None:
             engine.cancel_read()
@@ -238,6 +267,14 @@ class DeviceInfoPage(QWidget):
             tr("cancel" if (self.waiting and self._waiting_engine is spd) else "wait_spd"))
         self.spd_frp_button.setEnabled(spd_write)
         self.spd_format_button.setEnabled(spd_write)
+        qcom = getattr(self.engines, "qcom", None)
+        qcom_ok = idle and qcom is not None
+        qcom_write = qcom_ok and getattr(qcom, "writing_enabled", False)
+        self.qcom_info_button.setEnabled((self.waiting and self._waiting_engine is qcom) or qcom_ok)
+        self.qcom_info_button.setText(
+            tr("cancel" if (self.waiting and self._waiting_engine is qcom) else "wait_qcom"))
+        self.qcom_frp_button.setEnabled(qcom_write)
+        self.qcom_format_button.setEnabled(qcom_write)
 
     def _start(self, engine, mode: DeviceMode, message: str) -> None:
         self._changes_at_start = self._changes
