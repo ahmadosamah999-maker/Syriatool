@@ -35,7 +35,7 @@ def test_loader_files_are_found(tmp_path, name):
 
 
 def test_code_and_payloads_are_not_loaders(tmp_path):
-    out = build(tmp_path, "SryaTool.exe",
+    out = build(tmp_path, "Syriatool.exe",
                 "_internal/mtkclient/Library/DA/mtk_daloader.py",
                 "_internal/mtkclient/payloads/generic_preloader_dump_payload.bin",
                 "_internal/mtkclient/payloads/da_x.bin",

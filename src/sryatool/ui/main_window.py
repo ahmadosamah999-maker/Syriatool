@@ -22,6 +22,7 @@ import sryatool
 from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.detect.monitor import Connected
 from sryatool.ui.console import Console
+from sryatool.ui.countdown import Countdown
 from sryatool.ui.icons import icon, logo
 from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
@@ -35,7 +36,9 @@ from sryatool.ui.present import (
     BRANDS,
     MTK_MODES,
     SERIAL_MODES,
+    PortWatch,
     brand_of,
+    com_port,
     describe_event,
     driver_lines,
     info_lines,
@@ -71,6 +74,27 @@ class _WindowsScan(QObject):
     def __init__(self, devices, parent=None):
         super().__init__(parent)
         self._devices = devices
+        self._port_busy = False  # one port poll at a time, however often asked
+
+    def poll_ports(self) -> None:
+        """A quick, silent COM-port read for the live auto-detect; skips if busy."""
+        if self._port_busy:
+            return
+        self._port_busy = True
+        threading.Thread(target=self._poll_ports, daemon=True).start()
+
+    def _poll_ports(self) -> None:
+        try:
+            ports = self._devices.ports()
+        except Exception as exc:
+            note(str(exc) or type(exc).__name__)
+            ports = []
+        finally:
+            self._port_busy = False
+        try:
+            self.ports_found.emit(ports)
+        except RuntimeError:
+            pass  # the window is gone
 
     def drivers(self, vid: int, pid: int) -> None:
         self._start(lambda: driver_lines(self._settled(vid, pid)))
@@ -165,6 +189,7 @@ class MainWindow(QMainWindow):
         self.logbus = logbus
         self._usb: dict[tuple[int, int], Connected] = {}  # connected phones, by ids
         self._scan = None if devices is None else _WindowsScan(devices, self)
+        self._ports = PortWatch()  # announces each MediaTek/SPD COM port as it appears
         self._phones = (_PhoneScan(engines.adb, self)
                         if hasattr(engines.adb, "devices") else None)
         self._retries = 0  # of the list, while the phone shows "Allow USB debugging?"
@@ -175,7 +200,7 @@ class MainWindow(QMainWindow):
 
         direction = (Qt.LayoutDirection.RightToLeft if is_rtl()
                      else Qt.LayoutDirection.LeftToRight)
-        self.setWindowTitle("SYRIATOOL")
+        self.setWindowTitle("Syriatool")
         self.setLayoutDirection(direction)
         self.resize(1180, 780)
 
@@ -186,6 +211,7 @@ class MainWindow(QMainWindow):
         self.brands: dict[str, QPushButton] = {}
         self.chips: dict[str, QPushButton] = {}
         self.console = Console()
+        self._countdown = Countdown(parent=self)  # fills the bar while an op runs
 
         self._pages["device_info"] = tools = DeviceInfoPage(engines, logbus)
         self._pages["quick_service"] = quick = QuickServicePage(engines, logbus)
@@ -257,14 +283,14 @@ class MainWindow(QMainWindow):
         self._wire(make_report, settings, on_settings)
         self.choose_brand(BRANDS[0])
         self.open_section("adb")
-        self.console.say(f"SYRIATOOL {sryatool.__version__} — {tr('ready')}")
+        self.console.say(f"Syriatool {sryatool.__version__} — {tr('ready')}")
 
     def _header(self) -> QFrame:
         header = QFrame()
         header.setObjectName("Header")
         picture = QLabel()
         picture.setPixmap(logo())
-        name = QLabel("SYRIATOOL")
+        name = QLabel("Syriatool")
         name.setObjectName("AppName")
         self._ready = QLabel()
         self._ready.setObjectName("Ready")
@@ -339,6 +365,7 @@ class MainWindow(QMainWindow):
             self._phones.found.connect(self._show_phones)
         self.connection.port_button.clicked.connect(self.scan_ports)
         self.connection.cancel_button.clicked.connect(self.stop)
+        self._countdown.tick.connect(self.connection.progress.setValue)
         tools.ask.connect(self.console.ask)
         tools.advanced.connect(self.connection.progress.setValue)
         self.page("whatsapp").advanced.connect(self.connection.progress.setValue)
@@ -347,7 +374,7 @@ class MainWindow(QMainWindow):
         self.console.clear_button.clicked.connect(self._clear)
         if self._scan is not None:
             self._scan.found.connect(self._show_lines)
-            self._scan.ports_found.connect(self.connection.show_ports)
+            self._scan.ports_found.connect(self._on_ports)
             self._scan.refresh_ports()
 
         if make_report is not None:
@@ -384,6 +411,9 @@ class MainWindow(QMainWindow):
             self.console.withdraw()
             self.connection.work.begin()
             self.connection.progress.setValue(0)
+            self._countdown.start()
+        else:
+            self._countdown.stop()
         self.connection.cancel_button.setEnabled(busy)
         self.connection.adb_button.setEnabled(not busy)
         self.connection.phone_box.setEnabled(
@@ -456,6 +486,22 @@ class MainWindow(QMainWindow):
             if not has_code(text):  # those reach the console through the log
                 self.console.say(text, "OK" if working else "WARN")
             self.logbus.log(text)
+
+    @Slot(object)
+    def _on_ports(self, devices) -> None:
+        """Fill the COM box and announce each MediaTek/SPD port the moment it shows."""
+        self.connection.show_ports(devices)
+        for device in self._ports.new_flash_ports(devices):
+            where = com_port(device.name)
+            name = f"{device.name} [{where}]" if where and where not in device.name else device.name
+            text = f"{tr('port_detected')}: {name}"
+            self.console.say(text, "OK")
+            self.logbus.log(text)
+
+    def watch_com_ports(self) -> None:
+        """Poll Windows for COM ports often, so a brief preloader port is caught."""
+        if self._scan is not None:
+            self._scan.poll_ports()
 
     def scan_adb(self) -> None:
         """Scan ADB: list the phones in the box beside the button."""

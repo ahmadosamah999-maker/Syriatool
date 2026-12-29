@@ -19,7 +19,7 @@ _LOADER_IMAGE = re.compile(
     r"(mtk_da|mtk_allinone|da_|preloader_|fdl).*\.(bin|img)|spd_dump.*", re.IGNORECASE)
 
 
-# SryaTool's own index and its help; anything else in that folder is somebody's file.
+# Syriatool's own index and its help; anything else in that folder is somebody's file.
 _INDEX_FILES = tuple(f"_internal/loaders/{name}" for name in (INDEX_NAME, "README.txt"))
 
 

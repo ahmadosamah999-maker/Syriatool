@@ -288,6 +288,48 @@ def port_labels(devices) -> list[str]:
             for d in ports]
 
 
+_COM = re.compile(r"\bCOM(\d+)\b", re.IGNORECASE)
+# Names Windows gives a MediaTek/SPD serial port even when its ids are not the
+# well-known ones (a vendor VCOM driver, a DA port, the Unisoc diagnostic port).
+_FLASH_PORT = re.compile(
+    r"mediatek|preloader|\bda\b|vcom|spreadtrum|unisoc|\bsprd\b", re.IGNORECASE)
+
+
+def com_port(name: str) -> str:
+    """The COMn in a Windows port name: 'MediaTek USB Port (COM5)' -> 'COM5'; else ''."""
+    match = _COM.search(name or "")
+    return f"COM{match.group(1)}" if match else ""
+
+
+def is_flash_port(device) -> bool:
+    """A MediaTek/SPD serial port worth auto-detecting (preloader, BROM, DA, diag)."""
+    if device.kind != "Ports":
+        return False
+    return (device.ids.startswith(("0E8D:", "1782:"))
+            or bool(_FLASH_PORT.search(device.name or ""))
+            or bool(_FLASH_PORT.search(device.maker or "")))
+
+
+class PortWatch:
+    """Remembers the COM ports seen, to report the flash ports that newly appear.
+
+    The MediaTek preloader port shows for only a few seconds, so the window polls
+    often; this keeps a repeat poll from announcing the same port again, while a
+    port that comes back after unplugging is announced afresh.
+    """
+
+    def __init__(self):
+        self._seen: set[tuple[str, str]] = set()
+
+    def new_flash_ports(self, devices) -> list:
+        """Flash ports present now that were absent at the previous call."""
+        current = {(device.ids, device.name): device for device in devices}
+        fresh = [device for key, device in current.items()
+                 if key not in self._seen and is_flash_port(device)]
+        self._seen = set(current)
+        return fresh
+
+
 def key_lines(info: DeviceInfo) -> list[str]:
     """A short summary for the console: the fields a technician reads first."""
     details = info.extra.get("details") or {}
@@ -307,13 +349,13 @@ def key_lines(info: DeviceInfo) -> list[str]:
 
 def device_report(lines: list[str], now: datetime) -> str:
     """The shown details as a text to copy, print or keep with the repair."""
-    return "\n".join([f"SryaTool — {tr('device_info')}", f"{now:%Y-%m-%d %H:%M}",
+    return "\n".join([f"Syriatool — {tr('device_info')}", f"{now:%Y-%m-%d %H:%M}",
                       "", *lines, ""])
 
 
 def report_file_name(info: DeviceInfo, now: datetime) -> str:
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", info.model or info.chipset or "")
-    return f"SryaTool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
+    return f"Syriatool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
 
 
 def import_summary(result) -> str:

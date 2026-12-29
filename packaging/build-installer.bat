@@ -17,7 +17,7 @@ call packaging\build.bat || goto :fail
 "%ISCC%" packaging\installer.iss || goto :fail
 echo.
 echo Installer is in: %CD%\dist\installer\
-dir /b dist\installer\SryaTool-Setup-*.exe
+dir /b dist\installer\Syriatool-Setup-*.exe
 exit /b 0
 :noinno
 echo Inno Setup 6 was not found. Install 6.5 or later from https://jrsoftware.org/isdl.php

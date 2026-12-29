@@ -47,7 +47,9 @@ class WhatsAppPage(QWidget):
         self._worker = None
         self._thread = None
         self._device_busy = False
-        self.waiting = False  # nothing here waits for a powered-off phone
+        # True while a command runs: these are ordinary app actions (install,
+        # backup, uninstall), safe to cut, so the window's Stop button reaches them.
+        self.waiting = False
         self._pkg = whatsapp.PACKAGES[0]
         self._reading = False
         self._buffer: list[str] = []
@@ -208,9 +210,18 @@ class WhatsAppPage(QWidget):
         self._worker.progress.connect(self.advanced)
         self._worker.finished.connect(self._on_info if reading else self._on_task)
         self._thread = start_in_thread(self._worker, self, self._done)
+        self.waiting = True  # the window's Stop button may cut it
         self._update_buttons()
         self.busy_changed.emit(True)
         self.logbus.log(f"{tr('task_started')}: {name}")
+
+    def cancel_wait(self) -> None:
+        """Stop the running command. These are app actions (install, backup,
+        uninstall over adb), safe to cut, so the window's Stop button calls this."""
+        adb = getattr(self.engines, "adb", None)
+        stop = getattr(adb, "cancel_read", None)
+        if stop is not None:
+            stop()
 
     @Slot(str)
     def _on_line(self, line: str) -> None:
@@ -250,6 +261,7 @@ class WhatsAppPage(QWidget):
     @Slot()
     def _done(self) -> None:
         self._worker = self._thread = None
+        self.waiting = False
         self._update_buttons()
         self.busy_changed.emit(False)
 
@@ -257,6 +269,6 @@ class WhatsAppPage(QWidget):
 def _tool(key: str, picture: str, action) -> QPushButton:
     button = QPushButton(icon(picture), tr(key))
     button.setObjectName("Primary")
-    button.setMinimumHeight(42)
+    button.setMinimumHeight(34)
     button.clicked.connect(lambda _checked=False: action())
     return button

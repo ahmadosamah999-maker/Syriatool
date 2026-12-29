@@ -1245,3 +1245,64 @@ def test_whatsapp_full_uninstall_needs_confirmation(qapp, fake_monitor, logbus, 
         assert adb.ran[-1] == (("uninstall", "com.whatsapp"),)
     finally:
         w.close()
+
+
+class BlockingWaAdb(WaAdb):
+    """Like WaAdb, but its command blocks until cancel_read, so Stop can cut it."""
+
+    def __init__(self):
+        super().__init__()
+        self.go = threading.Event()
+        self.stopped = threading.Event()
+
+    def cancel_read(self):
+        self.stopped.set()
+        self.go.set()
+
+    def run_task(self, task, on_line, on_progress, *, allow=None):
+        self.ran.append(task.commands)
+        self.allows.append(allow)
+        self.go.wait(5)
+        if self.stopped.is_set():
+            return TaskResult(False, 0, status="stopped")
+        on_progress(100)
+        return TaskResult(True, 1)
+
+
+def test_window_stop_cuts_a_running_whatsapp_command(qapp, fake_monitor, logbus):
+    adb = BlockingWaAdb()
+    w = MainWindow(engines=SimpleNamespace(adb=adb, mtk=None, fastboot=object()),
+                   monitor=fake_monitor, logbus=logbus)
+    try:
+        w.goto("whatsapp")
+        page = w.page("whatsapp")
+        page.keep_button.click()                      # keep-data uninstall: no dialog
+        run_until(lambda: page.busy and page.waiting)
+        assert w.connection.cancel_button.isEnabled()  # Stop is offered while it runs
+        w.connection.cancel_button.click()
+        run_until(lambda: not page.busy)
+        assert adb.stopped.is_set() and not page.waiting
+    finally:
+        w.close()
+
+
+def test_the_waiting_bar_runs_only_while_an_operation_does(
+        qapp, fake_engines, fake_monitor, logbus):
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
+    assert not w._countdown.running
+    w._on_busy(True)                       # an operation started
+    assert w._countdown.running and w.connection.progress.value() == 0
+    w._on_busy(False)                      # it ended
+    assert not w._countdown.running
+
+
+def test_a_mediatek_com_port_is_announced_once_when_it_appears(
+        qapp, fake_engines, fake_monitor, logbus):
+    from sryatool.detect.pnp import UsbDevice
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus)
+    port = UsbDevice("MediaTek USB Port (COM5)", "MediaTek", "Ports", "", "", True, "0E8D:2000")
+    w._on_ports([port])
+    console = w.console.view.toPlainText()
+    assert tr("port_detected") in console and "COM5" in console
+    w._on_ports([port])                       # the same poll again: no repeat
+    assert w.console.view.toPlainText().count(tr("port_detected")) == 1

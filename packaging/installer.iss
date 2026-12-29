@@ -1,13 +1,13 @@
 ; Needs Inno Setup 6.5 or later, for Arabic.isl (CI pins 6.7.1). Compiled by CI; never installed yet.
-; Wraps the PyInstaller one-folder build (dist\SryaTool) into one Setup.exe.
+; Wraps the PyInstaller one-folder build (dist\Syriatool) into one Setup.exe.
 ; Build the folder first (packaging\build.bat). Paths are relative to this file.
 ; The installer sets no environment variables: device writes stay disabled.
 
-#define AppName "SryaTool"
+#define AppName "Syriatool"
 ; Keep in step with sryatool.__version__ and pyproject.toml (a test checks). A release tag must be "v" + this value.
 #define AppVersion "0.1.0"
 ; PLACEHOLDER: replace with the seller's legal name before selling.
-#define AppPublisher "SryaTool Publisher"
+#define AppPublisher "Syriatool Publisher"
 
 [Setup]
 ; Identifies the product across upgrades: never change it after the first release.
@@ -22,9 +22,9 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist\installer
-OutputBaseFilename=SryaTool-Setup-{#AppVersion}
+OutputBaseFilename=Syriatool-Setup-{#AppVersion}
 SetupIconFile=..\src\sryatool\assets\icon.ico
-UninstallDisplayIcon={app}\SryaTool.exe
+UninstallDisplayIcon={app}\Syriatool.exe
 ; Shown as a licence page during install.
 LicenseFile=THIRD-PARTY-NOTICES.txt
 Compression=lzma2
@@ -39,10 +39,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\dist\SryaTool\*"; DestDir: "{app}"; Excludes: "\quick_tools.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\Syriatool\*"; DestDir: "{app}"; Excludes: "\quick_tools.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; The technician edits this one: an upgrade or uninstall keeps it. Each button in it is
 ; checked by the program, so letting users write it gives them no new command.
-Source: "..\dist\SryaTool\quick_tools.json"; DestDir: "{app}"; Permissions: users-modify; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\dist\Syriatool\quick_tools.json"; DestDir: "{app}"; Permissions: users-modify; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses\*.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 ; Google's own notices for adb; CI copies it here (optional for local builds).
@@ -57,8 +57,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 Filename: "{app}\_internal\vendor\adb\adb.exe"; Parameters: "kill-server"; Flags: runhidden skipifdoesntexist; RunOnceId: "KillAdbServer"
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\SryaTool.exe"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\SryaTool.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\Syriatool.exe"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Syriatool.exe"; Tasks: desktopicon
 
 [Code]
 // The adb server outlives the program, and would keep the old adb.exe locked.
@@ -71,4 +71,4 @@ begin
   Result := '';
 end;
 
-// No [UninstallDelete]: the technician's data under %USERPROFILE%\SryaTool is kept.
+// No [UninstallDelete]: the technician's data under %USERPROFILE%\Syriatool is kept.

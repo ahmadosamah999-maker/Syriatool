@@ -19,6 +19,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "stop": ("إيقاف", "STOP"),
     "auto": ("تلقائي", "AUTO"),
     "scan_done": ("منفذ", "Port"),
+    "port_detected": ("تم كشف منفذ", "Port detected"),
     "scanning_adb": ("جارٍ البحث عن هواتف ADB… وافق على رسالة تصحيح USB على الهاتف إن ظهرت.",
                      "Scanning ADB… approve the USB debugging prompt on the phone if it shows."),
     "scanning_ports": ("جارٍ فحص منافذ COM…", "Scanning COM ports…"),
@@ -110,7 +111,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "importing": ("جارٍ الاستيراد…", "Importing…"),
     "already_running": ("البرنامج مفتوح بالفعل. أغلق النافذة الأخرى أولًا، فلا يمكن لنسختين "
                         "استخدام الهاتف معًا.",
-                        "SYRIATOOL is already open. Close the other window first: two copies "
+                        "Syriatool is already open. Close the other window first: two copies "
                         "can't share the phone."),
     "import_failed": ("تعذّر الاستيراد", "Import failed"),
     "da_file": ("ملف DA", "DA file"),

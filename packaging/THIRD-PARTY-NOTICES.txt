@@ -1,7 +1,7 @@
-SryaTool - Third-party notices
+Syriatool - Third-party notices
 ==============================
 
-SryaTool is distributed with the components below. Each stays under its own
+Syriatool is distributed with the components below. Each stays under its own
 licence. Full GPL and LGPL texts are installed in the "licenses" folder next to
 this program.
 
