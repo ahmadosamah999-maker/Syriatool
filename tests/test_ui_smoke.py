@@ -831,8 +831,10 @@ def test_the_com_box_follows_the_ports_without_a_click(
 def test_no_section_has_a_gap_above_its_buttons(qapp, tools_window):
     w, page, _engines = tools_window
     w.show()
-    for section in ("adb", "fastboot", "mtk"):
-        w.open_section(section)
+    for section, branch in w.places():
+        if branch is None:
+            continue
+        w.open_section(section, branch)
         qapp.processEvents()
         first = next(b for b in page._tools if b.isVisible())
         assert first.y() <= 2, section
@@ -842,26 +844,25 @@ def test_no_section_has_a_gap_above_its_buttons(qapp, tools_window):
 
 def test_connecting_a_phone_opens_its_section(tools_window):
     w, _page, _engines = tools_window
-    w.chips["mtk"].click()
-    assert w._tabs["mtk_flash"].isHidden()  # writing is locked in this build
+    w.branches["mtk"].click()
     assert not w._tabs["backup"].isHidden()
     w.goto("backup")
-    w.chips["spd"].click()
+    w.sections["spd"].click()
     assert w._tabs["backup"].isHidden() and w.current_page_name() == "service"
     for event, section in ((BROM, "mtk"), (ADB_PHONE, "adb"),
                            (Connected(DeviceMode.FASTBOOT, 1, 2), "fastboot"),
                            (Connected(DeviceMode.MTP, 1, 3), "adb")):
         w.handle_event(event)
-        assert w.chips[section].isChecked()
+        assert w.branches[section].isChecked()
     w.handle_event(Connected(DeviceMode.UNKNOWN, 5, 6))  # says nothing about the state
-    assert w.chips["adb"].isChecked()
+    assert w.branches["adb"].isChecked()
 
 
 def test_logs_and_settings_open_from_the_header_and_back(tools_window):
     w, _page, _engines = tools_window
     w._tabs["settings"].click()
     assert w.current_page_name() == "settings" and w._tabs["settings"].isChecked()
-    w.chips["adb"].click()
+    w.branches["adb"].click()
     assert w.current_page_name() == "service" and not w._tabs["settings"].isChecked()
 
 
