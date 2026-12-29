@@ -288,6 +288,23 @@ def port_labels(devices) -> list[str]:
             for d in ports]
 
 
+def key_lines(info: DeviceInfo) -> list[str]:
+    """A short summary for the console: the fields a technician reads first."""
+    details = info.extra.get("details") or {}
+    if info.mode is DeviceMode.ADB:
+        chip = details.get("soc_model") or details.get("hardware") or details.get("platform")
+        if chip and re.fullmatch(r"mt\d+\w*", chip):
+            chip = chip.upper()
+        pairs = [("brand", info.brand), ("chipset", chip),
+                 ("android_version", info.android_version),
+                 ("serial", details.get("serial")), ("imei", info.imei)]
+    elif info.mode is DeviceMode.MTP:
+        pairs = [("brand", info.brand), ("usb", info.extra.get("usb"))]
+    else:
+        pairs = [("chipset", info.chipset), ("storage", info.storage)]
+    return [f"{tr(key)}: {value}" for key, value in pairs if value]
+
+
 def device_report(lines: list[str], now: datetime) -> str:
     """The shown details as a text to copy, print or keep with the repair."""
     return "\n".join([f"SryaTool — {tr('device_info')}", f"{now:%Y-%m-%d %H:%M}",

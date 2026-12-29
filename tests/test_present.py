@@ -261,3 +261,19 @@ def test_phones_and_ports_are_named_for_their_boxes():
     mtp = UsbDevice("TECNO KL4", "", "WPD", "x", "1", True, "0E8D:201D")
     assert port_labels([other, mtp, phone, bare]) == [
         "MediaTek USB Port (COM5)", f"0E8D:0003 — {tr('no_driver')}", "USB Serial (COM3)"]
+
+
+def test_key_lines_are_a_short_console_summary():
+    from sryatool.ui.present import key_lines
+    info = DeviceInfo(mode=DeviceMode.ADB, brand="samsung", model="SM-A145F",
+                      android_version="14", imei="490154203237518",
+                      extra={"details": {"soc_model": "MT6769V/CB", "serial": "R58N"}})
+    lines = key_lines(info)
+    assert f"{tr('chipset')}: MT6769V/CB" in lines
+    assert f"{tr('serial')}: R58N" in lines
+    assert any(line.startswith(tr("brand")) for line in lines)
+    assert f"{tr('imei')}: 490154203237518" in lines
+    assert len(lines) <= 6  # a summary, not the whole report
+    mtk = key_lines(DeviceInfo(mode=DeviceMode.MTK_BROM, chipset="MT6765", storage="64GB"))
+    assert f"{tr('chipset')}: MT6765" in mtk and f"{tr('storage')}: 64GB" in mtk
+    assert key_lines(DeviceInfo(mode=DeviceMode.ADB)) == []  # nothing read yet

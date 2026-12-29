@@ -38,6 +38,7 @@ from sryatool.ui.present import (
     describe_event,
     driver_lines,
     info_lines,
+    key_lines,
     port_lines,
     why_locked,
 )
@@ -402,7 +403,8 @@ class MainWindow(QMainWindow):
 
     def _on_info(self, info) -> None:
         """Share what was read: the chip with the flash page, the model with mtk."""
-        self.console.say(f"{tr('read_done')}: {info.model or info.chipset or '—'}", "OK")
+        head = f"{tr('read_done')}: {info.model or info.chipset or '—'}"
+        self.console.say("\n".join([head, *key_lines(info)]), "OK")
         brand = brand_of(info)
         if brand is not None:
             self.choose_brand(brand)

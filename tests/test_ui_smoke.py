@@ -664,6 +664,8 @@ def test_a_read_fills_the_connection_box_and_picks_the_brand(tools_window):
     page.read_button.click()
     run_until(lambda: not page.busy)
     assert work.currentIndex() == 1 and "SM-A145P" in work.view.toPlainText()
+    console = w.console.view.toPlainText()  # the key fields are in the console too
+    assert "SM-A145P" in console and tr("brand") in console
     page.mtp_button.click()
     run_until(lambda: not page.busy)
     shown = work.view.toPlainText()
