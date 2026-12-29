@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sryatool.core.drivers import install_inf_drivers
 from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.settings import Settings
 from sryatool.ui.present import import_summary
@@ -132,6 +133,20 @@ class SettingsPage(QWidget):
             link = QLabel(f'<a href="{url}">{tr(key)}</a>')
             link.setOpenExternalLinks(True)
             drivers_layout.addWidget(link)
+        self.drivers_dir = ""  # set by the app
+        self.open_drivers_button = QPushButton(tr("open_drivers"))
+        self.open_drivers_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.drivers_dir)))
+        self.install_drivers_button = QPushButton(tr("install_drivers"))
+        self.install_drivers_button.clicked.connect(self._install_drivers)
+        self.drivers_result = QLabel()
+        self.drivers_result.setWordWrap(True)
+        self.drivers_result.hide()
+        driver_btns = QHBoxLayout()
+        driver_btns.addWidget(self.install_drivers_button)
+        driver_btns.addWidget(self.open_drivers_button)
+        drivers_layout.addLayout(driver_btns)
+        drivers_layout.addWidget(self.drivers_result)
 
         title = QLabel(tr("settings"))
         title.setObjectName("PageTitle")
@@ -155,6 +170,18 @@ class SettingsPage(QWidget):
         self.enable_write.toggled.connect(lambda on: self.change(enable_write=on))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
+
+    def _install_drivers(self) -> None:
+        result = install_inf_drivers(self.drivers_dir)
+        parts = []
+        if result.installed:
+            parts.append(tr("drivers_installed") + ": " + ", ".join(result.installed))
+        if result.failed:
+            parts.append(tr("drivers_failed") + ": " + "; ".join(result.failed))
+        text = "\n".join(parts) or tr("drivers_failed")
+        self.drivers_result.setText(text)
+        self.drivers_result.show()
+        self.logbus.log(text)
 
     def _import_da(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, tr("import_da"), self.loaders_dir)

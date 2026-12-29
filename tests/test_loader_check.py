@@ -47,22 +47,32 @@ def test_missing_output_is_an_error(tmp_path):
         loader_check.find_loaders(str(tmp_path / "nothing"))
 
 
-def test_the_index_and_its_help_may_ship_but_no_file_beside_them(tmp_path):
-    out = build(tmp_path, "_internal/loaders/compatibility.json", "_internal/loaders/README.txt")
+def test_curated_custom_loaders_in_internal_loaders_are_allowed(tmp_path):
+    out = build(
+        tmp_path,
+        "_internal/loaders/compatibility.json",
+        "_internal/loaders/README.txt",
+        "_internal/loaders/MT6765/DA.bin",
+        "_internal/loaders/auth_sv5.auth",
+    )
     assert loader_check.find_loaders(out) == []
-    build(tmp_path, "_internal/loaders/MT6765/x.dat", "_internal/loaders/auth_sv5.auth")
-    assert loader_check.find_loaders(out) == [
-        "_internal/loaders/MT6765/x.dat", "_internal/loaders/auth_sv5.auth"]
 
 
-@pytest.mark.parametrize("text, good", [
-    ('{"entries": []}', True), ("", False),
-    ('{"entries": [{"hw_code": "0x766", "da": "x.bin"}]}', False)])
-def test_the_shipped_index_must_be_valid_and_empty(tmp_path, text, good):
-    path = tmp_path / "_internal" / "loaders" / "compatibility.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(text)
-    assert (loader_check.index_problems(str(tmp_path)) == []) is good
+def test_shipped_index_accepts_verified_da_and_rejects_missing_or_corrupt(tmp_path):
+    loaders = tmp_path / "_internal" / "loaders"
+    (loaders / "MT6765").mkdir(parents=True)
+    index = loaders / "compatibility.json"
+    index.write_text('{"entries": []}', encoding="utf-8")
+    assert loader_check.index_problems(str(tmp_path)) == []
+
+    index.write_text('{"entries": [{"hw_code": "0x766", "da": "MT6765/DA.bin"}]}', encoding="utf-8")
+    assert loader_check.index_problems(str(tmp_path))  # missing DA fails build
+
+    (loaders / "MT6765" / "DA.bin").write_bytes(b"corrupt")
+    assert loader_check.index_problems(str(tmp_path))  # non-DA file fails build
+
+    (loaders / "MT6765" / "DA.bin").write_bytes(b"MTK_DOWNLOAD_AGENT" + b"\0" * 64)
+    assert loader_check.index_problems(str(tmp_path)) == []  # verified DA passes
 
 
 def test_a_build_without_the_index_is_a_problem(tmp_path):

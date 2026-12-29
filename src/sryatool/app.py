@@ -38,6 +38,7 @@ ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
 LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
+DRIVERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "drivers")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
@@ -171,8 +172,9 @@ def main() -> int:
     log_native_crashes(session_log)
     try:
         ensure_folder(LOADERS_DIR, os.path.join(BUNDLE_DIR, "loaders"))
+        ensure_folder(DRIVERS_DIR, os.path.join(BUNDLE_DIR, "drivers"))
     except OSError as exc:
-        logbus.log(f"{tr('loader_error')}: {exc}")
+        logbus.log(tr("loader_error") + f": {exc}")
     mtk = _mtk_backend(settings, session_log.write)
     devices = PnpDevices() if sys.platform == "win32" else None
     engines = SimpleNamespace(
@@ -202,6 +204,7 @@ def main() -> int:
         settings=settings, on_settings=apply_settings, devices=devices)
     window.page("system_maintenance").load(PROFILES_PATH)
     window.page("settings").loaders_dir = LOADERS_DIR
+    window.page("settings").drivers_dir = DRIVERS_DIR
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

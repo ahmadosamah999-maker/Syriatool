@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import struct
 from dataclasses import dataclass, field
 
 from sryatool.core.chips import (
@@ -42,12 +43,17 @@ class LoaderEntry:
 
 
 def ensure_folder(folder: str, template: str) -> str:
-    """Create the technician's folder from ``template``; return its index path."""
+    """Create ``folder`` recursively from ``template`` without overwriting existing files."""
     os.makedirs(folder, exist_ok=True)
-    for name in sorted(os.listdir(template)):
-        target = os.path.join(folder, name)
-        if not os.path.exists(target):
-            shutil.copyfile(os.path.join(template, name), target)
+    if os.path.isdir(template):
+        for root, _dirs, files in os.walk(template):
+            rel_dir = os.path.relpath(root, template)
+            dest_dir = folder if rel_dir == "." else os.path.join(folder, rel_dir)
+            os.makedirs(dest_dir, exist_ok=True)
+            for name in sorted(files):
+                target = os.path.join(dest_dir, name)
+                if not os.path.exists(target):
+                    shutil.copyfile(os.path.join(root, name), target)
     return os.path.join(folder, INDEX_NAME)
 
 
@@ -180,6 +186,47 @@ def is_da_file(path: str) -> bool:
         return False
 
 
+def parse_da_header_platforms(data: bytes) -> list[str]:
+    """Extract known MediaTek platform names from a binary DA header (0xDADA records)."""
+    if not data.startswith(_DA_MAGIC) or len(data) < 0x6C:
+        return []
+    count = struct.unpack_from("<I", data, 0x68)[0]
+    if count <= 0 or count > 512 or 0x6C + count * 0xDC > len(data):
+        return []
+    found: list[str] = []
+    for idx in range(count):
+        offset = 0x6C + idx * 0xDC
+        magic, chip_id = struct.unpack_from("<HH", data, offset)
+        if magic != 0xDADA:
+            continue
+        names = list(platforms_of(chip_id))
+        bcd = f"MT{chip_id:04X}"
+        if codes_of(bcd) and bcd not in names:
+            names.append(bcd)
+        for platform in names:
+            if platform not in found:
+                found.append(platform)
+    return found
+
+
+def inspect_da_chips(path: str) -> list[str]:
+    """Read the binary header of a DA file to identify all supported MediaTek chips."""
+    try:
+        with open(path, "rb") as handle:
+            header = handle.read(0x6C + 512 * 0xDC)
+    except OSError:
+        return []
+    return parse_da_header_platforms(header)
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _platforms_in_path(relative_path: str) -> list[str]:
     """Known MediaTek platforms named in the path's folders or file; first seen first."""
     found: list[str] = []
@@ -238,21 +285,26 @@ def import_da_folder(source: str, loaders_dir: str) -> ImportResult:
                 result.not_da += 1
                 continue
             relative = os.path.relpath(path, source).replace("\\", "/")
-            platforms = _platforms_in_path(relative)
+            path_platforms = _platforms_in_path(relative)
+            from_binary = not path_platforms
+            platforms = path_platforms or inspect_da_chips(path)
             if not platforms:
                 result.unidentified.append(relative)
                 continue
+            digest = _sha256_file(path)
+            shared = from_binary and len(platforms) > 1
             for platform in platforms:
-                target = platform + "/" + name
+                subdir = "allinone" if shared else platform
+                target = subdir + "/" + name
                 if platform in covered:
                     result.skipped.append(target)
                     continue
                 covered.add(platform)
-                destination = os.path.join(loaders_dir, platform, name)
+                destination = os.path.join(loaders_dir, subdir, name)
                 os.makedirs(os.path.dirname(destination), exist_ok=True)
                 if not os.path.exists(destination):
                     shutil.copyfile(path, destination)
-                new_entries.append({"platform": platform, "da": target})
+                new_entries.append({"platform": platform, "da": target, "sha256": {"da": digest}})
                 result.added.append((target, platform))
     if new_entries:
         _write_index(index_path, entries + new_entries)

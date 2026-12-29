@@ -116,6 +116,22 @@ def test_importing_the_same_folder_twice_adds_nothing_the_second_time(tmp_path):
     assert second.added == [] and second.skipped == ["MT6765/a.bin"]
 
 
+def test_binary_da_header_identifies_chips_without_folder_names(tmp_path):
+    import struct
+    head = b"MTK_DOWNLOAD_AGENT".ljust(0x68, b"\0") + struct.pack("<I", 2)
+    rec1 = struct.pack("<HH", 0xDADA, 0x6765).ljust(0xDC, b"\0")
+    rec2 = struct.pack("<HH", 0xDADA, 0x0707).ljust(0xDC, b"\0")
+    src, loaders = tmp_path / "src", tmp_path / "loaders"
+    put(src, "bundle/MTK_AllInOne_DA.bin", head + rec1 + rec2)
+    result = import_da_folder(str(src), str(loaders))
+    chips = {platform for _, platform in result.added}
+    assert {"MT6765", "MT6768", "MT6769"} <= chips
+    assert (loaders / "allinone" / "MTK_AllInOne_DA.bin").is_file()
+    entries = load_index(index_path(loaders))
+    entry = find_entry(entries, MT6765)
+    assert entry is not None and "da" in entry.sha256
+
+
 def test_the_summary_reads_well(tmp_path):
     result = ImportResult(
         added=[("MT6765/a.bin", "MT6765"), ("MT6768/b.bin", "MT6768")],

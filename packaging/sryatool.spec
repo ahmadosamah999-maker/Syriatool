@@ -56,16 +56,30 @@ else:
 profiles = os.path.join(root, "config", "maintenance_profiles.json")
 if not os.path.isfile(profiles):
     raise SystemExit(f"missing {profiles}")
+usb_db = os.path.join(root, "config", "usb_devices.json")
+configs = [(profiles, "config")] + ([(usb_db, "config")] if os.path.isfile(usb_db) else [])
 
-# Only these two by name: a builder's own DA files in loaders/ must not be packed.
-index = [(os.path.join(root, "loaders", name), "loaders")
-         for name in ("compatibility.json", "README.txt")]
+def _collect_tree(folder_name):
+    items = []
+    base = os.path.join(root, folder_name)
+    if not os.path.isdir(base):
+        return items
+    for cur, _dirs, files in os.walk(base):
+        rel = os.path.relpath(cur, root).replace("\\", "/")
+        for name in sorted(files):
+            if name.startswith("."):
+                continue
+            items.append((os.path.join(cur, name), rel))
+    return items
+
+bundled_loaders = _collect_tree("loaders")
+bundled_drivers = _collect_tree("drivers")
 
 app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
-    datas=(vendor + usb_datas + meta + index
-           + [(icon, "sryatool/assets"), (profiles, "config")]),
+    datas=(vendor + usb_datas + meta + bundled_loaders + bundled_drivers
+           + [(icon, "sryatool/assets")] + configs),
     binaries=usb_binaries,
     hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )

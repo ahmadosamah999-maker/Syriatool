@@ -42,3 +42,14 @@ def test_other_preloader_ids_yield_to_what_the_interfaces_say(vid, pid):
 
 def test_known_flash_ids_win_over_the_interface():
     assert identify_mode(0x0E8D, 0x2000, 0, [ADB]) == DeviceMode.MTK_PRELOADER
+
+
+def test_usb_database_provides_extended_modes_labels_and_vendors():
+    from sryatool.detect.usb_ids import device_label, vendor_name
+    assert identify_mode(0x1782, 0x4D01) == DeviceMode.SPD_DOWNLOAD
+    assert identify_mode(0x2717, 0x9008) == DeviceMode.QUALCOMM_EDL
+    assert identify_mode(0x04E8, 0x6601) == DeviceMode.SAMSUNG_DOWNLOAD
+    assert identify_mode(0x2B4C, 0x2000) == DeviceMode.MTK_PRELOADER
+    assert "BROM" in (device_label(0x0E8D, 0x0003) or "")
+    assert vendor_name(0x04E8) == "Samsung"
+    assert vendor_name(0x1782) == "Unisoc / SPD"

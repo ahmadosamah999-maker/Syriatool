@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "vendors": {
+    "0x0E8D": "MediaTek",
+    "0x1782": "Unisoc / SPD",
+    "0x05C6": "Qualcomm",
+    "0x04E8": "Samsung",
+    "0x18D1": "Google / Android",
+    "0x2717": "Xiaomi",
+    "0x22D9": "OPPO / Realme",
+    "0x2A70": "OnePlus",
+    "0x12D1": "Huawei",
+    "0x1004": "LG",
+    "0x2D95": "Vivo",
+    "0x2B4C": "Transsion (Tecno/Infinix/Itel)",
+    "0x0BB4": "HTC / Generic Android",
+    "0x17EF": "Lenovo",
+    "0x22B8": "Motorola"
+  },
+  "flash_modes": [
+    {
+      "vid": "0x0E8D",
+      "pid": "0x0003",
+      "mode": "MTK_BROM",
+      "label": "MediaTek USB Port (BROM)"
+    },
+    {
+      "vid": "0x0E8D",
+      "pid": "0x2000",
+      "mode": "MTK_PRELOADER",
+      "label": "MediaTek Preloader USB VCOM"
+    },
+    {
+      "vid": "0x0E8D",
+      "pid": "0x2001",
+      "mode": "MTK_PRELOADER",
+      "label": "MediaTek DA USB VCOM"
+    },
+    {
+      "vid": "0x1782",
+      "pid": "0x4D00",
+      "mode": "SPD_DOWNLOAD",
+      "label": "Unisoc / SPD U2S Diag (Download)"
+    },
+    {
+      "vid": "0x1782",
+      "pid": "0x4D01",
+      "mode": "SPD_DOWNLOAD",
+      "label": "Unisoc / SPD Download Mode"
+    },
+    {
+      "vid": "0x1782",
+      "pid": "0x3D00",
+      "mode": "SPD_DOWNLOAD",
+      "label": "Unisoc / SPD Diag Mode"
+    },
+    {
+      "vid": "0x05C6",
+      "pid": "0x9008",
+      "mode": "QUALCOMM_EDL",
+      "label": "Qualcomm HS-USB QDLoader 9008"
+    },
+    {
+      "vid": "0x05C6",
+      "pid": "0x900E",
+      "mode": "QUALCOMM_EDL",
+      "label": "Qualcomm HS-USB Diagnostics 900E"
+    },
+    {
+      "vid": "0x2717",
+      "pid": "0x9008",
+      "mode": "QUALCOMM_EDL",
+      "label": "Xiaomi Qualcomm EDL 9008"
+    },
+    {
+      "vid": "0x22D9",
+      "pid": "0x9008",
+      "mode": "QUALCOMM_EDL",
+      "label": "OPPO/Realme Qualcomm EDL 9008"
+    },
+    {
+      "vid": "0x04E8",
+      "pid": "0x685D",
+      "mode": "SAMSUNG_DOWNLOAD",
+      "label": "Samsung Odin Download Mode"
+    },
+    {
+      "vid": "0x04E8",
+      "pid": "0x6601",
+      "mode": "SAMSUNG_DOWNLOAD",
+      "label": "Samsung Mobile USB Modem (Download)"
+    },
+    {
+      "vid": "0x04E8",
+      "pid": "0x68C3",
+      "mode": "SAMSUNG_DOWNLOAD",
+      "label": "Samsung Download Mode (Composite)"
+    }
+  ],
+  "preloader_like": [
+    {
+      "vid": "0x0E8D",
+      "pid": "0x201C",
+      "label": "MediaTek Composite / Preloader"
+    },
+    {
+      "vid": "0x0E8D",
+      "pid": "0x201D",
+      "label": "MediaTek Composite / Preloader"
+    },
+    {
+      "vid": "0x0E8D",
+      "pid": "0x20FF",
+      "label": "MediaTek Preloader VCOM"
+    },
+    {
+      "vid": "0x0E8D",
+      "pid": "0x3000",
+      "label": "MediaTek Preloader VCOM"
+    },
+    {
+      "vid": "0x0E8D",
+      "pid": "0x6000",
+      "label": "MediaTek Preloader VCOM"
+    },
+    {
+      "vid": "0x1004",
+      "pid": "0x6000",
+      "label": "LG MediaTek Preloader"
+    },
+    {
+      "vid": "0x22D9",
+      "pid": "0x0006",
+      "label": "OPPO/Realme MediaTek Preloader"
+    },
+    {
+      "vid": "0x2B4C",
+      "pid": "0x2000",
+      "label": "Transsion MediaTek Preloader"
+    }
+  ]
+}

@@ -1,39 +1,45 @@
-"""Fail a build that ships OEM loader files, or a loader index that is not usable.
+"""Validate bundled loaders and compatibility.json before finalizing a build.
 
-Used by sryatool.spec. The files themselves are checked on the technician's computer,
-before each use, by sryatool.core.loaders.verify_files.
+Used by sryatool.spec:
+- Keeps stray upstream mtkclient/Loader and Library/Exploit/test binaries out of
+  ``_internal/mtkclient``.
+- Allows curated DA, preloader and auth files placed in ``loaders/`` (bundled under
+  ``_internal/loaders/``), provided ``compatibility.json`` is valid and every file
+  it references exists and passes binary/SHA-256 verification.
 """
 
 import os
 import re
 
-from sryatool.core.loaders import INDEX_NAME, LoaderError, load_index
+from sryatool.core.loaders import INDEX_NAME, LoaderError, load_index, verify_files
 
-# Judged by folder, as laid out in the pinned mtkclient commit: Loader/ holds the
-# OEM per-device DA and preloader files; Library/Exploit/test/ holds stray device
-# binaries (DA_BR.bin among them); payloads/ is mtkclient's own GPL code.
-_OEM_DIR = re.compile(r"(^|/)(loaders?|library/exploit/test)/", re.IGNORECASE)
+# Upstream mtkclient folders that remain stripped from _internal/mtkclient.
+_UPSTREAM_OEM_DIR = re.compile(
+    r"(^|/)mtkclient/(loaders?|library/exploit/test)/", re.IGNORECASE
+)
 _OWN_DIR = re.compile(r"(^|/)mtkclient/payloads/", re.IGNORECASE)
-# DA and preloader images by their usual names, if they turn up anywhere else.
+_CUSTOM_LOADERS_DIR = re.compile(r"(^|/)_internal/loaders/", re.IGNORECASE)
 _LOADER_IMAGE = re.compile(
-    r"(mtk_da|mtk_allinone|da_|preloader_).*\.(bin|img)", re.IGNORECASE)
-
-
-# SryaTool's own index and its help; anything else in that folder is somebody's file.
-_INDEX_FILES = tuple(f"_internal/loaders/{name}" for name in (INDEX_NAME, "README.txt"))
+    r"(mtk_da|mtk_allinone|da_|preloader_).*\.(bin|img)", re.IGNORECASE
+)
+_INDEX_PATH = f"_internal/loaders/{INDEX_NAME}"
 
 
 def index_problems(dist_dir: str) -> list[str]:
-    """Why the shipped index must not be released; empty if it is valid and empty."""
+    """Why the shipped index must not be released; empty means valid and verified."""
+    index_file = os.path.join(dist_dir, *_INDEX_PATH.split("/"))
     try:
-        entries = load_index(os.path.join(dist_dir, *_INDEX_FILES[0].split("/")))
+        entries = load_index(index_file)
     except LoaderError as exc:
         return [str(exc)]
-    return ["the shipped index must not list any files"] if entries else []
+    problems: list[str] = []
+    for entry in entries:
+        problems.extend(verify_files(entry))
+    return problems
 
 
 def find_loaders(dist_dir: str) -> list[str]:
-    """Relative paths under ``dist_dir`` that look like loaders; empty means clean."""
+    """Stray loader binaries outside the curated ``_internal/loaders/`` folder."""
     if not os.path.isdir(dist_dir):
         raise FileNotFoundError(f"no build output to check: {dist_dir}")
     found = []
@@ -41,9 +47,11 @@ def find_loaders(dist_dir: str) -> list[str]:
         for name in files:
             path = os.path.relpath(os.path.join(folder, name), dist_dir)
             path = path.replace("\\", "/")
-            if path in _INDEX_FILES:
+            if _CUSTOM_LOADERS_DIR.search(path):
                 continue
-            if _OEM_DIR.search(path) or (not _OWN_DIR.search(path) and (
-                    "Loader" in name or _LOADER_IMAGE.fullmatch(name))):
+            if _UPSTREAM_OEM_DIR.search(path) or (
+                not _OWN_DIR.search(path)
+                and ("Loader" in name or _LOADER_IMAGE.fullmatch(name))
+            ):
                 found.append(path)
     return sorted(found)
