@@ -30,9 +30,9 @@ _STRINGS: dict[str, tuple[str, str]] = {
                     "connected."),
     "connect_title": ("وصّل هاتفك", "Connect Your Device"),
     "connect_steps": ("بانتظار توصيل الهاتف…\nفعّل تصحيح USB من خيارات المطوّر\n"
-                      "المدعوم: ADB / MTP / Fastboot / MediaTek",
+                      "المدعوم: ADB / MTP / Fastboot / MediaTek / SPD",
                       "Waiting for device connection…\nPlease enable USB debugging mode\n"
-                      "Supported: ADB / MTP / Fastboot / MediaTek"),
+                      "Supported: ADB / MTP / Fastboot / MediaTek / SPD"),
     "console": ("سجل العمليات", "Operation Console"),
     "clear_log": ("مسح السجل", "Clear Log"),
     "yes": ("نعم", "Yes"),
