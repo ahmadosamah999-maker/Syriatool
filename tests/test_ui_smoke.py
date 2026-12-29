@@ -635,8 +635,16 @@ def test_maintenance_buttons_come_from_the_file_and_follow_the_filter(
     def shown():
         return {key for key, button in page.task_buttons.items() if button.isVisible()}
 
-    mtk = {"mtk_clear_cache", "mtk_fix_logo_hang"}
-    assert shown() == mtk | {"fastboot_getvar_all", "fastboot_reboot"}
+    mtk = {
+        "mtk_erase_frp", "mtk_clear_cache", "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader", "mtk_lock_bootloader",
+    }
+    expected_all = mtk | {
+        "adb_frp_reset",
+        "fastboot_erase_frp", "fastboot_erase_config", "fastboot_unlock_bootloader",
+        "fastboot_getvar_all", "fastboot_reboot",
+    }
+    assert shown() == expected_all
     page.filters["mtk"].click()
     assert shown() == mtk
     page.filters["all"].click()

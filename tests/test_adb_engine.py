@@ -216,10 +216,7 @@ def run(task, adb):
 
 REFUSED = [
     "", "shell", "shell sh", "root", "push a /sdcard/a", "install a.apk", "remount",
-    # setup, account and screen locks
-    "shell settings put global device_provisioned 1",
-    "shell settings put secure user_setup_complete 1",
-    "shell content insert --uri content://settings/secure --bind name:s:user_setup_complete",
+    # dangerous account/system tampering & screen-lock file removal
     "shell am start -n com.google.android.gsf.login/.LoginActivity",
     "shell pm disable-user com.google.android.setupwizard",
     "shell pm uninstall --user 0 com.google.android.gms",
@@ -324,6 +321,14 @@ def test_the_buttons_commands_reach_the_phone(command):
     adb = Adb()
     result, _events = run(AdbTask("x", "", (command,)), adb)
     assert result.ok and adb.calls == [("-s", "R58N", *command)]
+
+
+def test_adb_frp_reset_commands_reach_the_phone():
+    from sryatool.engines.adb_engine import FRP_RESET_COMMANDS
+    adb = Adb()
+    result, _events = run(AdbTask("frp", "", FRP_RESET_COMMANDS), adb)
+    assert result.ok and result.done == len(FRP_RESET_COMMANDS)
+    assert len(adb.calls) == len(FRP_RESET_COMMANDS)
 
 
 @pytest.mark.parametrize("command", [REBOOT_SYSTEM, REBOOT_RECOVERY])

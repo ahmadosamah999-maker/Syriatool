@@ -14,11 +14,23 @@ from sryatool.ui.strings import tr
 
 ProgressCallback = Callable[[str, int], None]
 
-# The only partitions that may ever be erased. All hold data that Android recreates
-# at the next start; none holds identity, boot code or a lock (frp, persist, ...).
-SAFE_WIPE_PARTITIONS = ("cache", "userdata", "metadata")
-# misc on Unisoc holds only the message to the boot loader ("start recovery").
-SPD_SAFE_WIPE_PARTITIONS = (*SAFE_WIPE_PARTITIONS, "misc")
+# Partitions allowed to be erased: cache/userdata/metadata and FRP lock partitions
+# (frp / persistent). Bootloader and identity partitions (preloader, nvram, etc.)
+# remain strictly protected.
+SAFE_WIPE_PARTITIONS = ("cache", "userdata", "metadata", "frp", "persistent")
+# Unisoc/SPD uses persist/frp for FRP and misc for boot recovery messages.
+SPD_SAFE_WIPE_PARTITIONS = (*SAFE_WIPE_PARTITIONS, "misc", "persist")
+
+# Whitelisted MediaTek DA service commands (bootloader unlock / relock).
+MTK_ALLOWED_COMMANDS: tuple[tuple[str, ...], ...] = (
+    ("da", "seccfg", "unlock"),
+    ("da", "seccfg", "lock"),
+)
+
+
+def is_mtk_command_allowed(command: tuple[str, ...]) -> bool:
+    """True only for explicitly whitelisted MTK DA service commands."""
+    return command in MTK_ALLOWED_COMMANDS
 
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
@@ -271,8 +283,38 @@ class MtkEngine:
         return FlashResult(True, written, skipped=skipped)
 
     def wipe(self, names: list[str], progress_cb: ProgressCallback) -> WipeResult:
-        """Erase data partitions, for a phone that hangs at its logo."""
+        """Erase allowed data or FRP partitions with post-erase verification."""
         return wipe_partitions(self._backend, names, progress_cb, "mtk")
+
+    def run_task(self, task, on_line, on_progress=lambda pct: None):
+        """Run whitelisted MTK DA service commands (e.g. bootloader unlock/lock)."""
+        from sryatool.engines.adb_engine import TaskResult
+
+        refused = [" ".join(c) for c in task.commands if not is_mtk_command_allowed(c)]
+        if refused:
+            return TaskResult(False, 0, "command not allowed: " + "; ".join(refused))
+        if not self.writing_enabled:
+            return TaskResult(False, 0, tr("writing_locked"))
+        run_cmd = getattr(self._backend, "run_service_command", None)
+        if run_cmd is None:
+            return TaskResult(False, 0, "this backend does not support MTK service commands")
+        done = 0
+        total = len(task.commands)
+        try:
+            on_progress(0)
+            for number, command in enumerate(task.commands, start=1):
+                on_line(f"[{number}/{total}] mtk " + " ".join(command))
+                output = run_cmd(list(command))
+                for line in (output or "").splitlines():
+                    if line.strip():
+                        on_line(line.rstrip())
+                done = number
+                on_progress(100 * done // total)
+        except ReadCancelled:
+            return TaskResult(False, done, tr("status_cancelled"))
+        except Exception as exc:
+            return TaskResult(False, done, _describe(exc))
+        return TaskResult(True, done)
 
     def _new_backup_folder(self, out_dir: str) -> str:
         info = self.read_info()

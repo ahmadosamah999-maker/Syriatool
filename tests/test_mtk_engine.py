@@ -331,10 +331,16 @@ class ErasingBackend(FakeBackend):
         progress_cb(name, 100)
 
 
-def test_the_safe_list_is_exactly_the_data_partitions():
-    assert SAFE_WIPE_PARTITIONS == ("cache", "userdata", "metadata")
+def test_the_safe_list_is_exactly_the_data_and_frp_partitions():
+    assert SAFE_WIPE_PARTITIONS == ("cache", "userdata", "metadata", "frp", "persistent")
     assert not any(is_protected(name) for name in SAFE_WIPE_PARTITIONS)
     assert not PROTECTED_PARTITIONS & set(SAFE_WIPE_PARTITIONS)
+
+
+def test_wipe_erases_frp_or_persistent_and_skips_missing():
+    backend = ErasingBackend(present=("frp", "cache"))
+    result = MtkEngine(backend).wipe(["frp", "persistent"], ignore)
+    assert result.ok and result.erased == ["frp"] and result.skipped == ["persistent"]
 
 
 def test_wipe_erases_only_what_was_asked_for():
@@ -343,7 +349,7 @@ def test_wipe_erases_only_what_was_asked_for():
     assert result.ok and result.erased == ["cache"] == backend.erased
 
 
-@pytest.mark.parametrize("name", [*sorted(PROTECTED_PARTITIONS), "nvram_a", "frp",
+@pytest.mark.parametrize("name", [*sorted(PROTECTED_PARTITIONS), "nvram_a",
                                   "persist", "boot", "CACHE", "cache,nvram"])
 def test_wipe_refuses_the_whole_request_if_one_name_is_not_safe(name):
     backend = ErasingBackend(present=("cache", name))

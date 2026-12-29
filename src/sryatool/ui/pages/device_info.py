@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVB
 
 from sryatool.core.types import DeviceMode
 from sryatool.engines.adb_engine import (
+    FRP_RESET_COMMANDS,
     READ_BATTERY,
     REBOOT_RECOVERY,
     REBOOT_SYSTEM,
@@ -36,6 +37,7 @@ class DeviceInfoPage(QWidget):
     advanced = Signal(int)  # percent of the running command
     ask = Signal(str, object)  # question, and what to call on a yes
     info_read = Signal(object)  # DeviceInfo of a successful read
+    run_profile = Signal(str)  # maintenance profile id triggered from quick tools
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -59,6 +61,12 @@ class DeviceInfoPage(QWidget):
         self.wait_button = _tool("wait_mtk", "chip", self._toggle_wait)
         self.reboot_button = _tool("reboot_system", "power", self.reboot_system)
         self.recovery_button = _tool("reboot_recovery", "restart", self.reboot_recovery)
+        self.adb_frp_button = _tool("reset_frp_adb", "link", self.reset_frp_adb, danger=True)
+        self.mtk_frp_button = _tool(
+            "reset_frp_mtk", "chip", lambda: self.run_profile.emit("mtk_erase_frp"), danger=True)
+        self.mtk_format_button = _tool(
+            "format_data_mtk", "trash", lambda: self.run_profile.emit("mtk_fix_logo_hang"),
+            danger=True)
         self.details = QLabel(tr("device_info_hint"))
         self.details.setWordWrap(True)
         self.details.hide()  # shown in the Connection box; kept for the report
@@ -76,7 +84,8 @@ class DeviceInfoPage(QWidget):
         grid = QGridLayout()
         grid.setSpacing(8)
         tools = (self.read_button, self.mtp_button, self.battery_button,
-                 self.wait_button, self.reboot_button, self.recovery_button)
+                 self.wait_button, self.reboot_button, self.recovery_button,
+                 self.adb_frp_button, self.mtk_frp_button, self.mtk_format_button)
         for number, button in enumerate(tools):
             grid.addWidget(button, number // 2, number % 2)
 
@@ -130,15 +139,23 @@ class DeviceInfoPage(QWidget):
         self.ask.emit(tr("ask_recovery"),
                       lambda: self._run(tr("reboot_recovery"), REBOOT_RECOVERY))
 
+    def reset_frp_adb(self) -> None:
+        self.ask.emit(tr("ask_frp_adb"),
+                      lambda: self._run_commands(tr("reset_frp_adb"), FRP_RESET_COMMANDS))
+
     def _run(self, name: str, command: tuple[str, ...]) -> None:
+        self._run_commands(name, (command,))
+
+    def _run_commands(self, name: str, commands: tuple[tuple[str, ...], ...]) -> None:
         # The question stays open while the technician works, so check again here.
         if self.busy or self._device_busy:
             return
         engine = self.engines.adb
         fastboot = getattr(self.engines, "fastboot", None)
-        if self.presence.mode is DeviceMode.FASTBOOT and command != READ_BATTERY and fastboot:
+        if (self.presence.mode is DeviceMode.FASTBOOT and len(commands) == 1
+                and commands[0] != READ_BATTERY and fastboot):
             engine = fastboot
-        self._worker = TaskWorker(engine, AdbTask(name, "", (command,), timeout=30))
+        self._worker = TaskWorker(engine, AdbTask(name, "", commands, timeout=30))
         self._worker.line.connect(self._on_line)
         self._worker.progress.connect(self.advanced)
         self._worker.finished.connect(self._on_task)
@@ -157,6 +174,9 @@ class DeviceInfoPage(QWidget):
 
     def show_mediatek(self, shown: bool) -> None:
         self.wait_button.setVisible(shown)
+        self.mtk_frp_button.setVisible(shown)
+        self.mtk_format_button.setVisible(shown)
+        self._update_buttons()
 
     def _toggle_wait(self) -> None:
         if self.waiting:
@@ -174,11 +194,15 @@ class DeviceInfoPage(QWidget):
     def _update_buttons(self) -> None:
         idle = not self.busy and not self._device_busy
         for button in (self.read_button, self.battery_button, self.reboot_button,
-                       self.recovery_button):
+                       self.recovery_button, self.adb_frp_button):
             button.setEnabled(idle)
         self.mtp_button.setEnabled(idle and getattr(self.engines, "mtp", None) is not None)
-        self.wait_button.setEnabled(self.waiting or (idle and self.engines.mtk is not None))
+        mtk_ok = idle and self.engines.mtk is not None
+        mtk_write = mtk_ok and getattr(self.engines.mtk, "writing_enabled", True)
+        self.wait_button.setEnabled(self.waiting or mtk_ok)
         self.wait_button.setText(tr("cancel" if self.waiting else "wait_mtk"))
+        self.mtk_frp_button.setEnabled(mtk_write)
+        self.mtk_format_button.setEnabled(mtk_write)
 
     def _start(self, engine, mode: DeviceMode, message: str) -> None:
         self._changes_at_start = self._changes
@@ -234,8 +258,8 @@ class DeviceInfoPage(QWidget):
         self.busy_changed.emit(False)
 
 
-def _tool(key: str, picture: str, action) -> QPushButton:
+def _tool(key: str, picture: str, action, danger: bool = False) -> QPushButton:
     button = QPushButton(icon(picture), tr(key))
-    button.setObjectName("Primary")
+    button.setObjectName("Danger" if danger else "Primary")
     button.clicked.connect(lambda _checked=False: action())
     return button

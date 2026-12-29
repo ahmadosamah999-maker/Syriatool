@@ -27,9 +27,15 @@ class SpdBackend:
         self.erased.append(name)
 
 
+def test_spd_erases_persist_or_frp():
+    backend = SpdBackend()
+    result = SpdEngine(backend).wipe(["persist", "frp"], lambda *a: None)
+    assert result.ok and backend.erased == ["persist"] and result.skipped == ["frp"]
+
+
 @pytest.mark.parametrize("name", [
     "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv",
-    "l_fixnv1", "persist", "miscdata", "frp", "MISC", ""])
+    "l_fixnv1", "miscdata", "MISC", ""])
 def test_one_forbidden_name_refuses_the_whole_request(name):
     backend = SpdBackend()
     result = SpdEngine(backend).wipe(["cache", name], lambda *a: None)

@@ -9,10 +9,11 @@ LANGUAGES = ("ar", "en")
 
 @dataclass(frozen=True)
 class Settings:
-    language: str = "en"
+    language: str = "ar"
     da_file: str = ""  # the technician's own DA and preloader; none are shipped
     preloader_file: str = ""
     auto_connect: bool = False  # read a phone as soon as it is plugged in
+    enable_write: bool = True  # allow flashing, FRP reset and wipe operations
 
 
 def load_settings(path: str) -> Settings:

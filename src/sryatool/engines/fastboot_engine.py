@@ -16,8 +16,9 @@ INPUT = "{input}"  # where the technician's key or token goes in an OEM command
 _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"getvar [A-Za-z0-9_.:-]+",
     r"reboot( bootloader| recovery| fastboot)?",
-    r"flashing get_unlock_ability",  # reads one flag
-    r"oem (device-info|get-bootinfo)( \{input\})?",
+    r"flashing (get_unlock_ability|unlock|lock)",
+    r"erase (frp|config|persist|cache|userdata)",
+    r"oem (device-info|get-bootinfo|unlock|lock)( \{input\})?",
 ))
 _VALUE = re.compile(r"[A-Za-z0-9+/=_.:][A-Za-z0-9+/=_.:-]{0,511}")  # never an option
 

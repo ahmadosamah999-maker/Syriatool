@@ -355,11 +355,30 @@ PROTECTED = ["preloader", "nvram", "nvdata", "protect1", "protect2", "nvcfg",
              "proinfo", "seccfg"]
 
 
+def test_erase_frp_blanks_and_verifies(tmp_path):
+    phone = ErasablePhone(names=("frp", "cache"), size=SS)
+    backend(phone, tmp_path).erase_partition("frp", ignore)
+    assert phone.did("e") == ["frp"]
+
+
+@pytest.mark.parametrize("action", ["unlock", "lock"])
+def test_mtk_bootloader_seccfg_command_runs_when_write_enabled(fake, tmp_path, action):
+    out = backend(fake, tmp_path, allow_write=True).run_service_command(
+        ["da", "seccfg", action])
+    assert "MT6769" in out and fake.calls == ["da"]
+
+
+def test_mtk_unauthorized_service_command_is_refused(fake, tmp_path):
+    with pytest.raises(MtkError, match="not allowed"):
+        backend(fake, tmp_path, allow_write=True).run_service_command(["e", "nvram"])
+    assert fake.calls == []
+
+
 @pytest.mark.parametrize("name", [
-    *PROTECTED, "nvram_a", "NVRAM", "frp", "persist", "boot", "super", "vbmeta", "gpt",
+    *PROTECTED, "nvram_a", "NVRAM", "persist", "boot", "super", "vbmeta", "gpt",
     "cache,nvram", "cache ", "", "Cache"])
 def test_erase_refuses_everything_off_the_safe_list(tmp_path, name):
-    phone = ErasablePhone(names=("cache", *PROTECTED, "frp", "persist", "boot"), size=SS)
+    phone = ErasablePhone(names=("cache", *PROTECTED, "persist", "boot"), size=SS)
     with pytest.raises(MtkError, match="not allowed"):
         backend(phone, tmp_path).erase_partition(name, ignore)
     with pytest.raises(MtkError, match="not allowed"):

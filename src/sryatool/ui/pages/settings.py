@@ -6,6 +6,7 @@ from dataclasses import replace
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -105,6 +106,14 @@ class SettingsPage(QWidget):
         files_layout.addWidget(import_hint)
         files_layout.addWidget(self.import_result)
 
+        self.enable_write = QCheckBox(tr("enable_write"))
+        write_hint = QLabel(tr("write_mode_hint"))
+        write_hint.setWordWrap(True)
+        write_box = QGroupBox(tr("write_mode"))
+        write_layout = QVBoxLayout(write_box)
+        write_layout.addWidget(self.enable_write)
+        write_layout.addWidget(write_hint)
+
         self.language = QComboBox()
         self.language.addItem("العربية", "ar")
         self.language.addItem("English", "en")
@@ -130,7 +139,7 @@ class SettingsPage(QWidget):
         content = QWidget()
         boxes = QVBoxLayout(content)
         boxes.setContentsMargins(0, 0, 8, 0)
-        for box in (files, language_box, drivers):
+        for box in (files, write_box, language_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
         scroll = QScrollArea()  # a small window must not squeeze the texts
@@ -143,6 +152,7 @@ class SettingsPage(QWidget):
 
         self.da.changed.connect(lambda path: self.change(da_file=path))
         self.preloader.changed.connect(lambda path: self.change(preloader_file=path))
+        self.enable_write.toggled.connect(lambda on: self.change(enable_write=on))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
 
@@ -165,6 +175,9 @@ class SettingsPage(QWidget):
         self._settings = settings
         self.da._show(settings.da_file)
         self.preloader._show(settings.preloader_file)
+        self.enable_write.blockSignals(True)
+        self.enable_write.setChecked(settings.enable_write)
+        self.enable_write.blockSignals(False)
         self.language.blockSignals(True)
         self.language.setCurrentIndex(self.language.findData(settings.language))
         self.language.blockSignals(False)

@@ -10,14 +10,22 @@ SHIPPED = Path(__file__).parent.parent / "config" / "maintenance_profiles.json"
 
 
 def test_the_shipped_file_holds_the_agreed_tasks():
-    found = {(p.platform, p.target_partitions or p.commands) for p in load_profiles(str(SHIPPED))}
+    found = {p.id for p in load_profiles(str(SHIPPED))}
     assert found == {
-        ("mtk", ("cache",)),
-        ("mtk", ("userdata", "metadata")),
-        ("spd", ("cache",)),
-        ("spd", ("userdata", "metadata", "misc")),
-        ("fastboot", (("getvar", "all"),)),
-        ("fastboot", (("reboot",),)),
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_erase_config",
+        "fastboot_unlock_bootloader",
+        "fastboot_getvar_all",
+        "fastboot_reboot",
     }
 
 
@@ -52,10 +60,9 @@ def test_input_is_allowed_where_the_command_has_a_place_for_it(tmp_path):
 @pytest.mark.parametrize("base,change", [
     *[(ERASE, {"target_partitions": [name]}) for name in (
         "preloader", "nvram", "nvdata", "protect1", "protect2", "nvcfg", "proinfo",
-        "seccfg", "frp", "persist", "misc", "")],
+        "seccfg", "persist", "misc", "")],
     *[(ERASE, {"platform": "spd", "target_partitions": [name]}) for name in (
-        "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv",
-        "frp", "persist")],
+        "splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2", "prodnv")],
     (ERASE, {"target_partitions": []}),
     (ERASE, {"target_partitions": "cache"}),
     (ERASE, {"target_partitions": ["cache", "cache"]}),
@@ -69,16 +76,16 @@ def test_input_is_allowed_where_the_command_has_a_place_for_it(tmp_path):
     (ERASE, {"id": None}),
     (ERASE, {"surprise": 1}),
     (COMMANDS, {"commands": []}),
-    (COMMANDS, {"commands": ["oem unlock"]}),
-    (COMMANDS, {"commands": ["erase frp"]}),
+    (COMMANDS, {"commands": ["flash boot boot.img"]}),
+    (COMMANDS, {"commands": ["erase nvram"]}),
     (COMMANDS, {"commands": ["oem device-info {input}"]}),
     (COMMANDS, {"requires_input": True}),
     (COMMANDS, {"timeout": 0}),
     (COMMANDS, {"timeout": True}),
     (COMMANDS, {"platform": "adb", "commands": ["shell sh"]}),
     (COMMANDS, {"platform": "adb", "commands": ["shell service call iphonesubinfo 1"]}),
-    (COMMANDS, {"platform": "adb", "commands": ["shell settings put global device_provisioned 1"]}),
-    (COMMANDS, {"platform": "mtk"}),
+    (COMMANDS, {"platform": "adb", "commands": ["shell rm /data/system/locksettings.db"]}),
+    (COMMANDS, {"platform": "mtk", "commands": ["e nvram"]}),
 ])
 def test_an_unsafe_or_damaged_entry_is_refused(tmp_path, base, change):
     load(tmp_path, copy.deepcopy(base))  # sound without the change

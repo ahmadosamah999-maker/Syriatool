@@ -62,6 +62,14 @@ def _mtk_files(settings: Settings) -> tuple[str, str]:
             settings.preloader_file or os.environ.get("SRYATOOL_PRELOADER", ""))
 
 
+def _write_enabled(settings: Settings) -> bool:
+    """Env var SRYATOOL_ENABLE_WRITE overrides Settings if set; otherwise Settings wins."""
+    env = os.environ.get("SRYATOOL_ENABLE_WRITE")
+    if env is not None:
+        return env == "1"
+    return settings.enable_write
+
+
 def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     """None (flashing disabled) if mtkclient is not installed or bundled."""
     command = default_command()
@@ -70,7 +78,7 @@ def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     loader, preloader = _mtk_files(settings)
     return MtkBackend(
         command, SESSION_DIR, loader=loader, preloader=preloader,
-        allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
+        allow_write=_write_enabled(settings),
         trace=trace, loaders=os.path.join(LOADERS_DIR, INDEX_NAME))
 
 
@@ -83,7 +91,7 @@ def _setup_facts(engines, settings: Settings) -> dict[str, str]:
         "Flash engine": engines.mtk is not None,
         "DA file picked by hand": os.path.isfile(loader),
         "Preloader file picked by hand": os.path.isfile(preloader),
-        "Writing enabled": os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
+        "Writing enabled": _write_enabled(settings),
     }
     return {name: "yes" if value else "no" for name, value in checks.items()}
 
@@ -178,10 +186,12 @@ def main() -> int:
         settings = changed
         if mtk is not None:
             mtk.set_files(*_mtk_files(settings))
+            mtk.set_writing_enabled(_write_enabled(settings))
+        window.refresh_write_state()
         try:
             save_settings(SETTINGS_PATH, settings)
         except OSError as exc:
-            logbus.log(f"{tr('save_failed')}: {exc}")
+            logbus.log(tr("save_failed") + f": {exc}")
 
     backend = None
     monitor = UsbMonitor(lambda: _enumerate_usb(backend))

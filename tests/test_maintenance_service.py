@@ -143,9 +143,9 @@ def test_nothing_runs_when_the_table_has_none_of_them():
 
 @pytest.mark.parametrize("platform,engine,names", [
     ("mtk", MtkEngine, ["preloader", "nvram", "nvdata", "protect1", "protect2", "nvcfg",
-                        "proinfo", "seccfg", "frp"]),
+                        "proinfo", "seccfg"]),
     ("spd", SpdEngine, ["splloader", "uboot", "fixnv1", "fixnv2", "runtimenv1",
-                        "runtimenv2", "prodnv", "frp"])])
+                        "runtimenv2", "prodnv"])])
 def test_a_guarded_partition_never_reaches_the_phone(platform, engine, names):
     for name in names:
         backend = Backend(names=("cache", name))

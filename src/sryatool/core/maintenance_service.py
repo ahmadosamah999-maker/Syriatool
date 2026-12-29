@@ -218,16 +218,21 @@ class MaintenanceService:
 
     def _commands(self, profile, value, token, on_line, on_progress, on_phase,
                   wait_timeout, failed) -> MaintenanceResult:
-        problem = self._wait(profile.platform, token, on_line, on_phase, wait_timeout)
-        if problem:
-            return failed(problem)
+        engine = self._engine(profile.platform)
+        if profile.platform == "mtk":
+            on_phase("waiting")
+            on_line(tr("waiting_device") + ": MTK")
+            engine.list_partitions()
+        else:
+            problem = self._wait(profile.platform, token, on_line, on_phase, wait_timeout)
+            if problem:
+                return failed(problem)
         if not token.commit():
             return failed(tr("status_cancelled"))
         on_phase("running")
         task = AdbTask(profile.label, profile.description, profile.commands, profile.timeout)
         extra = (value,) if profile.requires_input else ()
-        result: TaskResult = self._engine(profile.platform).run_task(
-            task, on_line, on_progress, *extra)
+        result: TaskResult = engine.run_task(task, on_line, on_progress, *extra)
         line = task_result_text(result)
         on_line(line)
         return MaintenanceResult(result.ok, [line])

@@ -44,11 +44,17 @@ def test_getvar_output_arrives_on_stderr_and_is_shown():
 
 
 @pytest.mark.parametrize("command", [
-    "flash boot x.img", "erase userdata", "erase frp", "format userdata", "-w",
-    "oem unlock", "oem unlock {input}", "flashing unlock", "flashing unlock_critical",
-    "oem erase_frp", "oem writeimei {input}", "oem {input}", "{input}", "getvar {input}",
-    "set_active a", "boot x.img", "reboot x"])
-def test_commands_that_write_or_unlock_never_run(command):
+    "erase frp", "erase config", "erase cache", "flashing unlock", "flashing lock",
+    "oem unlock", "oem unlock {input}"])
+def test_frp_and_bootloader_commands_are_allowed(command):
+    assert is_allowed(tuple(command.split()))
+
+
+@pytest.mark.parametrize("command", [
+    "flash boot x.img", "erase preloader", "erase nvram", "format userdata", "-w",
+    "flashing unlock_critical", "oem erase_frp", "oem writeimei {input}",
+    "oem {input}", "{input}", "getvar {input}", "set_active a", "boot x.img", "reboot x"])
+def test_dangerous_commands_never_run(command):
     assert not is_allowed(tuple(command.split()))
     tool = Tool()
     result, _log, _progress = run(tool, "getvar all", command, value="abc")

@@ -40,6 +40,8 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "ask_reboot": ("سيُعاد تشغيل الهاتف. هل تتابع؟", "The phone will restart. Continue?"),
     "ask_recovery": ("سيُعاد تشغيل الهاتف إلى وضع Recovery. هل تتابع؟",
                      "The phone will restart to recovery mode. Continue?"),
+    "ask_frp_adb": ("سيتم تنفيذ تخطي FRP وإكمال الإعداد عبر ADB. هل تتابع؟",
+                    "Run ADB FRP reset and setup completion?"),
     "declined": ("أُلغيت", "Cancelled"),
     "driver": ("التعريف", "Driver"),
     "driver_missing": ("تعريف ناقص أو لا يعمل", "Driver missing or not working"),
@@ -145,6 +147,18 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "battery_info": ("معلومات البطارية", "Battery Info"),
     "reboot_system": ("إعادة تشغيل النظام", "Reboot System"),
     "reboot_recovery": ("إعادة التشغيل إلى Recovery", "Reboot Recovery (ADB)"),
+    "reset_frp_adb": ("تخطي FRP (ADB)", "Reset FRP (ADB)"),
+    "reset_frp_mtk": ("إزالة FRP (MTK مطفأ)", "Reset FRP (MTK)"),
+    "format_data_mtk": ("فورمات / إصلاح الشعار (MTK)", "Format Data (MTK)"),
+    "write_mode": ("عمليات الكتابة والصيانة", "Write & Service Operations"),
+    "enable_write": ("تفعيل التفليش وعمليات FRP والمسح (أزل التحديد لوضع القراءة فقط)",
+                     "Enable flashing, FRP reset and erase operations (uncheck for read-only mode)"),
+    "write_mode_hint": ("الأقسام الحساسة (preloader و nvram و proinfo) تبقى محمية دائمًا ولا تُمسح أبدًا.",
+                        "Identity and boot partitions (preloader, nvram, proinfo) always stay strictly protected."),
+    "command_confirm_title": ("تأكيد تنفيذ العملية", "Confirm Operation"),
+    "command_confirm": ("ستُنفَّذ هذه العملية مباشرة على الهاتف:",
+                        "This operation will run directly on the connected phone:"),
+    "run_now": ("تنفيذ الآن", "Run now"),
     "tools_hint": ("تظهر النتائج في مربع الاتصال. إعادة التشغيل تعمل في وضع ADB وFastboot.",
                    "Results appear in the Connection box. The reboots work in ADB and "
                    "Fastboot mode."),
@@ -235,10 +249,11 @@ _STRINGS: dict[str, tuple[str, str]] = {
     # System maintenance
     "system_maintenance": ("Fastboot والصيانة", "Fastboot & Service"),
     "system_maintenance_hint": (
-        "اختر المهمة ثم صِل الهاتف، والبرنامج ينتظره. المسح لأقسام البيانات فقط، ولا يمسّ "
-        "أقسام الهوية والإقلاع ولا أقفال الحساب.",
-        "Pick a task, then connect the phone; the program waits for it. Only data "
-        "partitions can be erased, never identity or boot partitions or account locks."),
+        "اختر العملية ثم صِل الهاتف، والبرنامج ينتظره. يدعم إزالة FRP وفتح/إغلاق البوتلودر "
+        "ومسح الكاش والبيانات، مع حماية صارمة لأقسام الهوية والإقلاع (nvram و preloader).",
+        "Pick an operation, then connect the phone; the program waits for it. Supports FRP "
+        "reset, bootloader unlock/lock, cache and data wipe while keeping identity and boot "
+        "partitions strictly protected."),
     "filter_all": ("الكل", "All"),
     "platform_mtk": ("MTK", "MTK"),
     "platform_spd": ("SPD / Unisoc", "SPD / Unisoc"),

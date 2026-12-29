@@ -9,12 +9,17 @@ import json
 from dataclasses import dataclass
 
 from sryatool.engines import adb_engine, fastboot_engine
-from sryatool.engines.mtk_engine import wipe_problem
+from sryatool.engines.mtk_engine import is_mtk_command_allowed, wipe_problem
 from sryatool.ui.strings import is_rtl
 
 PLATFORMS = ("mtk", "spd", "adb", "fastboot")
 
-_COMMAND_RULES = {"adb": adb_engine.is_allowed, "fastboot": fastboot_engine.is_allowed}
+_COMMAND_RULES = {
+    "adb": adb_engine.is_allowed,
+    "fastboot": fastboot_engine.is_allowed,
+    "mtk": is_mtk_command_allowed,
+}
+_ERASE_PLATFORMS = ("mtk", "spd")
 _COMMON = {"id", "label", "description", "label_en", "description_en",
            "platform", "action_type", "requires_input"}
 _FIELDS = {"erase": _COMMON | {"target_partitions"},
@@ -64,8 +69,12 @@ def _to_profile(platform: str, number: int, entry) -> Profile:
 
     check(isinstance(entry, dict), "must be an object")
     action = entry.get("action_type")
-    expected = "commands" if platform in _COMMAND_RULES else "erase"
-    check(action == expected, f'action_type must be "{expected}"')
+    allowed = (
+        ("erase", "commands") if platform == "mtk"
+        else ("erase",) if platform in _ERASE_PLATFORMS
+        else ("commands",)
+    )
+    check(action in allowed, "action_type must be one of: " + ", ".join(allowed))
     unknown = sorted(set(entry) - _FIELDS[action])
     check(not unknown, f"unexpected field: {', '.join(unknown)}")
     check(entry.get("platform") == platform, "platform differs from its section")

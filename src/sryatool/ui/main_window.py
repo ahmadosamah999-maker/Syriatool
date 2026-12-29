@@ -227,6 +227,7 @@ class MainWindow(QMainWindow):
         self.connection.cancel_button.clicked.connect(self.stop)
         tools.ask.connect(self.console.ask)
         tools.advanced.connect(self.connection.progress.setValue)
+        tools.run_profile.connect(self._run_quick_profile)
         for name in ("backup", "system_maintenance", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
@@ -343,6 +344,18 @@ class MainWindow(QMainWindow):
         if not self._busy():
             self.connection.work.reset()
             self.connection.progress.setValue(0)
+
+    def _run_quick_profile(self, profile_id: str) -> None:
+        self.goto("system_maintenance")
+        self.page("system_maintenance").start_by_id(profile_id)
+
+    def refresh_write_state(self) -> None:
+        """Update tabs and controls after enabling or locking write operations."""
+        chip = "mtk" if self.chips["mtk"].isChecked() else "spd"
+        self.choose_chip(chip)
+        self.page("mtk_flash")._reset_banner()
+        self.page("mtk_flash")._update_controls()
+        self.page("system_maintenance").refresh_locks()
 
     def choose_brand(self, brand: str) -> None:
         self.brands[brand].setChecked(True)

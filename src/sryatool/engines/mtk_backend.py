@@ -235,6 +235,20 @@ class MtkBackend:
     def writing_enabled(self) -> bool:
         return self._allow_write
 
+    def set_writing_enabled(self, enabled: bool) -> None:
+        """Toggle write/erase operations at runtime from Settings."""
+        self._allow_write = bool(enabled)
+
+    def run_service_command(self, args: list[str]) -> str:
+        """Execute a whitelisted MTK DA service command (e.g. da seccfg unlock)."""
+        from sryatool.engines.mtk_engine import is_mtk_command_allowed
+
+        if not is_mtk_command_allowed(tuple(args)):
+            raise MtkError("MTK command not allowed: " + " ".join(args))
+        self._require_writing()
+        with self._cancellable():
+            return self._mtk(args, INFO_TIMEOUT)
+
     def _require_writing(self) -> None:
         if not self._allow_write:
             raise MtkError(

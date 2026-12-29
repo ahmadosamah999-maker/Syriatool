@@ -143,7 +143,7 @@ class SystemMaintenancePage(QWidget):
             rows.addWidget(note)
             for profile in profiles:
                 button = QPushButton(profile.label)
-                if profile.action_type == "erase":
+                if _is_destructive(profile):
                     button.setObjectName("Danger")
                 button.clicked.connect(lambda _checked=False, p=profile: self.start(p))
                 description = QLabel(profile.description)
@@ -190,10 +190,14 @@ class SystemMaintenancePage(QWidget):
                 return
         if profile.action_type == "erase":
             names = profile.target_partitions
-            text = f"{tr('wipe_confirm')}\n{', '.join(names)}"
+            text = tr("wipe_confirm") + "\n" + ", ".join(names)
             if "userdata" in names:
-                text += f"\n\n{tr('wipe_confirm_data')}"
+                text += "\n\n" + tr("wipe_confirm_data")
             if not confirm(self, tr("wipe_confirm_title"), text, tr("wipe_start")):
+                return
+        elif _is_destructive(profile):
+            text = tr("command_confirm") + "\n" + profile.label + "\n\n" + profile.description
+            if not confirm(self, tr("command_confirm_title"), text, tr("run_now")):
                 return
         # The dialogs ran an event loop, so another page may have the phone by now.
         if self.busy or self._device_busy:
@@ -244,6 +248,17 @@ class SystemMaintenancePage(QWidget):
         self.banner.setText("\n".join(result.lines))
         self.banner.show()
 
+    def start_by_id(self, profile_id: str) -> None:
+        """Trigger a loaded profile by its id (used by quick buttons in Tools)."""
+        match = next((p for p in self._profiles if p.id == profile_id), None)
+        if match is not None:
+            self.start(match)
+
+    def refresh_locks(self) -> None:
+        """Re-evaluate platform lock banners and visibility after Settings change."""
+        if self._profiles:
+            self._show_tasks()
+
     @Slot()
     def _on_idle(self) -> None:
         self._worker = self._thread = None
@@ -251,3 +266,13 @@ class SystemMaintenancePage(QWidget):
         self.status.hide()
         self._update_controls()
         self.busy_changed.emit(False)
+
+
+def _is_destructive(profile: Profile) -> bool:
+    if profile.action_type == "erase":
+        return True
+    for cmd in profile.commands:
+        text = " ".join(cmd)
+        if any(word in text for word in ("erase", "unlock", "lock", "settings put")):
+            return True
+    return False

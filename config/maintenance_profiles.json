@@ -1,6 +1,20 @@
 {
   "mtk": [
     {
+      "id": "mtk_erase_frp",
+      "label": "إزالة قفل FRP (جوجل)",
+      "description": "يمسح قسم frp أو persistent ويتحقق من فراغه. لا يمسّ بيانات الهوية أو IMEI.",
+      "label_en": "Reset FRP (Google)",
+      "description_en": "Erases the frp or persistent lock partition and verifies it is blank. Leaves identity/IMEI untouched.",
+      "platform": "mtk",
+      "action_type": "erase",
+      "target_partitions": [
+        "frp",
+        "persistent"
+      ],
+      "requires_input": false
+    },
+    {
       "id": "mtk_clear_cache",
       "label": "مسح الكاش",
       "description": "يمسح قسم الملفات المؤقتة cache فقط، ولا يحذف بيانات الزبون.",
@@ -8,22 +22,69 @@
       "description_en": "Erases only the cache partition; keeps the customer's data.",
       "platform": "mtk",
       "action_type": "erase",
-      "target_partitions": ["cache"],
+      "target_partitions": [
+        "cache"
+      ],
       "requires_input": false
     },
     {
       "id": "mtk_fix_logo_hang",
-      "label": "إصلاح التعليق على الشعار",
+      "label": "فورمات / إصلاح التعليق على الشعار",
       "description": "يمسح userdata و metadata لهاتف لا يكمل الإقلاع. يحذف كل بيانات الزبون.",
-      "label_en": "Fix Boot Loop",
+      "label_en": "Format Data / Fix Boot Loop",
       "description_en": "Erases userdata and metadata when the phone hangs at its logo. Deletes all customer data.",
       "platform": "mtk",
       "action_type": "erase",
-      "target_partitions": ["userdata", "metadata"],
+      "target_partitions": [
+        "userdata",
+        "metadata"
+      ],
       "requires_input": false
+    },
+    {
+      "id": "mtk_unlock_bootloader",
+      "label": "فتح البوتلودر (MTK)",
+      "description": "يفك قفل البوتلودر عبر أمر da seccfg unlock في وضع BROM/Preloader.",
+      "label_en": "Unlock Bootloader (MTK)",
+      "description_en": "Unlocks the MediaTek bootloader via da seccfg unlock in BROM/Preloader mode.",
+      "platform": "mtk",
+      "action_type": "commands",
+      "commands": [
+        "da seccfg unlock"
+      ],
+      "requires_input": false,
+      "timeout": 60
+    },
+    {
+      "id": "mtk_lock_bootloader",
+      "label": "إغلاق البوتلودر (MTK)",
+      "description": "يعيد قفل البوتلودر عبر أمر da seccfg lock في وضع BROM/Preloader.",
+      "label_en": "Relock Bootloader (MTK)",
+      "description_en": "Relocks the MediaTek bootloader via da seccfg lock in BROM/Preloader mode.",
+      "platform": "mtk",
+      "action_type": "commands",
+      "commands": [
+        "da seccfg lock"
+      ],
+      "requires_input": false,
+      "timeout": 60
     }
   ],
   "spd": [
+    {
+      "id": "spd_erase_frp",
+      "label": "إزالة قفل FRP (SPD)",
+      "description": "يمسح قسم persist أو frp على معالجات Unisoc/SPD دون المساس بأقسام NV.",
+      "label_en": "Reset FRP (SPD)",
+      "description_en": "Erases persist or frp on Unisoc/SPD devices without touching NV partitions.",
+      "platform": "spd",
+      "action_type": "erase",
+      "target_partitions": [
+        "persist",
+        "frp"
+      ],
+      "requires_input": false
+    },
     {
       "id": "spd_clear_cache",
       "label": "مسح الكاش",
@@ -32,7 +93,9 @@
       "description_en": "Erases only the cache partition; keeps the customer's data.",
       "platform": "spd",
       "action_type": "erase",
-      "target_partitions": ["cache"],
+      "target_partitions": [
+        "cache"
+      ],
       "requires_input": false
     },
     {
@@ -43,11 +106,77 @@
       "description_en": "Erases userdata, metadata and misc. Deletes all customer data.",
       "platform": "spd",
       "action_type": "erase",
-      "target_partitions": ["userdata", "metadata", "misc"],
+      "target_partitions": [
+        "userdata",
+        "metadata",
+        "misc"
+      ],
       "requires_input": false
     }
   ],
+  "adb": [
+    {
+      "id": "adb_frp_reset",
+      "label": "تخطي FRP عبر ADB",
+      "description": "يتخطى معالج الإعداد ويفتح الشاشة الرئيسية عبر تصحيح USB المفعّل.",
+      "label_en": "Reset FRP (ADB)",
+      "description_en": "Completes setup wizard and launches Home over authorized USB debugging.",
+      "platform": "adb",
+      "action_type": "commands",
+      "commands": [
+        "shell settings put global setup_wizard_has_run 1",
+        "shell settings put secure user_setup_complete 1",
+        "shell settings put global device_provisioned 1",
+        "shell content insert --uri content://settings/secure --bind name:s:user_setup_complete --bind value:s:1",
+        "shell am start -c android.intent.category.HOME -a android.intent.action.MAIN"
+      ],
+      "requires_input": false,
+      "timeout": 30
+    }
+  ],
   "fastboot": [
+    {
+      "id": "fastboot_erase_frp",
+      "label": "مسح FRP (Fastboot)",
+      "description": "يمسح قسم frp عبر وضع Fastboot للأجهزة الداعمة.",
+      "label_en": "Erase FRP (Fastboot)",
+      "description_en": "Erases the frp partition over Fastboot mode on supported devices.",
+      "platform": "fastboot",
+      "action_type": "commands",
+      "commands": [
+        "erase frp"
+      ],
+      "requires_input": false,
+      "timeout": 30
+    },
+    {
+      "id": "fastboot_erase_config",
+      "label": "مسح FRP Config (Fastboot)",
+      "description": "يمسح قسم config المستخدم لـ FRP في أجهزة Lenovo وMotorola وغيرها.",
+      "label_en": "Erase FRP Config (Fastboot)",
+      "description_en": "Erases the config FRP partition used on Lenovo, Motorola and similar devices.",
+      "platform": "fastboot",
+      "action_type": "commands",
+      "commands": [
+        "erase config"
+      ],
+      "requires_input": false,
+      "timeout": 30
+    },
+    {
+      "id": "fastboot_unlock_bootloader",
+      "label": "فتح البوتلودر (Fastboot)",
+      "description": "يرسل أمر flashing unlock لفتح البوتلودر (يحتاج تأكيدًا على شاشة الهاتف).",
+      "label_en": "Unlock Bootloader (Fastboot)",
+      "description_en": "Sends flashing unlock (requires confirmation on the phone screen).",
+      "platform": "fastboot",
+      "action_type": "commands",
+      "commands": [
+        "flashing unlock"
+      ],
+      "requires_input": false,
+      "timeout": 30
+    },
     {
       "id": "fastboot_getvar_all",
       "label": "قراءة معلومات الجهاز",
@@ -56,7 +185,9 @@
       "description_en": "Shows everything the phone reports in Fastboot mode (getvar all).",
       "platform": "fastboot",
       "action_type": "commands",
-      "commands": ["getvar all"],
+      "commands": [
+        "getvar all"
+      ],
       "requires_input": false,
       "timeout": 30
     },
@@ -68,7 +199,9 @@
       "description_en": "Leaves Fastboot mode and starts the phone normally.",
       "platform": "fastboot",
       "action_type": "commands",
-      "commands": ["reboot"],
+      "commands": [
+        "reboot"
+      ],
       "requires_input": false,
       "timeout": 30
     }

@@ -33,6 +33,12 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"shell pm list packages( -[3ds])?",
     r"shell top -b -n 1",
     r"shell logcat -d -t [0-9]{1,4}",
+    # ADB FRP reset / setup-wizard completion (authorized USB debugging)
+    r"shell settings put global setup_wizard_has_run 1",
+    r"shell settings put secure user_setup_complete 1",
+    r"shell settings put global device_provisioned 1",
+    r"shell content insert --uri content://settings/secure --bind name:s:user_setup_complete --bind value:s:1",
+    r"shell am start -c android\.intent\.category\.HOME -a android\.intent\.action\.MAIN",
 ))
 
 
@@ -47,6 +53,15 @@ class AdbTask:
 READ_BATTERY = ("shell", "dumpsys", "battery")
 REBOOT_SYSTEM = ("reboot",)  # fastboot accepts both reboots too
 REBOOT_RECOVERY = ("reboot", "recovery")
+FRP_RESET_COMMANDS = (
+    ("shell", "settings", "put", "global", "setup_wizard_has_run", "1"),
+    ("shell", "settings", "put", "secure", "user_setup_complete", "1"),
+    ("shell", "settings", "put", "global", "device_provisioned", "1"),
+    ("shell", "content", "insert", "--uri", "content://settings/secure",
+     "--bind", "name:s:user_setup_complete", "--bind", "value:s:1"),
+    ("shell", "am", "start", "-c", "android.intent.category.HOME",
+     "-a", "android.intent.action.MAIN"),
+)
 
 
 @dataclass
