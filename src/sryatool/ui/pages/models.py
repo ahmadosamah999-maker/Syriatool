@@ -57,6 +57,7 @@ class ModelsPage(QWidget):
     run_profile = Signal(str)        # maintenance profile id
     open_page = Signal(str)          # page name (backup, mtk_flash, settings)
     read_device = Signal(str)        # "mtk" | "spd" | "adb"
+    ota_requested = Signal()         # trigger cloud OTA update
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -80,10 +81,14 @@ class ModelsPage(QWidget):
         self.brand_filter.currentIndexChanged.connect(self._refresh_list)
 
         self.count_label = QLabel()
+        self.ota_button = QPushButton(icon("restart"), tr("ota_short"))
+        self.ota_button.setObjectName("Primary")
+        self.ota_button.clicked.connect(self.ota_requested.emit)
         top_bar = QHBoxLayout()
         top_bar.addWidget(self.search_box, 2)
         top_bar.addWidget(self.brand_filter, 1)
         top_bar.addWidget(self.count_label)
+        top_bar.addWidget(self.ota_button)
 
         self.model_list = QListWidget()
         self.model_list.setMinimumWidth(220)

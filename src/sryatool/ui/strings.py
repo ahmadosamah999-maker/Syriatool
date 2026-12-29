@@ -369,6 +369,14 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "op_lock_bl": ("إغلاق البوتلودر", "Relock Bootloader"),
     "op_fb_frp": ("مسح FRP (Fastboot)", "Erase FRP (Fastboot)"),
     "op_fb_config": ("مسح FRP Config (Fastboot)", "Erase FRP Config (Fastboot)"),
+    "ota_box": ("التحديث السحابي OTA (قاعدة الموديلات واللودرات)", "Cloud OTA Updates (Models DB & Loaders)"),
+    "ota_hint": ("يجلب أحدث قاعدة موديلات models_db.json وعناوين SPD واللودرات الموثّقة تلقائيًا مع تحقق صارم ببصمة SHA-256 دون الحاجة لإعادة تثبيت البرنامج.",
+                 "Fetches the latest models_db.json, SPD profiles and verified loaders with strict SHA-256 verification without reinstalling."),
+    "ota_url_label": ("رابط بيان التحديث (HTTPS)", "Manifest URL (HTTPS)"),
+    "ota_update_now": ("التحقق وتحديث الموديلات واللودرات (OTA)", "Check & Update Models & Loaders (OTA)"),
+    "ota_short": ("تحديث OTA", "OTA Update"),
+    "ota_checking": ("جارٍ التحقق من التحديثات السحابية وفحص البصمة SHA-256…",
+                     "Checking cloud OTA updates and verifying SHA-256…"),
 }
 
 

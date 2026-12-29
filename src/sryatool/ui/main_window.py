@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 import sryatool
+from sryatool.core.ota_updater import ota_summary_text, resolve_models_db_path
 from sryatool.core.types import DeviceMode
 from sryatool.detect.monitor import Connected
 from sryatool.ui.console import Console
@@ -235,6 +236,8 @@ class MainWindow(QMainWindow):
         models_page.run_profile.connect(self._run_quick_profile)
         models_page.open_page.connect(self.goto)
         models_page.read_device.connect(self._read_device_for_platform)
+        models_page.ota_requested.connect(self.page("settings").trigger_ota_update)
+        self.page("settings").ota_completed.connect(self._on_ota_completed)
         for name in ("backup", "system_maintenance", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
@@ -356,6 +359,25 @@ class MainWindow(QMainWindow):
         if not self._busy():
             self.connection.work.reset()
             self.connection.progress.setValue(0)
+
+    @Slot(object)
+    def _on_ota_completed(self, result) -> None:
+        """Live-reload ModelsPage & SPD presets after a verified cloud OTA update."""
+        lang = "ar" if is_rtl() else "en"
+        self.console.say(ota_summary_text(result, lang), "OK" if result.ok else "WARN")
+        if not result.ok:
+            return
+        settings_page = self.page("settings")
+        if result.models_updated:
+            db_path = resolve_models_db_path(
+                settings_page.user_config_dir or None,
+                settings_page.bundle_dir or None,
+            )
+            self.page("models").load(db_path, settings_page.bundle_dir or None)
+        if result.spd_profiles_updated:
+            settings_page.load_spd_presets(
+                settings_page.loaders_dir, settings_page.bundle_dir
+            )
 
     def _run_quick_profile(self, profile_id: str) -> None:
         self.goto("system_maintenance")

@@ -20,6 +20,7 @@ class Settings:
     spd_fdl2_file: str = ""  # Unisoc/SPD FDL2 binary
     spd_fdl2_addr: str = "0x9efffe00"
     mtk_transport: str = "auto"  # "auto" (USB + COM fallback), "serial", or "usb"
+    ota_manifest_url: str = ""  # custom HTTPS OTA manifest URL (blank = default GitHub)
 
 
 def load_settings(path: str) -> Settings:

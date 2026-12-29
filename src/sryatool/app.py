@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 import sryatool
 from sryatool.core.loaders import INDEX_NAME, ensure_folder
+from sryatool.core.ota_updater import resolve_models_db_path
 from sryatool.core.logbus import LogBus
 from sryatool.core.support import (
     SessionLog,
@@ -39,6 +40,7 @@ SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
+USER_CONFIG_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "config")
 LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
 DRIVERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "drivers")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
@@ -236,7 +238,11 @@ def main() -> int:
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
         settings=settings, on_settings=apply_settings, devices=devices)
     window.page("system_maintenance").load(PROFILES_PATH)
-    window.page("models").load(MODELS_DB_PATH, BUNDLE_DIR)
+    window.page("models").load(
+        resolve_models_db_path(USER_CONFIG_DIR, BUNDLE_DIR), BUNDLE_DIR
+    )
+    window.page("settings").user_config_dir = USER_CONFIG_DIR
+    window.page("settings").bundle_dir = BUNDLE_DIR
     window.page("settings").loaders_dir = LOADERS_DIR
     window.page("settings").drivers_dir = DRIVERS_DIR
     window.page("settings").load_spd_presets(LOADERS_DIR, BUNDLE_DIR)

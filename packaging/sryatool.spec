@@ -66,7 +66,12 @@ usb_db = os.path.join(root, "config", "usb_devices.json")
 models_db = os.path.join(root, "config", "models_db.json")
 if not os.path.isfile(models_db):
     raise SystemExit(f"missing {models_db}")
-configs = [(profiles, "config"), (models_db, "config")] + ([(usb_db, "config")] if os.path.isfile(usb_db) else [])
+ota_manifest = os.path.join(root, "config", "ota_manifest.json")
+configs = (
+    [(profiles, "config"), (models_db, "config")]
+    + ([(usb_db, "config")] if os.path.isfile(usb_db) else [])
+    + ([(ota_manifest, "config")] if os.path.isfile(ota_manifest) else [])
+)
 
 def _collect_tree(folder_name, exclude_dirs=(), exclude_names=()):
     items = []

@@ -23,6 +23,11 @@ from PySide6.QtWidgets import (
 from sryatool.core.drivers import install_inf_drivers
 from sryatool.core.loader_downloader import download_mtk_loaders
 from sryatool.core.loaders import LoaderError, import_da_folder
+from sryatool.core.ota_updater import (
+    DEFAULT_OTA_MANIFEST_URL,
+    ota_summary_text,
+    run_ota_update,
+)
 from sryatool.core.pac_extractor import (
     chip_folder_slug,
     extract_fdl_from_pac,
@@ -32,7 +37,7 @@ from sryatool.core.pac_extractor import (
 )
 from sryatool.core.settings import Settings
 from sryatool.ui.present import import_summary
-from sryatool.ui.strings import tr
+from sryatool.ui.strings import is_rtl, tr
 from sryatool.ui.workers import start_in_thread
 
 _DRIVERS = (
@@ -96,8 +101,25 @@ class _DownloadLoadersWorker(QObject):
         self.finished.emit(download_mtk_loaders(self._loaders_dir))
 
 
+class _OtaUpdateWorker(QObject):
+    finished = Signal(object)
+
+    def __init__(self, user_config_dir: str, loaders_dir: str, manifest_url: str):
+        super().__init__()
+        self._user_config_dir = user_config_dir
+        self._loaders_dir = loaders_dir
+        self._manifest_url = manifest_url
+
+    @Slot()
+    def run(self) -> None:
+        self.finished.emit(
+            run_ota_update(self._user_config_dir, self._loaders_dir, self._manifest_url)
+        )
+
+
 class SettingsPage(QWidget):
     changed = Signal(object)  # Settings
+    ota_completed = Signal(object)  # OtaUpdateResult
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -105,6 +127,10 @@ class SettingsPage(QWidget):
         self._settings = Settings()
         self._dl_worker = None
         self._dl_thread = None
+        self._ota_worker = None
+        self._ota_thread = None
+        self.user_config_dir = ""  # set by the app
+        self.bundle_dir = ""  # set by the app
 
         self.da = _FileRow(tr("da_file"), "")
         self.preloader = _FileRow(tr("preloader_file"), "")
@@ -175,6 +201,26 @@ class SettingsPage(QWidget):
         addr2_row.addWidget(self.fdl2_addr, 1)
         spd_layout.addLayout(addr2_row)
 
+        self.ota_url = QLineEdit()
+        self.ota_url.setPlaceholderText(DEFAULT_OTA_MANIFEST_URL)
+        self.ota_update_button = QPushButton(tr("ota_update_now"))
+        self.ota_update_button.setObjectName("Primary")
+        self.ota_update_button.clicked.connect(self.trigger_ota_update)
+        self.ota_result = QLabel()
+        self.ota_result.setWordWrap(True)
+        self.ota_result.hide()
+        ota_hint = QLabel(tr("ota_hint"))
+        ota_hint.setWordWrap(True)
+        ota_box = QGroupBox(tr("ota_box"))
+        ota_layout = QVBoxLayout(ota_box)
+        ota_layout.addWidget(ota_hint)
+        ota_row = QHBoxLayout()
+        ota_row.addWidget(QLabel(tr("ota_url_label")))
+        ota_row.addWidget(self.ota_url, 1)
+        ota_layout.addLayout(ota_row)
+        ota_layout.addWidget(self.ota_update_button)
+        ota_layout.addWidget(self.ota_result)
+
         self.enable_write = QCheckBox(tr("enable_write"))
         write_hint = QLabel(tr("write_mode_hint"))
         write_hint.setWordWrap(True)
@@ -222,7 +268,7 @@ class SettingsPage(QWidget):
         content = QWidget()
         boxes = QVBoxLayout(content)
         boxes.setContentsMargins(0, 0, 8, 0)
-        for box in (files, spd_box, write_box, language_box, drivers):
+        for box in (ota_box, files, spd_box, write_box, language_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
         scroll = QScrollArea()  # a small window must not squeeze the texts
@@ -246,6 +292,8 @@ class SettingsPage(QWidget):
             lambda: self.change(spd_fdl1_addr=self.fdl1_addr.text().strip() or "0x5000"))
         self.fdl2_addr.editingFinished.connect(
             lambda: self.change(spd_fdl2_addr=self.fdl2_addr.text().strip() or "0x9efffe00"))
+        self.ota_url.editingFinished.connect(
+            lambda: self.change(ota_manifest_url=self.ota_url.text().strip()))
         self.enable_write.toggled.connect(lambda on: self.change(enable_write=on))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
@@ -370,6 +418,39 @@ class SettingsPage(QWidget):
         self.drivers_result.show()
         self.logbus.log(text)
 
+    def trigger_ota_update(self) -> None:
+        """Start cloud OTA update in a background thread (safe to call from ModelsPage too)."""
+        if self._ota_thread is not None:
+            return
+        self.ota_update_button.setEnabled(False)
+        self.ota_result.setText(tr("ota_checking"))
+        self.ota_result.show()
+        self.logbus.log(tr("ota_checking"))
+        cfg_dir = self.user_config_dir or os.path.join(
+            os.path.expanduser("~"), "SryaTool", "config"
+        )
+        ldr_dir = self.loaders_dir or os.path.join(
+            os.path.expanduser("~"), "SryaTool", "loaders"
+        )
+        url = self.ota_url.text().strip()
+        self._ota_worker = _OtaUpdateWorker(cfg_dir, ldr_dir, url)
+        self._ota_worker.finished.connect(self._on_ota_finished)
+        self._ota_thread = start_in_thread(self._ota_worker, self, self._on_ota_idle)
+
+    @Slot(object)
+    def _on_ota_finished(self, result) -> None:
+        lang = "ar" if is_rtl() else "en"
+        text = ota_summary_text(result, lang)
+        self.ota_result.setText(text)
+        self.ota_result.show()
+        self.logbus.log(text)
+        self.ota_completed.emit(result)
+
+    @Slot()
+    def _on_ota_idle(self) -> None:
+        self._ota_worker = self._ota_thread = None
+        self.ota_update_button.setEnabled(True)
+
     def _download_loaders(self) -> None:
         if self._dl_thread is not None:
             return
@@ -429,6 +510,9 @@ class SettingsPage(QWidget):
         self.fdl2_addr.blockSignals(True)
         self.fdl2_addr.setText(settings.spd_fdl2_addr)
         self.fdl2_addr.blockSignals(False)
+        self.ota_url.blockSignals(True)
+        self.ota_url.setText(settings.ota_manifest_url)
+        self.ota_url.blockSignals(False)
         self.enable_write.blockSignals(True)
         self.enable_write.setChecked(settings.enable_write)
         self.enable_write.blockSignals(False)

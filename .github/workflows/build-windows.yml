@@ -134,6 +134,9 @@ jobs:
           if (-not (Test-Path dist/SryaTool/_internal/config/models_db.json)) {
             throw 'models_db.json was not packed'
           }
+          if (-not (Test-Path dist/SryaTool/_internal/config/ota_manifest.json)) {
+            throw 'ota_manifest.json was not packed'
+          }
           if ($app.ExitCode -ne 0) { throw "SryaTool.exe failed with $($app.ExitCode)" }
 
       # The artifact host is unreachable from some environments, so also put the
