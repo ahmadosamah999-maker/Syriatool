@@ -14,6 +14,10 @@ class Settings:
     preloader_file: str = ""
     auto_connect: bool = False  # read a phone as soon as it is plugged in
     enable_write: bool = True  # allow flashing, FRP reset and wipe operations
+    spd_fdl1_file: str = ""  # Unisoc/SPD FDL1 binary
+    spd_fdl1_addr: str = "0x5000"
+    spd_fdl2_file: str = ""  # Unisoc/SPD FDL2 binary
+    spd_fdl2_addr: str = "0x9efffe00"
 
 
 def load_settings(path: str) -> Settings:

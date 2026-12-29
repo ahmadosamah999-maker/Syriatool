@@ -353,6 +353,7 @@ class MainWindow(QMainWindow):
         """Update tabs and controls after enabling or locking write operations."""
         chip = "mtk" if self.chips["mtk"].isChecked() else "spd"
         self.choose_chip(chip)
+        self.page("device_info")._update_buttons()
         self.page("mtk_flash")._reset_banner()
         self.page("mtk_flash")._update_controls()
         self.page("system_maintenance").refresh_locks()
@@ -364,14 +365,16 @@ class MainWindow(QMainWindow):
         """Offer only what works for this chip and in this build."""
         self.chips[chip].setChecked(True)
         mediatek = chip == "mtk"
-        for name in _MEDIATEK_TABS:
-            self._tabs[name].setVisible(mediatek)
-        if why_locked(self.engines.mtk):
-            self._tabs["mtk_flash"].hide()
+        has_spd = getattr(self.engines, "spd", None) is not None
+        self._tabs["backup"].setVisible(mediatek or has_spd)
+        self._tabs["mtk_flash"].setVisible(mediatek and not why_locked(self.engines.mtk))
+        self.page("backup").set_platform("mtk" if mediatek else "spd")
         self.page("device_info").show_mediatek(mediatek)
         if not mediatek:
-            self.console.say(tr("spd_selected"))
-            if self.current_page_name() in _MEDIATEK_TABS and not self._busy():
+            if not has_spd:
+                self.console.say(tr("spd_selected"))
+            hidden_now = ("mtk_flash",) if has_spd else _MEDIATEK_TABS
+            if self.current_page_name() in hidden_now and not self._busy():
                 self.goto("device_info")
 
     def closeEvent(self, event) -> None:

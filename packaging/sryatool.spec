@@ -52,6 +52,14 @@ if os.path.isfile(fastboot):
     vendor.append((fastboot, "vendor/adb"))
 else:
     print("WARNING: vendor/adb/fastboot.exe is missing; building without fastboot")
+spd_dir = os.path.join(root, "vendor", "spd")
+spd_exe = os.path.join(spd_dir, "spd_dump.exe")
+if os.path.isfile(spd_exe):
+    for name in sorted(os.listdir(spd_dir)):
+        if name.lower().endswith((".exe", ".dll")):
+            vendor.append((os.path.join(spd_dir, name), "vendor/spd"))
+else:
+    print("WARNING: vendor/spd/spd_dump.exe is missing; SPD will use PATH if installed")
 
 profiles = os.path.join(root, "config", "maintenance_profiles.json")
 if not os.path.isfile(profiles):

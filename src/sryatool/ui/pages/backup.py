@@ -40,6 +40,7 @@ class BackupPage(QWidget):
         super().__init__(parent)
         self.engines = engines
         self.logbus = logbus
+        self._platform = "mtk"
         self._partitions = []
         self._folder = BACKUP_DIR
         self._worker = None
@@ -113,6 +114,17 @@ class BackupPage(QWidget):
         self.set_folder(BACKUP_DIR)
         self._update_controls()
 
+    def set_platform(self, platform: str) -> None:
+        if self.busy or platform == self._platform:
+            return
+        self._platform = platform
+        self._show_partitions([])
+        self._reset_banner()
+        self._update_controls()
+
+    def _active_engine(self):
+        return getattr(self.engines, self._platform, None)
+
     @property
     def busy(self) -> bool:
         return self._thread is not None
@@ -147,7 +159,8 @@ class BackupPage(QWidget):
         if self.waiting:
             self.cancel_wait()
             return
-        if self.busy or self._device_busy or self.engines.mtk is None:
+        engine = self._active_engine()
+        if self.busy or self._device_busy or engine is None:
             return
         # Another phone may be connected by now: never keep the old one's list.
         self._show_partitions([])
@@ -155,21 +168,24 @@ class BackupPage(QWidget):
         self.log_view.clear()
         self.status.setText(tr("wait_hint"))
         self.waiting = True
-        worker = ListWorker(self.engines.mtk)
+        worker = ListWorker(engine)
         worker.finished.connect(self._on_list)
         self._start(worker)
 
     def cancel_wait(self) -> None:
         self.read_button.setEnabled(False)
-        self.engines.mtk.cancel_read()
+        engine = self._active_engine()
+        if engine is not None:
+            engine.cancel_read()
 
     def start_backup(self) -> None:
         names = self.selected_names()
-        if self.busy or self._device_busy or self.engines.mtk is None or not names:
+        engine = self._active_engine()
+        if self.busy or self._device_busy or engine is None or not names:
             return
         self._reset_banner()
         self.log_view.clear()
-        worker = BackupWorker(self.engines.mtk, self._partitions, names, self._folder)
+        worker = BackupWorker(engine, self._partitions, names, self._folder)
         # Bound @Slot methods of widgets, so these are queued to the UI thread.
         worker.progress.connect(self._on_progress)
         worker.line.connect(self._on_line)
@@ -187,7 +203,7 @@ class BackupPage(QWidget):
         self.list.setRowCount(0)
         self.list.setRowCount(len(partitions))
         for row, part in enumerate(partitions):
-            mark = f"  {tr('protected_mark')}" if is_protected(part.name) else ""
+            mark = f"  {tr('protected_mark')}" if is_protected(part.name, self._platform) else ""
             item = QTableWidgetItem(part.name + mark)
             item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if is_backup_default(part.name)
@@ -216,7 +232,7 @@ class BackupPage(QWidget):
     def _update_controls(self) -> None:
         idle = not self.busy
         selected = self._selected()
-        free = idle and not self._device_busy and self.engines.mtk is not None
+        free = idle and not self._device_busy and self._active_engine() is not None
         self.read_button.setEnabled(self.waiting or free)
         self.read_button.setText(tr("cancel" if self.waiting else "read_partitions"))
         self.list.setEnabled(idle)
@@ -230,7 +246,7 @@ class BackupPage(QWidget):
     def _reset_banner(self) -> None:
         self.banner.setStyleSheet("")
         self.banner.setText(
-            tr("flash_no_engine") if self.engines.mtk is None else "")
+            tr("flash_no_engine") if self._active_engine() is None else "")
 
     @Slot(object)
     def _on_list(self, result) -> None:

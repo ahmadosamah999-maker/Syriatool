@@ -1,0 +1,3 @@
+ضع ملف spd_dump.exe (نسخة Windows 64-bit) هنا ليتم تضمينه تلقائيًا داخل SryaTool عند البناء.
+في حال عدم وجوده هنا، سيبحث البرنامج تلقائيًا عن spd_dump في مسار النظام PATH.
+المشروع المفتوح المصدر: https://github.com/ilyakurdyukov/spreadtrum_flash

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -107,6 +108,26 @@ class SettingsPage(QWidget):
         files_layout.addWidget(import_hint)
         files_layout.addWidget(self.import_result)
 
+        self.fdl1 = _FileRow(tr("fdl1_file"), "")
+        self.fdl2 = _FileRow(tr("fdl2_file"), "")
+        self.fdl1_addr = QLineEdit("0x5000")
+        self.fdl2_addr = QLineEdit("0x9efffe00")
+        spd_hint = QLabel(tr("spd_files_hint"))
+        spd_hint.setWordWrap(True)
+        spd_box = QGroupBox(tr("spd_files"))
+        spd_layout = QVBoxLayout(spd_box)
+        spd_layout.addWidget(spd_hint)
+        spd_layout.addWidget(self.fdl1)
+        addr1_row = QHBoxLayout()
+        addr1_row.addWidget(QLabel(tr("fdl1_addr")))
+        addr1_row.addWidget(self.fdl1_addr, 1)
+        spd_layout.addLayout(addr1_row)
+        spd_layout.addWidget(self.fdl2)
+        addr2_row = QHBoxLayout()
+        addr2_row.addWidget(QLabel(tr("fdl2_addr")))
+        addr2_row.addWidget(self.fdl2_addr, 1)
+        spd_layout.addLayout(addr2_row)
+
         self.enable_write = QCheckBox(tr("enable_write"))
         write_hint = QLabel(tr("write_mode_hint"))
         write_hint.setWordWrap(True)
@@ -154,7 +175,7 @@ class SettingsPage(QWidget):
         content = QWidget()
         boxes = QVBoxLayout(content)
         boxes.setContentsMargins(0, 0, 8, 0)
-        for box in (files, write_box, language_box, drivers):
+        for box in (files, spd_box, write_box, language_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
         scroll = QScrollArea()  # a small window must not squeeze the texts
@@ -167,6 +188,12 @@ class SettingsPage(QWidget):
 
         self.da.changed.connect(lambda path: self.change(da_file=path))
         self.preloader.changed.connect(lambda path: self.change(preloader_file=path))
+        self.fdl1.changed.connect(lambda path: self.change(spd_fdl1_file=path))
+        self.fdl2.changed.connect(lambda path: self.change(spd_fdl2_file=path))
+        self.fdl1_addr.editingFinished.connect(
+            lambda: self.change(spd_fdl1_addr=self.fdl1_addr.text().strip() or "0x5000"))
+        self.fdl2_addr.editingFinished.connect(
+            lambda: self.change(spd_fdl2_addr=self.fdl2_addr.text().strip() or "0x9efffe00"))
         self.enable_write.toggled.connect(lambda on: self.change(enable_write=on))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
@@ -202,6 +229,14 @@ class SettingsPage(QWidget):
         self._settings = settings
         self.da._show(settings.da_file)
         self.preloader._show(settings.preloader_file)
+        self.fdl1._show(settings.spd_fdl1_file)
+        self.fdl2._show(settings.spd_fdl2_file)
+        self.fdl1_addr.blockSignals(True)
+        self.fdl1_addr.setText(settings.spd_fdl1_addr)
+        self.fdl1_addr.blockSignals(False)
+        self.fdl2_addr.blockSignals(True)
+        self.fdl2_addr.setText(settings.spd_fdl2_addr)
+        self.fdl2_addr.blockSignals(False)
         self.enable_write.blockSignals(True)
         self.enable_write.setChecked(settings.enable_write)
         self.enable_write.blockSignals(False)

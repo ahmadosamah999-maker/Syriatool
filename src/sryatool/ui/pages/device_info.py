@@ -67,6 +67,13 @@ class DeviceInfoPage(QWidget):
         self.mtk_format_button = _tool(
             "format_data_mtk", "trash", lambda: self.run_profile.emit("mtk_fix_logo_hang"),
             danger=True)
+        self.spd_frp_button = _tool(
+            "reset_frp_spd", "chip", lambda: self.run_profile.emit("spd_erase_frp"), danger=True)
+        self.spd_format_button = _tool(
+            "format_data_spd", "trash", lambda: self.run_profile.emit("spd_reset_data"),
+            danger=True)
+        self.spd_frp_button.hide()
+        self.spd_format_button.hide()
         self.details = QLabel(tr("device_info_hint"))
         self.details.setWordWrap(True)
         self.details.hide()  # shown in the Connection box; kept for the report
@@ -85,7 +92,8 @@ class DeviceInfoPage(QWidget):
         grid.setSpacing(8)
         tools = (self.read_button, self.mtp_button, self.battery_button,
                  self.wait_button, self.reboot_button, self.recovery_button,
-                 self.adb_frp_button, self.mtk_frp_button, self.mtk_format_button)
+                 self.adb_frp_button, self.mtk_frp_button, self.mtk_format_button,
+                 self.spd_frp_button, self.spd_format_button)
         for number, button in enumerate(tools):
             grid.addWidget(button, number // 2, number % 2)
 
@@ -176,6 +184,8 @@ class DeviceInfoPage(QWidget):
         self.wait_button.setVisible(shown)
         self.mtk_frp_button.setVisible(shown)
         self.mtk_format_button.setVisible(shown)
+        self.spd_frp_button.setVisible(not shown)
+        self.spd_format_button.setVisible(not shown)
         self._update_buttons()
 
     def _toggle_wait(self) -> None:
@@ -203,6 +213,10 @@ class DeviceInfoPage(QWidget):
         self.wait_button.setText(tr("cancel" if self.waiting else "wait_mtk"))
         self.mtk_frp_button.setEnabled(mtk_write)
         self.mtk_format_button.setEnabled(mtk_write)
+        spd = getattr(self.engines, "spd", None)
+        spd_write = idle and spd is not None and getattr(spd, "writing_enabled", False)
+        self.spd_frp_button.setEnabled(spd_write)
+        self.spd_format_button.setEnabled(spd_write)
 
     def _start(self, engine, mode: DeviceMode, message: str) -> None:
         self._changes_at_start = self._changes

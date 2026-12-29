@@ -27,6 +27,8 @@ from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.engines.mtp_engine import MtpEngine
+from sryatool.engines.spd_backend import SpdBackend, default_spd_command
+from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import is_rtl, set_language, tr
@@ -71,6 +73,15 @@ def _write_enabled(settings: Settings) -> bool:
     return settings.enable_write
 
 
+def _spd_files(settings: Settings) -> tuple[str, str, str, str]:
+    return (
+        settings.spd_fdl1_file or os.environ.get("SRYATOOL_SPD_FDL1", ""),
+        settings.spd_fdl1_addr or os.environ.get("SRYATOOL_SPD_FDL1_ADDR", "0x5000"),
+        settings.spd_fdl2_file or os.environ.get("SRYATOOL_SPD_FDL2", ""),
+        settings.spd_fdl2_addr or os.environ.get("SRYATOOL_SPD_FDL2_ADDR", "0x9efffe00"),
+    )
+
+
 def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     """None (flashing disabled) if mtkclient is not installed or bundled."""
     command = default_command()
@@ -83,15 +94,30 @@ def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
         trace=trace, loaders=os.path.join(LOADERS_DIR, INDEX_NAME))
 
 
+def _spd_backend(settings: Settings, trace) -> SpdBackend | None:
+    """None if spd_dump is neither bundled nor on PATH."""
+    command = default_spd_command(BUNDLE_DIR)
+    if command is None:
+        return None
+    fdl1, addr1, fdl2, addr2 = _spd_files(settings)
+    return SpdBackend(
+        command, os.path.join(SESSION_DIR, "spd"),
+        fdl1=fdl1, fdl1_addr=addr1, fdl2=fdl2, fdl2_addr=addr2,
+        allow_write=_write_enabled(settings), trace=trace)
+
+
 def _setup_facts(engines, settings: Settings) -> dict[str, str]:
     """What support asks first; file paths may name a customer, so only yes or no."""
     loader, preloader = _mtk_files(settings)
+    fdl1, _a1, fdl2, _a2 = _spd_files(settings)
     checks = {
         "adb bundled": _tool_path("adb") != "adb",
         "fastboot bundled": _tool_path("fastboot") != "fastboot",
         "Flash engine": engines.mtk is not None,
+        "SPD engine": getattr(engines, "spd", None) is not None,
         "DA file picked by hand": os.path.isfile(loader),
         "Preloader file picked by hand": os.path.isfile(preloader),
+        "SPD FDL files set": os.path.isfile(fdl1) and os.path.isfile(fdl2),
         "Writing enabled": _write_enabled(settings),
     }
     return {name: "yes" if value else "no" for name, value in checks.items()}
@@ -176,12 +202,13 @@ def main() -> int:
     except OSError as exc:
         logbus.log(tr("loader_error") + f": {exc}")
     mtk = _mtk_backend(settings, session_log.write)
+    spd = _spd_backend(settings, session_log.write)
     devices = PnpDevices() if sys.platform == "win32" else None
     engines = SimpleNamespace(
         adb=AdbEngine(_tool_path("adb")), mtk=None if mtk is None else MtkEngine(mtk),
         fastboot=FastbootEngine(_tool_path("fastboot")),
         mtp=None if devices is None else MtpEngine(devices),
-        spd=None)  # no backend can talk to an SPD phone yet; see spd_engine
+        spd=None if spd is None else SpdEngine(spd))
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings
@@ -189,6 +216,9 @@ def main() -> int:
         if mtk is not None:
             mtk.set_files(*_mtk_files(settings))
             mtk.set_writing_enabled(_write_enabled(settings))
+        if spd is not None:
+            spd.set_files(*_spd_files(settings))
+            spd.set_writing_enabled(_write_enabled(settings))
         window.refresh_write_state()
         try:
             save_settings(SETTINGS_PATH, settings)
