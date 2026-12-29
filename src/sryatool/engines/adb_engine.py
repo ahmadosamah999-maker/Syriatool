@@ -38,6 +38,7 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"shell settings put global device_provisioned 1",
     r"shell content insert --uri content://settings/secure --bind name:s:user_setup_complete --bind value:s:1",
     r"shell am start -c android\.intent\.category\.HOME -a android\.intent\.action\.MAIN",
+    r"shell am start -a android\.intent\.action\.VIEW -d https://www\.(youtube|google)\.com",
 ))
 
 

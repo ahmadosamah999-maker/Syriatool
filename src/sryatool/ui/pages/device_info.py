@@ -7,6 +7,13 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from sryatool.core.types import DeviceMode
+from sryatool.engines.service_tools import (
+    CHROME_URL,
+    YOUTUBE_URL,
+    mtk_meta_enable_adb,
+    open_youtube_or_chrome,
+    samsung_testmode_enable_adb,
+)
 from sryatool.engines.adb_engine import (
     FRP_RESET_COMMANDS,
     READ_BATTERY,
@@ -27,6 +34,19 @@ from sryatool.ui.present import (
 from sryatool.ui.save import save_text_as
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import InfoWorker, TaskWorker, start_in_thread
+
+
+class _ServiceToolWorker(QObject):
+    line = Signal(str)
+    finished = Signal(object)
+
+    def __init__(self, fn):
+        super().__init__()
+        self._fn = fn
+
+    @Slot()
+    def run(self) -> None:
+        self.finished.emit(self._fn(self.line.emit))
 
 
 class DeviceInfoPage(QWidget):
@@ -63,6 +83,14 @@ class DeviceInfoPage(QWidget):
         self.reboot_button = _tool("reboot_system", "power", self.reboot_system)
         self.recovery_button = _tool("reboot_recovery", "restart", self.reboot_recovery)
         self.adb_frp_button = _tool("reset_frp_adb", "link", self.reset_frp_adb, danger=True)
+        self.open_youtube_button = _tool("open_youtube", "link", lambda: self._run_service_tool(
+            tr("open_youtube"), lambda cb: open_youtube_or_chrome(YOUTUBE_URL, self.engines.adb, cb)))
+        self.open_chrome_button = _tool("open_chrome", "link", lambda: self._run_service_tool(
+            tr("open_chrome"), lambda cb: open_youtube_or_chrome(CHROME_URL, self.engines.adb, cb)))
+        self.samsung_adb_button = _tool("samsung_testmode_adb", "phone", lambda: self._run_service_tool(
+            tr("samsung_testmode_adb"), lambda cb: samsung_testmode_enable_adb(cb)))
+        self.mtk_meta_adb_button = _tool("mtk_meta_adb", "chip", lambda: self._run_service_tool(
+            tr("mtk_meta_adb"), lambda cb: mtk_meta_enable_adb(cb)))
         self.mtk_frp_button = _tool(
             "reset_frp_mtk", "chip", lambda: self.run_profile.emit("mtk_erase_frp"), danger=True)
         self.mtk_format_button = _tool(
@@ -105,6 +133,8 @@ class DeviceInfoPage(QWidget):
         tools = (self.read_button, self.mtp_button, self.battery_button,
                  self.wait_button, self.spd_info_button, self.qcom_info_button,
                  self.reboot_button, self.recovery_button, self.adb_frp_button,
+                 self.open_youtube_button, self.open_chrome_button,
+                 self.samsung_adb_button, self.mtk_meta_adb_button,
                  self.mtk_frp_button, self.mtk_format_button, self.spd_frp_button,
                  self.spd_format_button, self.qcom_frp_button, self.qcom_format_button)
         for number, button in enumerate(tools):
@@ -189,6 +219,21 @@ class DeviceInfoPage(QWidget):
     def _on_line(self, line: str) -> None:
         self.logbus.log(line)
 
+    def _run_service_tool(self, title: str, fn) -> None:
+        if self.busy or self._device_busy:
+            return
+        self._worker = _ServiceToolWorker(fn)
+        self._worker.line.connect(self._on_line)
+        self._worker.finished.connect(self._on_service_tool)
+        self._thread = start_in_thread(self._worker, self, self._done)
+        self._update_buttons()
+        self.busy_changed.emit(True)
+        self._on_line(f"{tr('task_started')}: {title}")
+
+    @Slot(object)
+    def _on_service_tool(self, result) -> None:
+        self.notice.emit(result.summary)
+
     @Slot(object)
     def _on_task(self, result: TaskResult) -> None:
         self.logbus.log(task_result_text(result))
@@ -250,7 +295,9 @@ class DeviceInfoPage(QWidget):
     def _update_buttons(self) -> None:
         idle = not self.busy and not self._device_busy
         for button in (self.read_button, self.battery_button, self.reboot_button,
-                       self.recovery_button, self.adb_frp_button):
+                       self.recovery_button, self.adb_frp_button,
+                       self.open_youtube_button, self.open_chrome_button,
+                       self.samsung_adb_button, self.mtk_meta_adb_button):
             button.setEnabled(idle)
         self.mtp_button.setEnabled(idle and getattr(self.engines, "mtp", None) is not None)
         mtk_ok = idle and self.engines.mtk is not None
