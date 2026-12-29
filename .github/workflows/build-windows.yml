@@ -83,6 +83,32 @@ jobs:
             Copy-Item "$tmp/pt/platform-tools/$f" vendor/adb/
           }
 
+      - name: Fetch optional spd_dump (if SPD_DUMP_URL variable is set)
+        if: ${{ vars.SPD_DUMP_URL != '' }}
+        shell: pwsh
+        env:
+          SPD_DUMP_URL: ${{ vars.SPD_DUMP_URL }}
+          SPD_DUMP_SHA256: ${{ vars.SPD_DUMP_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $tmp = $env:RUNNER_TEMP
+          $target = "$tmp/spd_download"
+          Invoke-WebRequest $env:SPD_DUMP_URL -OutFile $target
+          if ($env:SPD_DUMP_SHA256) {
+            $actual = (Get-FileHash -Algorithm SHA256 $target).Hash
+            if ($actual -ne $env:SPD_DUMP_SHA256) {
+              throw "SHA-256 mismatch for spd_dump: expected $($env:SPD_DUMP_SHA256), got $actual"
+            }
+          }
+          New-Item -ItemType Directory -Force vendor/spd | Out-Null
+          if ($env:SPD_DUMP_URL -match '\.zip$') {
+            Expand-Archive $target "$tmp/spd_ext" -Force
+            Get-ChildItem "$tmp/spd_ext" -Recurse -Include '*.exe','*.dll' | Copy-Item -Destination vendor/spd/
+          } else {
+            Copy-Item $target vendor/spd/spd_dump.exe
+          }
+
       # The spec ends with a loader check that fails the build; do not soften it.
       - name: Build the application folder (dist/SryaTool)
         run: pyinstaller --noconfirm packaging/sryatool.spec

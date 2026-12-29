@@ -1,10 +1,11 @@
 """Unisoc / Spreadtrum (SPD) backend over the ``spd_dump`` CLI.
 
-Drives ``spd_dump`` in single-session chained batch mode using raw FDL1 and FDL2
-binaries supplied by the technician. Enforces strict safety guards:
+Drives ``spd_dump`` in single-session mode using raw FDL1 and FDL2 binaries
+supplied by the technician. Enforces strict safety guards:
 * rejects encrypted Pandora ``PND_SPRD`` / ``ustar`` archives before touching USB;
-* executes each read/backup/erase+verify workflow inside ONE ``spd_dump`` session
-  so FDL2 is never lost between commands on real Unisoc hardware;
+* executes full wipe flows (partition_list -> filter present -> erase_part ->
+  read_part blank verify -> reset) inside ONE interactive ``spd_dump`` session
+  so FDL2 is never lost between commands on real Unisoc hardware (e.g. Itel A70);
 * protected boot & NV identity partitions (splloader, uboot, fixnv1/2,
   runtimenv1/2, prodnv) can be backed up (read) but are NEVER erased;
 * only partitions in ``SPD_SAFE_WIPE_PARTITIONS`` may be erased;
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
@@ -159,6 +161,48 @@ def _load_table_from_run(xml_path: str, log: str) -> dict[str, tuple[int, int]]:
     return table
 
 
+def _try_parse_xml_file(xml_path: str) -> dict[str, tuple[int, int]] | None:
+    """Return parsed partition table once ``xml_path`` is fully written, else None."""
+    try:
+        if not os.path.isfile(xml_path) or os.path.getsize(xml_path) == 0:
+            return None
+        with open(xml_path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        if not text.strip():
+            return None
+        table = parse_partition_xml(text)
+        return table or None
+    except (OSError, SpdError):
+        return None
+
+
+def _verify_blank_samples(
+    samples: list[tuple[str, str]],
+    table: dict[str, tuple[int, int]],
+    progress_cb,
+) -> None:
+    for name, sample_path in samples:
+        key = name.lower()
+        if key not in table:
+            raise SpdError(f"the SPD device has no partition named {name}")
+        _start, size = table[key]
+        progress_cb(name, 50)
+        if not os.path.isfile(sample_path):
+            raise SpdError(
+                f"{name} was erased but could not be verified: verification dump was not created"
+            )
+        with open(sample_path, "rb") as handle:
+            data = handle.read()
+        expected_len = min(_SAMPLE, size) if size > 0 else _SAMPLE
+        if len(data) != expected_len and len(data) != _SAMPLE:
+            raise SpdError(
+                f"{name} verification read size mismatch: {len(data)} of {expected_len} bytes"
+            )
+        if not data or data not in (bytes(len(data)), b"\xff" * len(data)):
+            raise SpdError(f"erasing {name} failed: partition still holds non-blank data")
+        progress_cb(name, 100)
+
+
 class SpdBackend:
     """Real Unisoc/SPD adapter over ``spd_dump``; every method raises on failure."""
 
@@ -184,6 +228,7 @@ class SpdBackend:
         self.set_files(fdl1, fdl1_addr, fdl2, fdl2_addr)
         self._allow_write = bool(allow_write)
         self._wait_seconds = int(wait_seconds)
+        self._custom_run = run is not None
         self._run = run or self._run_process
         self._trace = trace
         self._lock = threading.Lock()
@@ -323,28 +368,173 @@ class SpdBackend:
                 ])
             log = self._spd(actions, WRITE_TIMEOUT)
             table = _load_table_from_run(xml_path, log)
-
-            for name, sample_path in samples:
-                key = name.lower()
-                if key not in table:
-                    raise SpdError(f"the SPD device has no partition named {name}")
-                _start, size = table[key]
-                progress_cb(name, 50)
-                if not os.path.isfile(sample_path):
-                    raise SpdError(
-                        f"{name} was erased but could not be verified: verification dump was not created"
-                    )
-                with open(sample_path, "rb") as handle:
-                    data = handle.read()
-                expected_len = min(_SAMPLE, size) if size > 0 else _SAMPLE
-                if len(data) != expected_len and len(data) != _SAMPLE:
-                    raise SpdError(
-                        f"{name} verification read size mismatch: {len(data)} of {expected_len} bytes"
-                    )
-                if not data or data not in (bytes(len(data)), b"\xff" * len(data)):
-                    raise SpdError(f"erasing {name} failed: partition still holds non-blank data")
-                progress_cb(name, 100)
+            _verify_blank_samples(samples, table, progress_cb)
         return list(names)
+
+    def wipe_session(
+        self,
+        names: list[str],
+        progress_cb,
+        before_erase: Callable[[list[str]], bool] | None = None,
+    ) -> tuple[list[str], list[str]]:
+        """Discover present partitions, optionally confirm/commit, erase and verify in ONE session.
+
+        Returns ``(erased, skipped)``. On real ``spd_dump`` subprocesses this runs
+        inside a single interactive ``spd_dump`` process (sending ``partition_list``
+        first, filtering to present partitions, then sending ``erase_part``,
+        ``read_part`` and ``reset`` without ever disconnecting FDL2).
+        """
+        if not names:
+            return [], []
+        self._require_erasable(names)
+        for name in names:
+            if not _SAFE_NAME.fullmatch(name):
+                raise SpdError(f"unsafe partition name: {name!r}")
+
+        if not self._custom_run:
+            return self._interactive_wipe_session(names, progress_cb, before_erase)
+
+        # Injected fake runner (unit tests): read table once, commit, then one chained erase.
+        with self._cancellable():
+            table, _log = self._read_table()
+        present = [name for name in names if name.lower() in table]
+        skipped = [name for name in names if name not in present]
+        if before_erase is not None and not before_erase(present):
+            return [], skipped
+        if not present:
+            return [], skipped
+        erased = self.erase_many(present, progress_cb)
+        return erased, skipped
+
+    def _interactive_wipe_session(
+        self,
+        names: list[str],
+        progress_cb,
+        before_erase: Callable[[list[str]], bool] | None,
+    ) -> tuple[list[str], list[str]]:
+        prefix = self._fdl_prefix()
+        argv = [*self._command, *prefix]
+        os.makedirs(self._work_dir, exist_ok=True)
+        self._trace(f"$ spd_dump (single-session) wipe {', '.join(names)}")
+
+        with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
+            xml_path = os.path.join(folder, "partitions.xml")
+            try:
+                process = subprocess.Popen(
+                    argv,
+                    cwd=self._work_dir,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except FileNotFoundError as exc:
+                raise SpdError(f"spd_dump executable not found: {exc}") from exc
+
+            with self._lock:
+                self._reading, self._cancelled = True, False
+                self._process = process
+
+            committed = False
+            try:
+                assert process.stdin is not None
+                process.stdin.write(f"partition_list {xml_path}\n")
+                process.stdin.flush()
+
+                deadline = time.monotonic() + INFO_TIMEOUT
+                table: dict[str, tuple[int, int]] | None = None
+                while table is None:
+                    with self._lock:
+                        cancelled = self._cancelled
+                    if cancelled:
+                        raise ReadCancelled("cancelled")
+                    table = _try_parse_xml_file(xml_path)
+                    if table is not None:
+                        break
+                    if process.poll() is not None:
+                        output, _ = process.communicate()
+                        self._trace(f"{output or ''}\n(exit code {process.returncode})")
+                        if process.returncode != 0:
+                            raise SpdError(f"spd_dump exited with {process.returncode}\n{_tail(output)}")
+                        table = _load_table_from_run(xml_path, output or "")
+                        break
+                    if time.monotonic() > deadline:
+                        process.kill()
+                        output, _ = process.communicate()
+                        self._trace(f"{output or ''}\n(timed out)")
+                        raise SpdError(
+                            f"spd_dump did not finish in {INFO_TIMEOUT} s; "
+                            "reconnect the phone in SPD Download mode"
+                        )
+                    time.sleep(0.05)
+
+                present = [name for name in names if name.lower() in table]
+                skipped = [name for name in names if name not in present]
+
+                if before_erase is not None and not before_erase(present):
+                    with contextlib.suppress(OSError, ValueError, subprocess.TimeoutExpired):
+                        process.communicate(input="exit\n", timeout=10)
+                    return [], skipped
+
+                if not present:
+                    with contextlib.suppress(OSError, ValueError, subprocess.TimeoutExpired):
+                        process.communicate(input="exit\n", timeout=10)
+                    return [], skipped
+
+                # Past the point of no return: never kill a running erase.
+                with self._lock:
+                    if self._cancelled:
+                        raise ReadCancelled("cancelled")
+                    self._reading = False
+                    committed = True
+
+                cmds: list[str] = []
+                samples: list[tuple[str, str]] = []
+                for idx, name in enumerate(present):
+                    progress_cb(name, 0)
+                    sample_path = os.path.join(folder, f"sample_{idx}_{name}.bin")
+                    samples.append((name, sample_path))
+                    cmds.append(f"erase_part {name}\n")
+                    cmds.append(f"read_part {name} 0 {hex(_SAMPLE)} {sample_path}\n")
+                cmds.append("reset\nexit\n")
+
+                try:
+                    output, _ = process.communicate(input="".join(cmds), timeout=WRITE_TIMEOUT)
+                except subprocess.TimeoutExpired as exc:
+                    process.kill()
+                    out_text = exc.output or ""
+                    if isinstance(out_text, bytes):
+                        out_text = out_text.decode("utf-8", errors="replace")
+                    self._trace(f"{out_text}\n(timed out)")
+                    raise SpdError(
+                        f"spd_dump did not finish in {WRITE_TIMEOUT} s; "
+                        "reconnect the phone in SPD Download mode"
+                    ) from exc
+
+                self._trace(f"{output or ''}\n(exit code {process.returncode})")
+                if process.returncode != 0:
+                    raise SpdError(
+                        f"spd_dump exited with {process.returncode}\n{_tail(output)}"
+                    )
+                _verify_blank_samples(samples, table, progress_cb)
+                return present, skipped
+            except BaseException:
+                if not committed and process.poll() is None:
+                    with contextlib.suppress(OSError):
+                        if process.stdin and not process.stdin.closed:
+                            process.stdin.write("exit\n")
+                            process.stdin.flush()
+                            process.stdin.close()
+                    with contextlib.suppress(Exception):
+                        process.kill()
+                        process.communicate(timeout=5)
+                raise
+            finally:
+                with self._lock:
+                    self._reading = False
+                    self._process = None
 
     def _require_erasable(self, names: list[str]) -> None:
         refused = [

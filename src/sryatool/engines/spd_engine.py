@@ -8,6 +8,7 @@ NV/partition backups and verified FRP/cache/userdata resets.
 import contextlib
 import os
 import re
+from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
 
@@ -52,6 +53,10 @@ class SpdEngine:
     @property
     def writing_enabled(self) -> bool:
         return getattr(self._backend, "writing_enabled", False)
+
+    @property
+    def supports_single_session_wipe(self) -> bool:
+        return getattr(self._backend, "wipe_session", None) is not None
 
     def read_info(self) -> DeviceInfo:
         info = DeviceInfo(mode=DeviceMode.SPD_DOWNLOAD)
@@ -139,7 +144,32 @@ class SpdEngine:
             return BackupResult(False, saved, f"{where}: {str(exc) or type(exc).__name__}")
         return BackupResult(True, saved)
 
+    def wipe_session(
+        self,
+        names: list[str],
+        progress_cb: ProgressCallback,
+        before_erase: Callable[[list[str]], bool] | None = None,
+    ) -> WipeResult:
+        """Single-session SPD wipe (partition_list + commit + erase + blank verify)."""
+        problem = wipe_problem(names, "spd")
+        if problem:
+            return WipeResult(False, [], problem, [])
+        session_fn = getattr(self._backend, "wipe_session", None)
+        if session_fn is None:
+            return self.wipe(names, progress_cb)
+        try:
+            erased, skipped = session_fn(list(names), progress_cb, before_erase=before_erase)
+            if not erased:
+                return WipeResult(False, [], "nothing to erase: no such partition on this phone", skipped)
+            return WipeResult(True, erased, skipped=skipped)
+        except ReadCancelled:
+            raise
+        except Exception as exc:
+            return WipeResult(False, [], f"erasing failed: {str(exc) or type(exc).__name__}")
+
     def wipe(self, names: list[str], progress_cb: ProgressCallback) -> WipeResult:
+        if self.supports_single_session_wipe:
+            return self.wipe_session(names, progress_cb)
         erase_many = getattr(self._backend, "erase_many", None)
         if erase_many is None:
             return wipe_partitions(self._backend, names, progress_cb, "spd")

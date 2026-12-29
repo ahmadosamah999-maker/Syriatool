@@ -32,6 +32,13 @@ import zlib
 from dataclasses import dataclass
 
 from sryatool.core.chips import platforms_of
+from sryatool.core.sparse_image import (
+    SparseImageError,
+    is_sparse_file,
+    parse_sparse_image,
+    verify_sparse_against_raw,
+    verify_sparse_with_slice_reader,
+)
 from sryatool.engines.mtk_engine import ReadCancelled, unsafe_to_wipe
 from sryatool.scatter.parser import is_protected
 from sryatool.ui.strings import tr
@@ -42,6 +49,7 @@ INFO_TIMEOUT = 3 * 60  # mtkclient waits for a device for as long as we let it
 WRITE_TIMEOUT = 6 * 60 * 60
 
 _SPARSE_MAGIC = b"\x3a\xff\x26\xed"
+_SPARSE_FULL_READBACK_LIMIT = 64 * 1024 * 1024  # full dump <= 64 MiB; slice verify above
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _CPU = re.compile(r"CPU:\s*(MT\d+[^\s(]*)")
 _HWCODE = re.compile(r"HW code:\s*(0x[0-9A-Fa-f]+)")
@@ -270,11 +278,12 @@ class MtkBackend:
         return layout
 
     def write_partition(self, name: str, path: str, size: int, progress_cb) -> bool:
-        """Write and verify by read-back; returns True only if both succeeded."""
+        """Write raw or Android sparse image and verify by read-back."""
         layout = self._checked_layout([(name, path, size)])
-        length = os.path.getsize(path)
-        expected = _sha256(path, length)
         partition_size = _size_of(layout, name)
+        sparse = is_sparse_file(path)
+        length = 0 if sparse else os.path.getsize(path)
+        expected = "" if sparse else _sha256(path, length)
 
         progress_cb(name, 0)
         self._mtk(["w", name, _cli_path(path)], WRITE_TIMEOUT)
@@ -282,12 +291,31 @@ class MtkBackend:
         try:
             os.makedirs(self._work_dir, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=self._work_dir) as folder:
-                copy = os.path.join(folder, "readback.bin")
-                self._dump(name, copy, partition_size)
-                actual = _sha256(copy, length)
+                if sparse:
+                    if partition_size <= _SPARSE_FULL_READBACK_LIMIT:
+                        copy = os.path.join(folder, "readback.bin")
+                        self._dump(name, copy, partition_size)
+                        verify_sparse_against_raw(path, copy)
+                    else:
+                        slice_path = os.path.join(folder, "slice.bin")
+
+                        def _read_slice(offset: int, slice_len: int) -> str:
+                            self._dump(
+                                name, slice_path, slice_len,
+                                "--offset", hex(offset), "--length", hex(slice_len),
+                            )
+                            return slice_path
+
+                        verify_sparse_with_slice_reader(path, _read_slice)
+                else:
+                    copy = os.path.join(folder, "readback.bin")
+                    self._dump(name, copy, partition_size)
+                    actual = _sha256(copy, length)
+        except SparseImageError as exc:
+            raise MtkError(f"verification failed: {name} ({exc})") from exc
         except Exception as exc:
             raise MtkError(f"{name} was written but could not be verified: {exc}") from exc
-        if actual != expected:
+        if not sparse and actual != expected:
             raise MtkError(f"verification failed: {name} differs from {path}")
         progress_cb(name, 100)
         return True
@@ -545,14 +573,19 @@ def _check_image(layout: GptLayout, name: str, path: str, size: int) -> None:
             "is this firmware for this device?")
     if not os.path.isfile(path) or not os.path.getsize(path):
         raise MtkError(f"{name}: image is missing or empty")
+    if is_sparse_file(path):
+        try:
+            info = parse_sparse_image(path)
+        except SparseImageError as exc:
+            raise MtkError(f"{name}: invalid Android sparse image ({exc})") from exc
+        if info.unpacked_size > actual:
+            raise MtkError(
+                f"{name}: Android sparse image unpacked size ({info.unpacked_size} bytes) "
+                f"is larger than the partition ({actual} bytes)")
+        return
     # mtk silently truncates an image to the partition size.
     if os.path.getsize(path) > actual:
         raise MtkError(f"{name}: image is larger than the partition")
-    with open(path, "rb") as handle:
-        if handle.read(4) == _SPARSE_MAGIC:
-            raise MtkError(
-                f"{name}: Android sparse images are not supported "
-                "(the write could not be verified)")
 
 
 def _sha256(path: str, length: int) -> str:

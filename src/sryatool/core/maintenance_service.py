@@ -15,7 +15,7 @@ from sryatool.core.wipe_worker import run_wipe
 from sryatool.detect.monitor import Connected, Event
 from sryatool.engines.adb_engine import AdbTask, TaskResult
 from sryatool.engines.mtk_engine import ReadCancelled, wipe_problem
-from sryatool.ui.present import task_result_text, why_locked
+from sryatool.ui.present import task_result_text, why_locked, wipe_result_lines
 from sryatool.ui.strings import tr
 
 WAIT_TIMEOUT = 180  # seconds; mtkclient waits as long for a powered-off phone
@@ -200,6 +200,8 @@ class MaintenanceService:
             problem = self._wait(profile.platform, token, on_line, on_phase, wait_timeout)
             if problem:
                 return failed(problem)
+        if getattr(engine, "supports_single_session_wipe", False):
+            return self._erase_single_session(engine, names, token, on_line, on_progress, on_phase, failed)
         table = {part.name for part in engine.list_partitions()}
         if not token.commit():
             return failed(tr("status_cancelled"))
@@ -215,6 +217,41 @@ class MaintenanceService:
 
         result = run_wipe(engine, names, lambda _name, pct: on_progress(pct), log)
         return MaintenanceResult(result.ok, lines[1:])  # the first says it started
+
+    def _erase_single_session(self, engine, names, token, on_line, on_progress,
+                              on_phase, failed) -> MaintenanceResult:
+        """Run SPD partition discovery, commit, erase and blank verify in ONE session."""
+        lines: list[str] = []
+        found_any = [False]
+
+        def log(line: str) -> None:
+            lines.append(line)
+            on_line(line)
+
+        def before_erase(present: list[str]) -> bool:
+            if not token.commit():
+                raise ReadCancelled("cancelled")
+            if not present:
+                return False
+            found_any[0] = True
+            on_phase("running")
+            log(f"{tr('wipe_started')}: {', '.join(present)}")
+            return True
+
+        def overall(name: str, pct: int) -> None:
+            idx = names.index(name) if name in names else 0
+            on_progress((100 * idx + pct) // max(1, len(names)))
+
+        result = engine.wipe_session(names, overall, before_erase=before_erase)
+        if not found_any[0] and not result.ok:
+            if result.error == "nothing to erase: no such partition on this phone":
+                return failed(f"{tr('wipe_skipped')}: {', '.join(names)}")
+            return failed(result.error or tr("task_failed"))
+        if result.ok and result.erased:
+            on_progress(100)
+        for text in wipe_result_lines(result):
+            log(text)
+        return MaintenanceResult(result.ok, lines[1:] if len(lines) > 1 else lines)
 
     def _commands(self, profile, value, token, on_line, on_progress, on_phase,
                   wait_timeout, failed) -> MaintenanceResult:
