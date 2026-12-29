@@ -149,7 +149,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "wait_mtk": ("قراءة المعالج (هاتف مطفأ)", "Read Info (MTK, phone off)"),
     "battery_info": ("معلومات البطارية", "Battery Info"),
     "reboot_system": ("إعادة تشغيل النظام", "Reboot System"),
-    "reboot_recovery": ("إعادة التشغيل إلى Recovery", "Reboot Recovery (ADB)"),
+    "reboot_recovery": ("إعادة التشغيل إلى Recovery", "Reboot Recovery"),
     "wait_hint": ("البرنامج ينتظر الهاتف (حتى ٣ دقائق)…\n"
                   "١. أطفئ الهاتف وافصل الكابل.\n"
                   "٢. اضغط مطولًا رفع الصوت + خفض الصوت.\n"

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -223,12 +224,12 @@ class MainWindow(QMainWindow):
     def _service_page(self, tools: QWidget, quick: QWidget) -> QWidget:
         """The chosen section: how to connect the phone, then everything it offers."""
         page = QWidget()
-        self._section_title, self._section_hint = QLabel(), QLabel()
-        self._section_title.setObjectName("PageTitle")
+        self._section_hint = QLabel()
         self._section_hint.setWordWrap(True)
         layout = QVBoxLayout(page)
-        layout.addWidget(self._section_title)
         layout.addWidget(self._section_hint)
+        # Hidden rows of buttons must not leave a gap.
+        tools.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         for part, stretch in ((tools, 0), (quick, 1)):
             part.layout().setContentsMargins(0, 0, 0, 0)
             part.layout().setSpacing(8)
@@ -405,7 +406,6 @@ class MainWindow(QMainWindow):
     def choose_chip(self, section: str) -> None:
         """Offer only what works for a phone in this state and in this build."""
         self.chips[section].setChecked(True)
-        self._section_title.setText(tr(f"section_{section}"))
         self._section_hint.setText(tr(f"section_{section}_hint"))
         self.page("device_info").show_section(section)
         self.page("quick_service").choose(section)
