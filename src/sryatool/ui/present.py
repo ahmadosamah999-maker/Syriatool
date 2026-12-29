@@ -14,7 +14,7 @@ MTK_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER)
 SERIAL_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER,
                 DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL,
                 DeviceMode.SAMSUNG_DOWNLOAD)
-BRANDS = ("Samsung", "Xiaomi", "Tecno", "Infinix", "Itel", "Realme")
+BRANDS = ("Samsung", "Xiaomi", "OPPO", "Vivo", "Honor", "Tecno", "Infinix", "Itel", "Realme", "Motorola")
 # Audio, HID, printer, storage, hub, smart card, video, wireless: never a phone
 # we serve unless its ids or another interface say so.
 _PERIPHERAL_CLASSES = frozenset({0x01, 0x03, 0x07, 0x08, 0x09, 0x0B, 0x0E, 0xE0})
@@ -192,6 +192,10 @@ def brand_of(info: DeviceInfo) -> str | None:
     text = f"{info.brand or ''} {info.model or ''}".lower()
     if "redmi" in text or "poco" in text:
         return "Xiaomi"
+    if "huawei" in text:
+        return "Honor"
+    if "moto" in text or "lenovo" in text:
+        return "Motorola"
     return next((brand for brand in BRANDS if brand.lower() in text), None)
 
 
@@ -264,6 +268,24 @@ def is_selectable(partition: Partition) -> bool:
 def is_backup_default(name: str) -> bool:
     """Tick all but the customer's own data: huge, private and usually encrypted."""
     return name.lower() not in ("userdata", "cache")
+
+
+_NV_TOKENS = {
+    "mtk": ("nvram", "nvdata", "protect", "nvcfg", "proinfo", "seccfg"),
+    "spd": ("fixnv", "runtimenv", "prodnv"),
+    "qcom": ("modemst", "fsg", "fsc", "persist", "efs"),
+}
+
+
+def is_nv_identity(name: str, platform: str = "mtk") -> bool:
+    """True for critical network/IMEI/calibration partitions worth one-click safety backup."""
+    base = name.strip().lower()
+    for suffix in ("_a", "_b", "_c"):
+        if base.endswith(suffix):
+            base = base[:-2]
+            break
+    tokens = _NV_TOKENS.get(platform, _NV_TOKENS["mtk"])
+    return any(tok in base for tok in tokens)
 
 
 def size_text(size: int) -> str:

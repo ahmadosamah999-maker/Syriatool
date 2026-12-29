@@ -17,6 +17,8 @@ from sryatool.engines.service_tools import (
 from sryatool.engines.adb_engine import (
     FRP_RESET_COMMANDS,
     READ_BATTERY,
+    REBOOT_DOWNLOAD,
+    REBOOT_EDL,
     REBOOT_RECOVERY,
     REBOOT_SYSTEM,
     AdbTask,
@@ -82,6 +84,8 @@ class DeviceInfoPage(QWidget):
         self.wait_button = _tool("wait_mtk", "chip", self._toggle_wait)
         self.reboot_button = _tool("reboot_system", "power", self.reboot_system)
         self.recovery_button = _tool("reboot_recovery", "restart", self.reboot_recovery)
+        self.reboot_edl_button = _tool("reboot_edl", "usb", lambda: self._run(tr("reboot_edl"), REBOOT_EDL))
+        self.reboot_download_button = _tool("reboot_download", "usb", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
         self.adb_frp_button = _tool("reset_frp_adb", "link", self.reset_frp_adb, danger=True)
         self.open_youtube_button = _tool("open_youtube", "link", lambda: self._run_service_tool(
             tr("open_youtube"), lambda cb: open_youtube_or_chrome(YOUTUBE_URL, self.engines.adb, cb)))
@@ -132,7 +136,8 @@ class DeviceInfoPage(QWidget):
         grid.setSpacing(8)
         tools = (self.read_button, self.mtp_button, self.battery_button,
                  self.wait_button, self.spd_info_button, self.qcom_info_button,
-                 self.reboot_button, self.recovery_button, self.adb_frp_button,
+                 self.reboot_button, self.recovery_button,
+                 self.reboot_edl_button, self.reboot_download_button, self.adb_frp_button,
                  self.open_youtube_button, self.open_chrome_button,
                  self.samsung_adb_button, self.mtk_meta_adb_button,
                  self.mtk_frp_button, self.mtk_format_button, self.spd_frp_button,
@@ -295,7 +300,8 @@ class DeviceInfoPage(QWidget):
     def _update_buttons(self) -> None:
         idle = not self.busy and not self._device_busy
         for button in (self.read_button, self.battery_button, self.reboot_button,
-                       self.recovery_button, self.adb_frp_button,
+                       self.recovery_button, self.reboot_edl_button,
+                       self.reboot_download_button, self.adb_frp_button,
                        self.open_youtube_button, self.open_chrome_button,
                        self.samsung_adb_button, self.mtk_meta_adb_button):
             button.setEnabled(idle)

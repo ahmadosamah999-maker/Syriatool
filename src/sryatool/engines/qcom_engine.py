@@ -16,12 +16,15 @@ from typing import Protocol
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.engines.mtk_engine import (
     BackupResult,
+    FlashResult,
     ProgressCallback,
     ReadCancelled,
     WipeResult,
     phone_partitions,
     wipe_partitions,
 )
+from sryatool.engines.qcom_backend import parse_rawprogram_xml
+from sryatool.scatter.parser import is_protected
 from sryatool.ui.strings import tr
 
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
@@ -125,3 +128,61 @@ class QcomEngine:
     def wipe(self, names: list[str], progress_cb: ProgressCallback) -> WipeResult:
         """Erase allowed Qualcomm partitions (frp/config/cache/userdata+metadata) with blank check."""
         return wipe_partitions(self._backend, names, progress_cb, "qcom")
+
+    def flash_rawprogram(
+        self,
+        xml_path: str,
+        firmware_dir: str,
+        selected_labels: list[str] | None,
+        progress_cb: ProgressCallback,
+    ) -> FlashResult:
+        """Flash non-protected partitions from a Qualcomm rawprogram*.xml with SHA-256 read-back."""
+        written: list[str] = []
+        skipped: list[str] = []
+        if not self.writing_enabled:
+            return FlashResult(False, [], "Qualcomm EDL writing is disabled (read-only mode)")
+        try:
+            with open(xml_path, encoding="utf-8-sig") as handle:
+                items = parse_rawprogram_xml(handle.read())
+        except Exception as exc:
+            return FlashResult(False, [], str(exc) or type(exc).__name__)
+        if not items:
+            return FlashResult(False, [], "rawprogram XML contains no downloadable partitions")
+
+        wanted = {n.lower() for n in selected_labels} if selected_labels is not None else None
+        plan = []
+        for item in items:
+            if wanted is not None and item.label.lower() not in wanted:
+                continue
+            if is_protected(item.label, "qcom"):
+                if item.label not in skipped:
+                    skipped.append(item.label)
+                continue
+            plan.append(item)
+        if not plan:
+            return FlashResult(False, [], "no writable partitions selected", skipped)
+
+        # Pre-validate every image on disk BEFORE touching the device
+        missing = []
+        for item in plan:
+            img = os.path.join(firmware_dir, item.filename)
+            if not os.path.isfile(img) or os.path.getsize(img) == 0:
+                missing.append(f"{item.label}: {item.filename}")
+        if missing:
+            return FlashResult(False, [], "missing firmware images: " + ", ".join(missing), skipped)
+
+        current = ""
+        try:
+            for item in plan:
+                current = item.label
+                img = os.path.join(firmware_dir, item.filename)
+                ok = self._backend.write_partition(item.label, img, progress_cb)
+                if ok is False:
+                    raise RuntimeError(f"write of {item.label} returned failure")
+                written.append(item.label)
+        except ReadCancelled:
+            return FlashResult(False, written, tr("status_cancelled"), skipped)
+        except Exception as exc:
+            where = f"flashing {current} failed" if current else "flashing failed"
+            return FlashResult(False, written, f"{where}: {str(exc) or type(exc).__name__}", skipped)
+        return FlashResult(True, written, None, skipped)

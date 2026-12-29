@@ -2772,6 +2772,3039 @@
         "fastboot_erase_frp",
         "fastboot_unlock_bootloader"
       ]
+    },
+    {
+      "id": "samsung_sm_a165f",
+      "brand": "Samsung",
+      "model": "SM-A165F",
+      "name": "Galaxy A16 4G (Helio G99)",
+      "aliases": [
+        "SM-A165M",
+        "A165F",
+        "A16 4G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": 2,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6789 (Helio G99) بذاكرة UFS. يحتاج DA V6 وملف Preloader مطابق لإصدار BIT.",
+        "notes_en": "MT6789 (Helio G99) UFS. Requires DA V6 and BIT-matched Preloader binary."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": "preloader_a165f.bin"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ]
+    },
+    {
+      "id": "samsung_sm_a225f",
+      "brand": "Samsung",
+      "model": "SM-A225F",
+      "name": "Galaxy A22 4G (Helio G80)",
+      "aliases": [
+        "SM-A225M",
+        "A225F",
+        "A22 4G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6769",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "bit_dependent",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": 5,
+        "secure_boot": true,
+        "notes_ar": "يدعم BROM في BIT 1–5، والإصدارات الأحدث تعمل عبر Preloader/EMI.",
+        "notes_en": "Supports BROM on BIT 1-5; higher BIT builds require Preloader/EMI."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ]
+    },
+    {
+      "id": "samsung_sm_a315f",
+      "brand": "Samsung",
+      "model": "SM-A315F",
+      "name": "Galaxy A31 (Helio P65)",
+      "aliases": [
+        "SM-A315G",
+        "SM-A315N",
+        "A315F",
+        "A31"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "مدعوم عبر BROM وDA V5. احفظ نسخة NV (nvram/nvdata) قبل أي تفليش.",
+        "notes_en": "Supported via BROM and DA V5. Back up NV (nvram/nvdata) before flashing."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ]
+    },
+    {
+      "id": "samsung_sm_a037f",
+      "brand": "Samsung",
+      "model": "SM-A037F",
+      "name": "Galaxy A03s (Helio P35)",
+      "aliases": [
+        "SM-A037M",
+        "SM-A037U",
+        "A037F",
+        "A03s"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "bit_dependent",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": 3,
+        "secure_boot": true,
+        "notes_ar": "BIT 1–3 مفتوح عبر BROM؛ BIT 4+ يحتاج Preloader/EMI مطابق.",
+        "notes_en": "BIT 1-3 open via BROM; BIT 4+ requires matching Preloader/EMI."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ]
+    },
+    {
+      "id": "samsung_sm_a107f",
+      "brand": "Samsung",
+      "model": "SM-A107F",
+      "name": "Galaxy A10s (Helio P22)",
+      "aliases": [
+        "SM-A107M",
+        "A107F",
+        "A10s"
+      ],
+      "platform": "mtk",
+      "soc": "MT6762",
+      "hw_code": "0x0717",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": 8,
+        "secure_boot": true,
+        "notes_ar": "مدعوم بالكامل عبر BROM وDA V5 لجميع عمليات الصيانة والتفليش.",
+        "notes_en": "Fully supported via BROM and DA V5 for all service and flashing operations."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ]
+    },
+    {
+      "id": "samsung_sm_t220",
+      "brand": "Samsung",
+      "model": "SM-T220",
+      "name": "Galaxy Tab A7 Lite (Helio P22T)",
+      "aliases": [
+        "SM-T225",
+        "SM-T225N",
+        "T220",
+        "T225",
+        "Tab A7 Lite"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "bit_dependent",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "تابلت MT6765/MT8768؛ يدعم BROM في BIT 1–4 وPreloader/EMI في الحمايات الأحدث.",
+        "notes_en": "MT6765/MT8768 tablet; supports BROM on BIT 1-4 and Preloader/EMI on newer builds."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ]
+    },
+    {
+      "id": "samsung_sm_a156b",
+      "brand": "Samsung",
+      "model": "SM-A156B",
+      "name": "Galaxy A15 5G (Dimensity 6100+)",
+      "aliases": [
+        "SM-A156E",
+        "SM-A156M",
+        "A156B",
+        "A15 5G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6835",
+      "hw_code": "0x1209",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": 3,
+        "secure_boot": true,
+        "notes_ar": "معالج Dimensity 6100+ (MT6835)؛ يتطلب DA V6 وملف Preloader مطابق.",
+        "notes_en": "Dimensity 6100+ (MT6835); requires DA V6 and matching Preloader."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ]
+    },
+    {
+      "id": "samsung_sm_a015f",
+      "brand": "Samsung",
+      "model": "SM-A015F",
+      "name": "Galaxy A01 (Snapdragon 439)",
+      "aliases": [
+        "SM-A015G",
+        "SM-A015M",
+        "A015F",
+        "A01"
+      ],
+      "platform": "qcom",
+      "soc": "SDM439",
+      "hw_code": "0x000bf0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": 5,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 439 بذاكرة eMMC. مدعوم في EDL 9008 عبر نقاط Test Point.",
+        "notes_en": "Snapdragon 439 eMMC. Supported in EDL 9008 via Test Point."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_sdm439_a015f.mbn"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "samsung_sm_m015g",
+      "brand": "Samsung",
+      "model": "SM-M015G",
+      "name": "Galaxy M01 (Snapdragon 439)",
+      "aliases": [
+        "SM-M015F",
+        "M015G",
+        "M01"
+      ],
+      "platform": "qcom",
+      "soc": "SDM439",
+      "hw_code": "0x000bf0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 439؛ احفظ نسخة EFS (modemst1/2 وfsg) قبل أي مسح.",
+        "notes_en": "Snapdragon 439; back up EFS (modemst1/2, fsg) before erasing."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_sdm439_m015g.mbn"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "samsung_sm_m115f",
+      "brand": "Samsung",
+      "model": "SM-M115F",
+      "name": "Galaxy M11 (Snapdragon 450)",
+      "aliases": [
+        "SM-M115M",
+        "M115F",
+        "M11"
+      ],
+      "platform": "qcom",
+      "soc": "SDM450",
+      "hw_code": "0x0009a0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 450 بذاكرة eMMC؛ مدعوم بالكامل عبر EDL 9008.",
+        "notes_en": "Snapdragon 450 eMMC; fully supported via EDL 9008."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_8953_m115f.mbn"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_redmi_13",
+      "brand": "Xiaomi",
+      "model": "2404ARN45A",
+      "name": "Redmi 13 / Poco M6 4G (moon)",
+      "aliases": [
+        "moon",
+        "Redmi 13",
+        "Poco M6",
+        "24049RN28L"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G91 Ultra بحماية HyperOS؛ يتصل عبر Preloader/EMI مع DA حديث.",
+        "notes_en": "Helio G91 Ultra with HyperOS security; connects via Preloader/EMI with updated DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_redmi_14c",
+      "brand": "Xiaomi",
+      "model": "2411DRN47G",
+      "name": "Redmi 14C / Poco C75 (lake)",
+      "aliases": [
+        "lake",
+        "Redmi 14C",
+        "Poco C75",
+        "2410FPCC5G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G81 Ultra؛ يستخدم Preloader/EMI مع DA V5/V6 محدث.",
+        "notes_en": "Helio G81 Ultra; uses Preloader/EMI with updated DA V5/V6."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_redmi_a3x",
+      "brand": "Xiaomi",
+      "model": "24048RN6CG",
+      "name": "Redmi A3x (klein / Unisoc T603)",
+      "aliases": [
+        "klein",
+        "Redmi A3x",
+        "24048RN6CI"
+      ],
+      "platform": "spd",
+      "soc": "T603",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T603؛ استخرج FDL1/FDL2 من فلاشة .pac الرسمية وعنوان FDL1=0x65000800.",
+        "notes_en": "Unisoc T603; extract FDL1/FDL2 from official .pac with FDL1=0x65000800."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) أو (خفض الصوت) ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Down (or Volume Down), then plug USB.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_note_9",
+      "brand": "Xiaomi",
+      "model": "M2003J15SG",
+      "name": "Redmi Note 9 (merlin / Helio G85)",
+      "aliases": [
+        "merlin",
+        "merlinnfc",
+        "Note 9",
+        "M2003J15SS"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "مدعوم بالكامل عبر BROM Exploit. انسخ nvram/nvdata/proinfo قبل أي تعديل.",
+        "notes_en": "Fully supported via BROM exploit. Back up nvram/nvdata/proinfo first."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_note_9s_pro",
+      "brand": "Xiaomi",
+      "model": "M2003J6A1G",
+      "name": "Redmi Note 9S / 9 Pro (curtana / joyeuse)",
+      "aliases": [
+        "curtana",
+        "joyeuse",
+        "excalibur",
+        "Note 9S",
+        "Note 9 Pro",
+        "M2003J6B2G"
+      ],
+      "platform": "qcom",
+      "soc": "SM7125",
+      "hw_code": "0x001360e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 720G (SM7125) بذاكرة UFS. يحتاج Firehose مطابق لـ PK_HASH شاومي.",
+        "notes_en": "Snapdragon 720G (SM7125) UFS. Requires Xiaomi PK_HASH-matched Firehose."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm7125_curtana.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "xiaomi_note_11_pro_4g",
+      "brand": "Xiaomi",
+      "model": "2201116TG",
+      "name": "Redmi Note 11 Pro 4G (viva / vida)",
+      "aliases": [
+        "viva",
+        "vida",
+        "Note 11 Pro 4G",
+        "2201116TI"
+      ],
+      "platform": "mtk",
+      "soc": "MT6781",
+      "hw_code": "0x1066",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G96 (MT6781) بذاكرة UFS؛ يعمل بـ DA V5/V6 وPreloader.",
+        "notes_en": "Helio G96 (MT6781) UFS; uses DA V5/V6 and Preloader."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_note_12_pro_5g",
+      "brand": "Xiaomi",
+      "model": "22101316G",
+      "name": "Redmi Note 12 Pro 5G (ruby / Dimensity 1080)",
+      "aliases": [
+        "ruby",
+        "rubypro",
+        "Note 12 Pro 5G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6877",
+      "hw_code": "0x0959",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Dimensity 1080 (MT6877) بحماية HyperOS/MIUI DA V6.",
+        "notes_en": "Dimensity 1080 (MT6877) with HyperOS/MIUI DA V6 security."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_note_13_5g",
+      "brand": "Xiaomi",
+      "model": "2312DRAABG",
+      "name": "Redmi Note 13 5G (gold / Dimensity 6080)",
+      "aliases": [
+        "gold",
+        "iron",
+        "Note 13 5G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6833",
+      "hw_code": "0x0989",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Dimensity 6080 (MT6833) بحماية DA V6 وPreloader.",
+        "notes_en": "Dimensity 6080 (MT6833) with DA V6 and Preloader security."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_poco_m5",
+      "brand": "Xiaomi",
+      "model": "22071219CG",
+      "name": "Poco M5 (rock / Helio G99)",
+      "aliases": [
+        "rock",
+        "Poco M5",
+        "22071219CI"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G99 (MT6789)؛ يعمل عبر DA V6 وبروتوكول Preloader.",
+        "notes_en": "Helio G99 (MT6789); uses DA V6 and Preloader protocol."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "xiaomi_redmi_9t",
+      "brand": "Xiaomi",
+      "model": "M2010J19SG",
+      "name": "Redmi 9T (lime / SD662)",
+      "aliases": [
+        "lime",
+        "lemon",
+        "Redmi 9T",
+        "M2010J19SY"
+      ],
+      "platform": "qcom",
+      "soc": "SM6115",
+      "hw_code": "0x0014d0e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 662 (SM6115)؛ يدعم Firehose No-Auth في وضع EDL 9008.",
+        "notes_en": "Snapdragon 662 (SM6115); supports No-Auth Firehose in EDL 9008."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6115_lime.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "xiaomi_poco_m3",
+      "brand": "Xiaomi",
+      "model": "M2010J19CG",
+      "name": "Poco M3 (citrus / SD662)",
+      "aliases": [
+        "citrus",
+        "Poco M3",
+        "M2010J19CI"
+      ],
+      "platform": "qcom",
+      "soc": "SM6115",
+      "hw_code": "0x0014d0e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 662 بذاكرة UFS؛ مدعوم عبر Firehose No-Auth.",
+        "notes_en": "Snapdragon 662 UFS; supported via No-Auth Firehose."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6115_citrus.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "oppo_a15",
+      "brand": "OPPO",
+      "model": "CPH2185",
+      "name": "OPPO A15 / A15s (Helio P35)",
+      "aliases": [
+        "CPH2185",
+        "CPH2179",
+        "A15",
+        "A15s"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "مدعوم بالكامل عبر BROM وDA V5. احفظ نسخة nvram/nvdata قبل التفليش.",
+        "notes_en": "Fully supported via BROM and DA V5. Back up nvram/nvdata first."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a16",
+      "brand": "OPPO",
+      "model": "CPH2269",
+      "name": "OPPO A16 / A16k / A16s (Helio G35)",
+      "aliases": [
+        "CPH2269",
+        "CPH2349",
+        "CPH2271",
+        "A16",
+        "A16k",
+        "A16s"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G35؛ مدعوم في وضع BROM/Preloader لقراءة المعلومات وإزالة FRP والفورمات.",
+        "notes_en": "Helio G35; supported in BROM/Preloader for info, FRP reset and format."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a17",
+      "brand": "OPPO",
+      "model": "CPH2477",
+      "name": "OPPO A17 / A17k (Helio G35)",
+      "aliases": [
+        "CPH2477",
+        "CPH2471",
+        "A17",
+        "A17k"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "حماية ColorOS 12/13؛ يتصل عبر Preloader/EMI مع DA V5 حديث.",
+        "notes_en": "ColorOS 12/13 security; connects via Preloader/EMI with updated DA V5."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a18",
+      "brand": "OPPO",
+      "model": "CPH2591",
+      "name": "OPPO A18 (Helio G85)",
+      "aliases": [
+        "CPH2591",
+        "A18"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "حماية ColorOS الحديثة؛ استخدم وضع Preloader/EMI وتجنب تعديل preloader.",
+        "notes_en": "Modern ColorOS security; use Preloader/EMI and never touch preloader."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a38",
+      "brand": "OPPO",
+      "model": "CPH2579",
+      "name": "OPPO A38 (Helio G85)",
+      "aliases": [
+        "CPH2579",
+        "A38"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G85 بحماية ColorOS؛ يعمل عبر Preloader/EMI.",
+        "notes_en": "Helio G85 with ColorOS security; connects via Preloader/EMI."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a54",
+      "brand": "OPPO",
+      "model": "CPH2239",
+      "name": "OPPO A54 (Helio P35)",
+      "aliases": [
+        "CPH2239",
+        "A54"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "مدعوم عبر BROM وPreloader مع DA V5.",
+        "notes_en": "Supported via BROM and Preloader with DA V5."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a55",
+      "brand": "OPPO",
+      "model": "CPH2325",
+      "name": "OPPO A55 (Helio G35)",
+      "aliases": [
+        "CPH2325",
+        "A55"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "مدعوم عبر BROM وPreloader مع DA V5.",
+        "notes_en": "Supported via BROM and Preloader with DA V5."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a57_4g",
+      "brand": "OPPO",
+      "model": "CPH2387",
+      "name": "OPPO A57 4G / A57s (Helio G35)",
+      "aliases": [
+        "CPH2387",
+        "CPH2385",
+        "A57",
+        "A57s"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "يتصل عبر Preloader/EMI مع DA V5 محدث.",
+        "notes_en": "Connects via Preloader/EMI with updated DA V5."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a58_4g",
+      "brand": "OPPO",
+      "model": "CPH2577",
+      "name": "OPPO A58 4G (Helio G85)",
+      "aliases": [
+        "CPH2577",
+        "A58 4G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G85 بحماية ColorOS 13/14؛ استخدم وضع Preloader/EMI.",
+        "notes_en": "Helio G85 with ColorOS 13/14; use Preloader/EMI."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "oppo_a78_4g",
+      "brand": "OPPO",
+      "model": "CPH2565",
+      "name": "OPPO A78 4G (Snapdragon 680)",
+      "aliases": [
+        "CPH2565",
+        "A78 4G"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بذاكرة UFS؛ يتطلب Firehose مخصّص لـ OPPO مطابق لـ PK_HASH.",
+        "notes_en": "Snapdragon 680 UFS; requires OPPO PK_HASH-matched Firehose."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_oppo.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "oppo_a74_a95",
+      "brand": "OPPO",
+      "model": "CPH2219",
+      "name": "OPPO A74 / A95 (Snapdragon 662)",
+      "aliases": [
+        "CPH2219",
+        "CPH2365",
+        "A74",
+        "A95"
+      ],
+      "platform": "qcom",
+      "soc": "SM6115",
+      "hw_code": "0x0014d0e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 662 بذاكرة UFS؛ انسخ modemst1/2 وpersist قبل الصيانة.",
+        "notes_en": "Snapdragon 662 UFS; back up modemst1/2 and persist before servicing."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6115_oppo.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "oppo_reno_7_8_4g",
+      "brand": "OPPO",
+      "model": "CPH2363",
+      "name": "OPPO Reno 7 / Reno 8 4G (SD680)",
+      "aliases": [
+        "CPH2363",
+        "CPH2457",
+        "Reno 7 4G",
+        "Reno 8 4G"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بحماية OPPO VIP Firehose؛ طابق HWID وPK_HASH في الإعدادات.",
+        "notes_en": "Snapdragon 680 with OPPO VIP Firehose; match HWID & PK_HASH in Settings."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_reno.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "vivo_y11",
+      "brand": "Vivo",
+      "model": "V1930",
+      "name": "Vivo Y11 (Snapdragon 439)",
+      "aliases": [
+        "V1930",
+        "1906",
+        "Y11"
+      ],
+      "platform": "qcom",
+      "soc": "SDM439",
+      "hw_code": "0x000bf0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 439 بذاكرة eMMC؛ مدعوم في EDL 9008 عبر نقاط Test Point.",
+        "notes_en": "Snapdragon 439 eMMC; supported in EDL 9008 via Test Point."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_sdm439_vivo.mbn"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "vivo_y12_y12s",
+      "brand": "Vivo",
+      "model": "V2026",
+      "name": "Vivo Y12 / Y12s / Y15 (Helio P22/P35)",
+      "aliases": [
+        "V2026",
+        "1904",
+        "1901",
+        "Y12",
+        "Y12s",
+        "Y15"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "مدعوم عبر BROM وDA V5 لقراءة المعلومات وإزالة FRP والفورمات.",
+        "notes_en": "Supported via BROM and DA V5 for info, FRP reset and format."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "vivo_y15s",
+      "brand": "Vivo",
+      "model": "V2120",
+      "name": "Vivo Y15s / Y15a (Helio P35)",
+      "aliases": [
+        "V2120",
+        "V2134",
+        "Y15s",
+        "Y15a"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "حماية Vivo الحديثة تغلق BROM على التحديثات الأخيرة؛ استخدم Preloader/EMI.",
+        "notes_en": "Recent Vivo security locks BROM on newer builds; use Preloader/EMI."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "vivo_y16",
+      "brand": "Vivo",
+      "model": "V2204",
+      "name": "Vivo Y16 (Helio P35)",
+      "aliases": [
+        "V2204",
+        "V2214",
+        "Y16"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "يعمل عبر Preloader/EMI مع DA متوافق لـ Vivo.",
+        "notes_en": "Connects via Preloader/EMI with Vivo-compatible DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "vivo_y17s",
+      "brand": "Vivo",
+      "model": "V2310",
+      "name": "Vivo Y17s (Helio G85)",
+      "aliases": [
+        "V2310",
+        "Y17s"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G85 بحماية FuntouchOS 13/14؛ استخدم وضع Preloader/EMI.",
+        "notes_en": "Helio G85 with FuntouchOS 13/14; use Preloader/EMI."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "vivo_y20",
+      "brand": "Vivo",
+      "model": "V2027",
+      "name": "Vivo Y20 / Y20i / Y20s (Snapdragon 460)",
+      "aliases": [
+        "V2027",
+        "V2029",
+        "Y20",
+        "Y20i",
+        "Y20s"
+      ],
+      "platform": "qcom",
+      "soc": "SM4250",
+      "hw_code": "0x0014c0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 460 (SM4250)؛ يدعم Firehose في وضع EDL 9008.",
+        "notes_en": "Snapdragon 460 (SM4250); supported via Firehose in EDL 9008."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_firehose_ddr_sm4250_vivo.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "vivo_y21",
+      "brand": "Vivo",
+      "model": "V2111",
+      "name": "Vivo Y21 / Y21s (Helio P35 / G80)",
+      "aliases": [
+        "V2111",
+        "V2110",
+        "Y21",
+        "Y21s"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "حماية Vivo Preloader Auth؛ تأكد من اختيار DA/Preloader المطابق.",
+        "notes_en": "Vivo Preloader Auth; ensure matching DA/Preloader binary."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "vivo_y22",
+      "brand": "Vivo",
+      "model": "V2207",
+      "name": "Vivo Y22 (Helio G85)",
+      "aliases": [
+        "V2207",
+        "Y22"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G85؛ يعمل عبر وضع Preloader/EMI.",
+        "notes_en": "Helio G85; connects via Preloader/EMI mode."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "vivo_y35",
+      "brand": "Vivo",
+      "model": "V2205",
+      "name": "Vivo Y35 (Snapdragon 680)",
+      "aliases": [
+        "V2205",
+        "Y35"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بذاكرة UFS؛ يحتاج Firehose Vivo مطابق لـ PK_HASH.",
+        "notes_en": "Snapdragon 680 UFS; requires Vivo PK_HASH-matched Firehose."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_vivo.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "vivo_y36",
+      "brand": "Vivo",
+      "model": "V2247",
+      "name": "Vivo Y36 4G (Snapdragon 680)",
+      "aliases": [
+        "V2247",
+        "Y36"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بذاكرة UFS؛ احفظ نسخة EFS (modemst1/2) قبل الصيانة.",
+        "notes_en": "Snapdragon 680 UFS; back up EFS (modemst1/2) before servicing."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_y36.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "vivo_v25e",
+      "brand": "Vivo",
+      "model": "V2201",
+      "name": "Vivo V25e (Helio G99)",
+      "aliases": [
+        "V2201",
+        "V25e"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G99 (MT6789) بحماية DA V6 وذاكرة UFS.",
+        "notes_en": "Helio G99 (MT6789) UFS with DA V6 protection."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x5",
+      "brand": "Honor",
+      "model": "VNA-LX2",
+      "name": "Honor X5 (Helio G25)",
+      "aliases": [
+        "VNA-LX2",
+        "VNA-LX3",
+        "Honor X5"
+      ],
+      "platform": "mtk",
+      "soc": "MT6762",
+      "hw_code": "0x0717",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج MediaTek Helio G25؛ مدعوم في وضع BROM/Preloader عبر mtkclient.",
+        "notes_en": "MediaTek Helio G25; supported in BROM/Preloader via mtkclient."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x5_plus",
+      "brand": "Honor",
+      "model": "WOD-LX1",
+      "name": "Honor X5 Plus (Helio G36)",
+      "aliases": [
+        "WOD-LX1",
+        "WOD-LX2",
+        "WOD-LX3",
+        "Honor X5 Plus"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G36؛ يعمل بوضع Preloader/EMI مع DA V5/V6 متوافق لـ Honor.",
+        "notes_en": "Helio G36; connects via Preloader/EMI with Honor-compatible DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x6",
+      "brand": "Honor",
+      "model": "VNE-LX1",
+      "name": "Honor X6 (Helio G25)",
+      "aliases": [
+        "VNE-LX1",
+        "VNE-LX2",
+        "VNE-LX3",
+        "Honor X6"
+      ],
+      "platform": "mtk",
+      "soc": "MT6762",
+      "hw_code": "0x0717",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G25؛ في التحديثات الأخيرة يتطلب Preloader/EMI أو Test Point.",
+        "notes_en": "Helio G25; recent patches require Preloader/EMI or Test Point."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x6a",
+      "brand": "Honor",
+      "model": "WDY-LX1",
+      "name": "Honor X6a (Helio G36)",
+      "aliases": [
+        "WDY-LX1",
+        "WDY-LX2",
+        "WDY-LX3",
+        "Honor X6a"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G36؛ يتطلب Preloader/EMI وDA متوافق لـ Honor.",
+        "notes_en": "Helio G36; requires Preloader/EMI and Honor-compatible DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x6b",
+      "brand": "Honor",
+      "model": "JDY-LX1",
+      "name": "Honor X6b (Helio G85)",
+      "aliases": [
+        "JDY-LX1",
+        "JDY-LX2",
+        "Honor X6b"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G85 بحماية MagicOS 8؛ يحتاج DA متوافق لـ Honor أو Preloader Auth.",
+        "notes_en": "Helio G85 with MagicOS 8; requires Honor-compatible DA or Preloader Auth."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x7a",
+      "brand": "Honor",
+      "model": "RKY-LX1",
+      "name": "Honor X7a (Helio G37)",
+      "aliases": [
+        "RKY-LX1",
+        "RKY-LX2",
+        "RKY-LX3",
+        "Honor X7a"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G37؛ مدعوم عبر Preloader/EMI وDA مخصص لـ Honor.",
+        "notes_en": "Helio G37; supported via Preloader/EMI with Honor DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x8a",
+      "brand": "Honor",
+      "model": "CRT-LX1",
+      "name": "Honor X8a (Helio G88)",
+      "aliases": [
+        "CRT-LX1",
+        "CRT-LX2",
+        "CRT-LX3",
+        "Honor X8a"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G88؛ يتطلب اتصال Preloader/EMI أو Test Point مع DA متوافق.",
+        "notes_en": "Helio G88; requires Preloader/EMI or Test Point with compatible DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "honor_x7b",
+      "brand": "Honor",
+      "model": "CLK-LX1",
+      "name": "Honor X7b (Snapdragon 680)",
+      "aliases": [
+        "CLK-LX1",
+        "CLK-LX2",
+        "CLK-LX3",
+        "Honor X7b"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بذاكرة UFS؛ يحتاج Firehose مخصّص لـ Honor مطابق لـ PK_HASH في EDL 9008.",
+        "notes_en": "Snapdragon 680 UFS; requires Honor PK_HASH-matched Firehose in EDL 9008."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_honor.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "honor_x8b",
+      "brand": "Honor",
+      "model": "LLY-LX1",
+      "name": "Honor X8b (Snapdragon 680)",
+      "aliases": [
+        "LLY-LX1",
+        "LLY-LX2",
+        "LLY-LX3",
+        "Honor X8b"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 680 بحماية Honor EDL Auth؛ طابق HWID وPK_HASH قبل التنفيذ.",
+        "notes_en": "Snapdragon 680 with Honor EDL Auth; verify HWID & PK_HASH before servicing."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_lly.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "honor_x9b",
+      "brand": "Honor",
+      "model": "ALI-NX1",
+      "name": "Honor X9b / Magic6 Lite (SD6 Gen 1)",
+      "aliases": [
+        "ALI-NX1",
+        "ALI-N29",
+        "Honor X9b",
+        "Magic6 Lite"
+      ],
+      "platform": "qcom",
+      "soc": "SM6450",
+      "hw_code": "0x001f00e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 6 Gen 1 (SM6450)؛ يتطلب Firehose Honor متوافق أو خدمة السيرفر.",
+        "notes_en": "Snapdragon 6 Gen 1 (SM6450); requires compatible Honor Firehose or server auth."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6450_honor.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "tecno_spark_30c",
+      "brand": "Tecno",
+      "model": "KL5",
+      "name": "Tecno Spark 30C (Helio G81)",
+      "aliases": [
+        "KL5",
+        "KL5n",
+        "Spark 30C"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "حماية Transsion 2024/2025؛ يتطلب DA V6 موقّع لـ Transsion.",
+        "notes_en": "Transsion 2024/2025 security; requires signed Transsion DA V6."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "tecno_spark_20_pro",
+      "brand": "Tecno",
+      "model": "KJ6",
+      "name": "Tecno Spark 20 Pro (Helio G99)",
+      "aliases": [
+        "KJ6",
+        "Spark 20 Pro"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G99 بذاكرة UFS وحماية Transsion DA V6.",
+        "notes_en": "Helio G99 UFS with Transsion DA V6 security."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "tecno_camon_30",
+      "brand": "Tecno",
+      "model": "CL6",
+      "name": "Tecno Camon 30 4G (Helio G99 Ultimate)",
+      "aliases": [
+        "CL6",
+        "CL6k",
+        "Camon 30"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6789 بحماية Transsion DA V6 وذاكرة UFS.",
+        "notes_en": "MT6789 UFS with Transsion DA V6 security."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "tecno_pop_7",
+      "brand": "Tecno",
+      "model": "BF6",
+      "name": "Tecno Pop 7 (Unisoc SC9863A1)",
+      "aliases": [
+        "BF6",
+        "Pop 7"
+      ],
+      "platform": "spd",
+      "soc": "SC9863A1",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج SC9863A1؛ استخرج FDL1/FDL2 من فلاشة BF6 الرسمية (.pac).",
+        "notes_en": "SC9863A1 SoC; extract FDL1/FDL2 from official BF6 .pac firmware."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل لوضع SPD Diag.",
+      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB for SPD Download mode.",
+      "loader": {
+        "fdl1_addr": "0x5000",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "tecno_pova_6",
+      "brand": "Tecno",
+      "model": "LI7",
+      "name": "Tecno Pova 6 / 6 Pro (Helio G99)",
+      "aliases": [
+        "LI7",
+        "LI9",
+        "Pova 6"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G99 بذاكرة UFS؛ يحتاج DA V6 مخصص لـ Transsion.",
+        "notes_en": "Helio G99 UFS; requires Transsion DA V6."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "infinix_hot_40",
+      "brand": "Infinix",
+      "model": "X6836",
+      "name": "Infinix Hot 40 (Helio G88)",
+      "aliases": [
+        "X6836",
+        "Hot 40"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "حماية Transsion Anti-Crack؛ يحتاج DA V5/V6 مخصص لـ Transsion.",
+        "notes_en": "Transsion Anti-Crack; requires Transsion DA V5/V6."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "infinix_hot_40_pro",
+      "brand": "Infinix",
+      "model": "X6837",
+      "name": "Infinix Hot 40 Pro (Helio G99)",
+      "aliases": [
+        "X6837",
+        "Hot 40 Pro"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G99 بذاكرة UFS وحماية Transsion DA V6.",
+        "notes_en": "Helio G99 UFS with Transsion DA V6."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "infinix_hot_50i",
+      "brand": "Infinix",
+      "model": "X6531",
+      "name": "Infinix Hot 50i (Helio G81)",
+      "aliases": [
+        "X6531",
+        "X6531B",
+        "Hot 50i"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G81 بحماية Transsion 2024+؛ استخدم DA V6 محدث.",
+        "notes_en": "Helio G81 with Transsion 2024+ security; use updated DA V6."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "infinix_smart_9",
+      "brand": "Infinix",
+      "model": "X6532",
+      "name": "Infinix Smart 9 (Helio G81)",
+      "aliases": [
+        "X6532",
+        "Smart 9"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G81؛ يتطلب Preloader/EMI وDA مخصص لـ Transsion.",
+        "notes_en": "Helio G81; requires Preloader/EMI and Transsion DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "infinix_note_40",
+      "brand": "Infinix",
+      "model": "X6853",
+      "name": "Infinix Note 40 (Helio G99 Ultimate)",
+      "aliases": [
+        "X6853",
+        "X6850",
+        "Note 40",
+        "Note 40 Pro"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6789 بذاكرة UFS وحماية Transsion DA V6.",
+        "notes_en": "MT6789 UFS with Transsion DA V6 protection."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "itel_a50",
+      "brand": "Itel",
+      "model": "A667L",
+      "name": "Itel A50 (Unisoc T603)",
+      "aliases": [
+        "A667L",
+        "A667LP",
+        "Itel A50",
+        "A50"
+      ],
+      "platform": "spd",
+      "soc": "T603",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T603؛ نفس عناوين Itel A70 (0x65000800 / 0x9efffe00) مع FDL رسمي.",
+        "notes_en": "Unisoc T603; same load addresses as Itel A70 (0x65000800 / 0x9efffe00)."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل لوضع SPD Diag.",
+      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB for SPD Download mode.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "itel_a80",
+      "brand": "Itel",
+      "model": "A671L",
+      "name": "Itel A80 (Unisoc T603)",
+      "aliases": [
+        "A671L",
+        "Itel A80",
+        "A80"
+      ],
+      "platform": "spd",
+      "soc": "T603",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T603؛ استخرج FDL1/FDL2 من فلاشة A671L الرسمية.",
+        "notes_en": "Unisoc T603; extract FDL1/FDL2 from official A671L firmware."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل لوضع SPD Diag.",
+      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB for SPD Download mode.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "itel_p65",
+      "brand": "Itel",
+      "model": "P671N",
+      "name": "Itel P65 (Unisoc T615)",
+      "aliases": [
+        "P671N",
+        "Itel P65",
+        "P65"
+      ],
+      "platform": "spd",
+      "soc": "T615",
+      "hw_code": null,
+      "storage": "UFS",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T615؛ انسخ أقسام NV (l_fixnv1/2) قبل مسح البيانات.",
+        "notes_en": "Unisoc T615; back up NV partitions (l_fixnv1/2) before wiping data."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل لوضع SPD Diag.",
+      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB for SPD Download mode.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "itel_s24",
+      "brand": "Itel",
+      "model": "S666LN",
+      "name": "Itel S24 (Helio G91 Ultra)",
+      "aliases": [
+        "S666LN",
+        "Itel S24",
+        "S24"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G91 Ultra؛ يعمل بوضع Preloader/EMI مع DA مخصص لـ Transsion.",
+        "notes_en": "Helio G91 Ultra; uses Preloader/EMI with Transsion DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "realme_c61",
+      "brand": "Realme",
+      "model": "RMX3930",
+      "name": "Realme C61 (Unisoc T612)",
+      "aliases": [
+        "RMX3930",
+        "RMX3933",
+        "C61"
+      ],
+      "platform": "spd",
+      "soc": "T612",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T612 بحماية Realme Secure Boot؛ استخدم FDL1/FDL2 موقّعين.",
+        "notes_en": "Unisoc T612 with Realme Secure Boot; use signed FDL1/FDL2."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) أو (خفض الصوت) ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Down (or Volume Down), then plug USB.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "realme_c63",
+      "brand": "Realme",
+      "model": "RMX3939",
+      "name": "Realme C63 (Unisoc T612)",
+      "aliases": [
+        "RMX3939",
+        "C63"
+      ],
+      "platform": "spd",
+      "soc": "T612",
+      "hw_code": null,
+      "storage": "UFS",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T612 بذاكرة UFS؛ احفظ نسخة NV قبل مسح FRP أو البيانات.",
+        "notes_en": "Unisoc T612 UFS; back up NV before erasing FRP or data."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) أو (خفض الصوت) ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Down (or Volume Down), then plug USB.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "realme_c65",
+      "brand": "Realme",
+      "model": "RMX3910",
+      "name": "Realme C65 (Helio G85)",
+      "aliases": [
+        "RMX3910",
+        "C65"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G85 بحماية Realme UI؛ يتطلب Preloader/EMI وDA متوافق.",
+        "notes_en": "Helio G85 with Realme UI; requires Preloader/EMI and compatible DA."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ]
+    },
+    {
+      "id": "realme_c67",
+      "brand": "Realme",
+      "model": "RMX3890",
+      "name": "Realme C67 4G (Snapdragon 685)",
+      "aliases": [
+        "RMX3890",
+        "C67 4G",
+        "C67"
+      ],
+      "platform": "qcom",
+      "soc": "SM6225",
+      "hw_code": "0x001b80e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_vip_auth",
+        "auth_mode": "firehose_vip_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 685 بذاكرة UFS؛ يحتاج Firehose Realme مطابق لـ PK_HASH.",
+        "notes_en": "Snapdragon 685 UFS; requires Realme PK_HASH-matched Firehose."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6225_rmx3890.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ]
+    },
+    {
+      "id": "moto_e13",
+      "brand": "Motorola",
+      "model": "XT2345-2",
+      "name": "Moto E13 (Unisoc T606)",
+      "aliases": [
+        "XT2345-2",
+        "XT2345-3",
+        "Moto E13",
+        "sabahl"
+      ],
+      "platform": "spd",
+      "soc": "T606",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T606؛ يدعم SPD Download بعناوين 0x65000800 / 0x9efffe00 وFastboot erase config.",
+        "notes_en": "Unisoc T606; supports SPD Download (0x65000800 / 0x9efffe00) and Fastboot erase config."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل لوضع SPD Diag.",
+      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB for SPD Download mode.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_config",
+        "fastboot_erase_frp"
+      ]
+    },
+    {
+      "id": "moto_e20",
+      "brand": "Motorola",
+      "model": "XT2155-1",
+      "name": "Moto E20 (Unisoc T606)",
+      "aliases": [
+        "XT2155-1",
+        "XT2155-3",
+        "Moto E20",
+        "aruba"
+      ],
+      "platform": "spd",
+      "soc": "T606",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T606؛ انسخ أقسام NV قبل مسح FRP/البيانات.",
+        "notes_en": "Unisoc T606; back up NV partitions before erasing FRP/data."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل لوضع SPD Diag.",
+      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB for SPD Download mode.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_config"
+      ]
+    },
+    {
+      "id": "moto_e32",
+      "brand": "Motorola",
+      "model": "XT2227-1",
+      "name": "Moto E32 (Unisoc T606)",
+      "aliases": [
+        "XT2227-1",
+        "XT2227-2",
+        "Moto E32"
+      ],
+      "platform": "spd",
+      "soc": "T606",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Unisoc T606؛ يعمل في جلسة spd_dump واحدة مع FDL موقّع لموتورولا.",
+        "notes_en": "Unisoc T606; runs in single-session spd_dump with Motorola signed FDL."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل لوضع SPD Diag.",
+      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB for SPD Download mode.",
+      "loader": {
+        "fdl1_addr": "0x65000800",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_config"
+      ]
+    },
+    {
+      "id": "moto_g22",
+      "brand": "Motorola",
+      "model": "XT2231-2",
+      "name": "Moto G22 (Helio G37)",
+      "aliases": [
+        "XT2231-2",
+        "XT2231-1",
+        "Moto G22",
+        "hawaiip"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G37؛ مدعوم عبر BROM وDA V5 وFastboot erase config.",
+        "notes_en": "Helio G37; supported via BROM/DA V5 and Fastboot erase config."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "adb_frp_reset",
+        "fastboot_erase_config"
+      ]
+    },
+    {
+      "id": "moto_g31",
+      "brand": "Motorola",
+      "model": "XT2173-3",
+      "name": "Moto G31 (Helio G85)",
+      "aliases": [
+        "XT2173-3",
+        "XT2173-2",
+        "Moto G31",
+        "cofud"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Helio G85؛ مدعوم عبر BROM وDA V5 وFastboot erase config.",
+        "notes_en": "Helio G85; supported via BROM/DA V5 and Fastboot erase config."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "adb_frp_reset",
+        "fastboot_erase_config"
+      ]
     }
   ]
 }

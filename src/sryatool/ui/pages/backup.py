@@ -25,6 +25,7 @@ from sryatool.ui.present import (
     backup_result_lines,
     describe_event,
     is_backup_default,
+    is_nv_identity,
     size_text,
 )
 from sryatool.ui.strings import tr
@@ -66,6 +67,9 @@ class BackupPage(QWidget):
         self.all_button.clicked.connect(lambda: self._set_checks(lambda _name: True))
         self.default_button = QPushButton(tr("select_default"))
         self.default_button.clicked.connect(lambda: self._set_checks(is_backup_default))
+        self.nv_button = QPushButton(tr("select_nv"))
+        self.nv_button.clicked.connect(
+            lambda: self._set_checks(lambda name: is_nv_identity(name, self._platform)))
         self.none_button = QPushButton(tr("select_none"))
         self.none_button.clicked.connect(lambda: self._set_checks(lambda _name: False))
         self.total = QLabel()
@@ -90,7 +94,7 @@ class BackupPage(QWidget):
         self._reset_banner()
 
         selection = QHBoxLayout()
-        for widget in (self.all_button, self.default_button, self.none_button):
+        for widget in (self.all_button, self.default_button, self.nv_button, self.none_button):
             selection.addWidget(widget)
         selection.addStretch()
         selection.addWidget(self.total)
@@ -236,7 +240,7 @@ class BackupPage(QWidget):
         self.read_button.setEnabled(self.waiting or free)
         self.read_button.setText(tr("cancel" if self.waiting else "read_partitions"))
         self.list.setEnabled(idle)
-        for button in (self.all_button, self.default_button, self.none_button):
+        for button in (self.all_button, self.default_button, self.nv_button, self.none_button):
             button.setEnabled(idle and bool(self._partitions))
         self.folder_button.setEnabled(idle)
         self.backup_button.setEnabled(free and bool(selected))

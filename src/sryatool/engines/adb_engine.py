@@ -21,7 +21,7 @@ MAX_TASK_TIMEOUT = 600
 # "shell", so arguments are spelled out: "dumpsys battery" reads, but
 # "dumpsys battery set ..." writes.
 _ALLOWED = tuple(re.compile(pattern) for pattern in (
-    r"reboot( recovery| bootloader)?",
+    r"reboot( recovery| bootloader| edl| download)?",
     r"shell getprop( [A-Za-z0-9_.]+)?",
     r"shell dumpsys (battery|cpuinfo|diskstats|display|meminfo|power|sensorservice"
     r"|thermalservice|usb)",
@@ -39,6 +39,7 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"shell content insert --uri content://settings/secure --bind name:s:user_setup_complete --bind value:s:1",
     r"shell am start -c android\.intent\.category\.HOME -a android\.intent\.action\.MAIN",
     r"shell am start -a android\.intent\.action\.VIEW -d https://www\.(youtube|google)\.com",
+    r"shell am start -a android\.settings\.SETTINGS",
 ))
 
 
@@ -53,6 +54,9 @@ class AdbTask:
 READ_BATTERY = ("shell", "dumpsys", "battery")
 REBOOT_SYSTEM = ("reboot",)  # fastboot accepts both reboots too
 REBOOT_RECOVERY = ("reboot", "recovery")
+REBOOT_EDL = ("reboot", "edl")
+REBOOT_DOWNLOAD = ("reboot", "download")
+OPEN_SETTINGS = ("shell", "am", "start", "-a", "android.settings.SETTINGS")
 FRP_RESET_COMMANDS = (
     ("shell", "settings", "put", "global", "setup_wizard_has_run", "1"),
     ("shell", "settings", "put", "secure", "user_setup_complete", "1"),

@@ -75,6 +75,32 @@
       "models": [
         "Unisoc 5G Series"
       ]
+    },
+    {
+      "chip": "SC9863A1",
+      "fdl1_addr": "0x5000",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Tecno Pop 7",
+        "Itel A60s"
+      ]
+    },
+    {
+      "chip": "T615 / T620",
+      "fdl1_addr": "0x65000800",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Itel P65",
+        "Unisoc T615/T620 Series"
+      ]
+    },
+    {
+      "chip": "T820",
+      "fdl1_addr": "0x65000800",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Unisoc T820 5G Series"
+      ]
     }
   ]
 }

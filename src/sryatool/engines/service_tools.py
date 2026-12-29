@@ -21,6 +21,7 @@ CHROME_URL = "https://www.google.com"
 # Verified Samsung *#0*# Test Mode AT sequence to trigger USB Debugging prompt
 SAMSUNG_TESTMODE_AT_COMMANDS: tuple[str, ...] = (
     "AT",
+    "AT+DEVCONINFO",
     "AT+KSTRINGB=0,3",
     "AT+DUMPCTRL=1,0",
     "AT+DEBUGLVC=0,5",
