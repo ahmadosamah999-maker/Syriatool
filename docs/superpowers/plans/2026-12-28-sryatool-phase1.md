@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A Windows 11 desktop tool (SryaTool) that auto-detects a connected phone's mode, reads device info, and flashes official MediaTek firmware from a scatter file — with no FRP/IMEI operations.
+**Goal:** A Windows 11 desktop tool (SryaTool) that auto-detects a connected phone's mode, reads device info, performs guarded service/FRP resets, and flashes official firmware while strictly protecting IMEI and boot identity partitions.
 
 **Architecture:** A PySide6 (Qt6) desktop app. Pure logic (USB mode identification, scatter parsing, info parsing, protected-partition guarding, flash orchestration) lives in plain Python modules that are unit-tested without hardware. Device I/O is isolated behind thin engine wrappers (`AdbEngine` over the `adb` CLI; `MtkEngine` over the `mtkclient` library) injected into the UI so they can be mocked in tests. Real USB/flash behavior is integration-tested by the technician on real hardware.
 
@@ -14,7 +14,7 @@
 
 - Target OS: **Windows 11 (64-bit) only**. Dev/unit tests run cross-platform; USB/flash integration is Windows-only.
 - Language/UI: Python 3.11+, PySide6 (Qt6), **Arabic-first UI (RTL layout)** with English fallback strings.
-- **Out of scope, never implemented:** FRP bypass, IMEI read-write/repair, redistribution of OEM loaders (DA/Firehose/FDL/sboot).
+- **Strict hardware safety boundary:** Never rewrite IMEI or erase/overwrite protected identity/boot partitions (`preloader`, `nvram`, `nvdata`, `proinfo`, `splloader`, `fixnv*`, `prodnv`). Authorized FRP reset operations on dedicated lock partitions (`frp`, `persistent`, `persist`, `config`) are in scope.
 - **Protected partitions** — `preloader`, `nvram`, `nvdata`, `protect1`, `protect2`, `nvcfg`, `proinfo`, `seccfg` — are never written by default; writing them requires an explicit per-flash "dead-boot" opt-in.
 - Mode-aware info: IMEI, battery, Android version, build are read **only in ADB mode**; flash-mode (BROM/Preloader) exposes chip id, storage type/size, and partition table only. IMEI is display-only, never written.
 - Firmware is supplied by the technician from disk; the app never downloads or hosts firmware or loaders.

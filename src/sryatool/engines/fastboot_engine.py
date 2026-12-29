@@ -1,8 +1,8 @@
 """Diagnostics and restarts over the fastboot CLI.
 
-Like adb_engine, only commands matching ``_ALLOWED`` run: the tasks come from a file.
-It must not grow anything that writes or erases a partition, unlocks the boot loader,
-or touches identity data or an account lock.
+Like adb_engine, only commands explicitly matching ``_ALLOWED`` run (getvar, reboot,
+flashing unlock/lock, and erasing dedicated frp/config/persist/cache/userdata partitions).
+Identity and IMEI partitions remain strictly forbidden.
 """
 
 import re
