@@ -451,6 +451,52 @@ _STRINGS: dict[str, tuple[str, str]] = {
                           "Flashing could not start; nothing was written"),
     "busy_close": ("انتظر حتى تنتهي العملية ولا تفصل الهاتف.",
                    "Wait for the operation to finish; keep the phone connected."),
+    # WhatsApp
+    "whatsapp": ("واتساب", "WhatsApp"),
+    "wa_hint": (
+        "نقل واتساب بين هاتفين بدون روت: ثبّت نسخة واتساب القديمة، اعمل نسخة احتياطية من "
+        "الهاتف المصدر، ثم استعِدها على الهاتف الهدف وحدّثها لآخر نسخة.\n"
+        "• ملفات APK توفّرها أنت (البرنامج لا يحمّل واتساب).\n"
+        "• وافق على رسالة واتساب على شاشة الهاتف نفسه، واترك كلمة مرور النسخة فارغة.\n"
+        "• تنجح الطريقة غالبًا على أندرويد ١١ فأقل؛ أندرويد ١٢ فأعلى قد يمنع النسخ.",
+        "Move WhatsApp between phones without root: install the old WhatsApp version, back "
+        "up the source phone, then restore onto the target phone and update it.\n"
+        "• You supply the APK files (the program ships none).\n"
+        "• Approve WhatsApp's prompt on the phone's own screen, and leave the backup "
+        "password empty.\n"
+        "• This usually works on Android 11 and older; Android 12+ may block the backup."),
+    "wa_target": ("التطبيق", "App"),
+    "wa_pkg_normal": ("واتساب", "WhatsApp"),
+    "wa_pkg_business": ("واتساب للأعمال", "WhatsApp Business"),
+    "wa_read": ("قراءة معلومات واتساب", "Read WhatsApp Info"),
+    "wa_backup": ("نسخ بيانات واتساب احتياطيًا", "Back up WhatsApp Data"),
+    "wa_restore": ("استعادة بيانات واتساب", "Restore WhatsApp Data"),
+    "wa_install": ("تثبيت نسخة واتساب", "Install WhatsApp Version"),
+    "wa_uninstall_keep": ("إزالة واتساب (إبقاء البيانات)", "Uninstall (keep data)"),
+    "wa_uninstall_full": ("إزالة واتساب كاملة", "Full Uninstall"),
+    "wa_install_any": ("تثبيت تطبيق آخر (APK)", "Install Another App"),
+    "wa_pick_apk": ("اختر ملف APK", "Pick an APK file"),
+    "wa_pick_backup": ("اختر ملف النسخة (.ab)", "Pick a backup file (.ab)"),
+    "wa_save_backup": ("حفظ النسخة الاحتياطية…", "Save the backup…"),
+    "wa_backup_filter": ("نسخة واتساب (*.ab)", "WhatsApp backup (*.ab)"),
+    "wa_apk_filter": ("تطبيق أندرويد (*.apk)", "Android app (*.apk)"),
+    "wa_tap_phone": ("انظر إلى شاشة الهاتف واضغط «نسخ احتياطي» أو «استعادة»، واترك كلمة المرور فارغة.",
+                     "Look at the phone's screen and tap Back up or Restore; leave the password empty."),
+    "wa_installed": ("النسخة المثبتة", "Installed version"),
+    "wa_not_installed": ("واتساب غير مثبت على هذا الهاتف.", "WhatsApp is not installed on this phone."),
+    "wa_confirm_uninstall": (
+        "ستُزال واتساب وكل بياناتها من هذا الهاتف نهائيًا. تأكد من وجود نسخة احتياطية أولًا.",
+        "WhatsApp and all its data will be removed from this phone for good. Make sure you "
+        "have a backup first."),
+    "wa_uninstall_go": ("إزالة", "Uninstall"),
+    "wa_confirm_restore": (
+        "ستُستبدل بيانات واتساب الحالية على هذا الهاتف ببيانات النسخة. هل تتابع؟",
+        "This replaces the current WhatsApp data on this phone with the backup. Continue?"),
+    "wa_restore_go": ("استعادة", "Restore"),
+    "wa_bad_apk": ('الملف ليس APK صالحًا [E701]\nالحل: اختر ملف تطبيق بامتداد .apk.',
+                   '[E701] Not a valid APK file\nFix: pick an app file ending in .apk.'),
+    "wa_bad_backup": ('الملف ليس نسخة .ab صالحة [E702]\nالحل: اختر ملف نسخة احتياطية بامتداد .ab.',
+                      '[E702] Not a valid .ab backup\nFix: pick a backup file ending in .ab.'),
 }
 
 

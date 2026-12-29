@@ -251,18 +251,24 @@ class AdbEngine:
 
     def run_task(self, task: AdbTask, on_line: Callable[[str], None],
                  on_progress: Callable[[int], None] = lambda pct: None,
-                 value: str = "") -> TaskResult:
+                 value: str = "", *,
+                 allow: Callable[[tuple[str, ...]], bool] | None = None) -> TaskResult:
         """Run the steps in order, stopping at the first failure; never raises.
 
         Nothing runs unless exactly one phone is connected and authorized;
         otherwise ``status`` is "none", "unauthorized", "offline" or "several".
         ``value`` replaces INPUT. ``cancel_read`` ends it with status "stopped".
+
+        ``allow`` decides which commands may run; it defaults to this module's
+        read-only ``is_allowed``. A caller that needs app actions (install,
+        backup, restore) passes its own equally explicit list, e.g.
+        ``whatsapp.is_allowed`` — never a predicate that accepts anything.
         """
         with task_of(self._run):
-            return self._run_task(task, on_line, on_progress, value)
+            return self._run_task(task, on_line, on_progress, value, allow or is_allowed)
 
-    def _run_task(self, task: AdbTask, on_line, on_progress, value: str) -> TaskResult:
-        refused = [" ".join(c) for c in task.commands if not is_allowed(c)]
+    def _run_task(self, task: AdbTask, on_line, on_progress, value: str, allow) -> TaskResult:
+        refused = [" ".join(c) for c in task.commands if not allow(c)]
         if refused:
             return TaskResult(False, 0, f"command not allowed: {'; '.join(refused)}")
         if any(INPUT in c for c in task.commands) and not is_valid_input(value):

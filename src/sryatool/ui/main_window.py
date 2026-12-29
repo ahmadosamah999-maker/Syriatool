@@ -30,6 +30,7 @@ from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
 from sryatool.ui.pages.quick_service import QuickServicePage
 from sryatool.ui.pages.settings import SettingsPage
+from sryatool.ui.pages.whatsapp import WhatsAppPage
 from sryatool.ui.present import (
     BRANDS,
     MTK_MODES,
@@ -53,7 +54,8 @@ _TABS = {  # shown beside each other for MediaTek phones
 }
 _HEADER = {"logs": LogsPage, "settings": SettingsPage}  # opened from the header
 # The ones that drive the phone.
-_DEVICE_PAGES = ("connect", "device_info", "quick_service", "backup", "mtk_flash")
+_DEVICE_PAGES = ("connect", "device_info", "quick_service", "backup", "mtk_flash",
+                 "whatsapp")
 _SECTION_OF = {
     DeviceMode.ADB: "adb", DeviceMode.MTP: "adb", DeviceMode.FASTBOOT: "fastboot",
     DeviceMode.MTK_BROM: "mtk", DeviceMode.MTK_PRELOADER: "mtk",
@@ -187,7 +189,8 @@ class MainWindow(QMainWindow):
 
         self._pages["device_info"] = tools = DeviceInfoPage(engines, logbus)
         self._pages["quick_service"] = quick = QuickServicePage(engines, logbus)
-        pages = {"service": self._service_page(tools, quick)}
+        self._pages["whatsapp"] = whatsapp = WhatsAppPage(engines, logbus)
+        pages = {"service": self._service_page(tools, quick), "whatsapp": whatsapp}
         for name, page_class in {**_TABS, **_HEADER}.items():
             self._pages[name] = pages[name] = page_class(engines, logbus)
         for name, page in pages.items():
@@ -203,8 +206,8 @@ class MainWindow(QMainWindow):
         self._tab_group = QButtonGroup(self)  # one page at a time, also from the header
         self._tab_group.setExclusive(True)
         tab_row = self._row("OperationTab", self._tabs,
-                            {name: tr(name) for name in ("service", *_TABS)}, self.goto,
-                            self._tab_group)
+                            {name: tr(name) for name in ("service", "whatsapp", *_TABS)},
+                            self.goto, self._tab_group)
 
         right = QWidget()
         column = QVBoxLayout(right)
@@ -338,6 +341,7 @@ class MainWindow(QMainWindow):
         self.connection.cancel_button.clicked.connect(self.stop)
         tools.ask.connect(self.console.ask)
         tools.advanced.connect(self.connection.progress.setValue)
+        self.page("whatsapp").advanced.connect(self.connection.progress.setValue)
         for name in ("quick_service", "backup", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
@@ -528,10 +532,14 @@ class MainWindow(QMainWindow):
         self.page("device_info").show_section(section)
         self.page("quick_service").choose(section)
         mediatek = section == "mtk"
-        self._tabs["service"].setVisible(mediatek)
+        adb = section == "adb"
+        self._tabs["service"].setVisible(mediatek or adb)  # more than one tab here
+        self._tabs["whatsapp"].setVisible(adb)
         self._tabs["backup"].setVisible(mediatek)
         self._tabs["mtk_flash"].setVisible(mediatek and not why_locked(self.engines.mtk))
-        if not mediatek and self.current_page_name() in _TABS and not self._busy():
+        on_tab = self.current_page_name()
+        gone = (on_tab in _TABS and not mediatek) or (on_tab == "whatsapp" and not adb)
+        if gone and not self._busy():
             self.goto("service")
 
     def closeEvent(self, event) -> None:
@@ -558,6 +566,8 @@ class MainWindow(QMainWindow):
         page = self._stacked[page_name]
         if page_name in _TABS and not self.chips["mtk"].isChecked():
             self.choose_chip("mtk")
+        elif page_name == "whatsapp" and not self.chips["adb"].isChecked():
+            self.choose_chip("adb")
         self._tabs[page_name].setChecked(True)
         self._stack.setCurrentWidget(page)
 
