@@ -935,3 +935,5 @@ def test_phase4_pro_ui_controls_and_spd_tab_wiring(qapp, fake_monitor, logbus):
     assert settings_page.enable_write.isChecked()
     assert settings_page.fdl1_addr.text() == "0x5000"
     assert settings_page.install_drivers_button.isEnabled()
+    assert settings_page.download_loaders_button.isEnabled()
+    assert settings_page.mtk_transport.currentData() == "auto"

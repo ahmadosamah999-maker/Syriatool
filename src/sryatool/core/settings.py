@@ -5,6 +5,7 @@ import os
 from dataclasses import asdict, dataclass
 
 LANGUAGES = ("ar", "en")
+MTK_TRANSPORTS = ("auto", "serial", "usb")
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,7 @@ class Settings:
     spd_fdl1_addr: str = "0x5000"
     spd_fdl2_file: str = ""  # Unisoc/SPD FDL2 binary
     spd_fdl2_addr: str = "0x9efffe00"
+    mtk_transport: str = "auto"  # "auto" (USB + COM fallback), "serial", or "usb"
 
 
 def load_settings(path: str) -> Settings:
@@ -33,6 +35,8 @@ def load_settings(path: str) -> Settings:
              if type(data.get(key)) is type(default)}
     if known.get("language") not in LANGUAGES:
         known.pop("language", None)
+    if known.get("mtk_transport") not in MTK_TRANSPORTS:
+        known.pop("mtk_transport", None)
     return Settings(**known)
 
 

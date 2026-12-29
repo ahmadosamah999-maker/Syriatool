@@ -1,11 +1,11 @@
 """Validate bundled loaders and compatibility.json before finalizing a build.
 
 Used by sryatool.spec:
-- Keeps stray upstream mtkclient/Loader and Library/Exploit/test binaries out of
-  ``_internal/mtkclient``.
-- Allows curated DA, preloader and auth files placed in ``loaders/`` (bundled under
-  ``_internal/loaders/``), provided ``compatibility.json`` is valid and every file
-  it references exists and passes binary/SHA-256 verification.
+- Strips stray ``mtkclient/Library/Exploit/test/`` binaries.
+- Allows ``mtkclient/Loader/`` (built-in open-source DA/Preloader pack) and
+  curated technician loaders placed under ``_internal/loaders/``.
+- Verifies ``_internal/loaders/compatibility.json`` is valid JSON and every
+  referenced file exists and passes binary/SHA-256 verification.
 """
 
 import os
@@ -13,12 +13,11 @@ import re
 
 from sryatool.core.loaders import INDEX_NAME, LoaderError, load_index, verify_files
 
-# Upstream mtkclient folders that remain stripped from _internal/mtkclient.
-_UPSTREAM_OEM_DIR = re.compile(
-    r"(^|/)mtkclient/(loaders?|library/exploit/test)/", re.IGNORECASE
+_FORBIDDEN_TEST_DIR = re.compile(r"(^|/)mtkclient/library/exploit/test/", re.IGNORECASE)
+_ALLOWED_DIRS = re.compile(
+    r"(^|/)(_internal/loaders/|mtkclient/loaders?/|mtkclient/payloads/)",
+    re.IGNORECASE,
 )
-_OWN_DIR = re.compile(r"(^|/)mtkclient/payloads/", re.IGNORECASE)
-_CUSTOM_LOADERS_DIR = re.compile(r"(^|/)_internal/loaders/", re.IGNORECASE)
 _LOADER_IMAGE = re.compile(
     r"(mtk_da|mtk_allinone|da_|preloader_).*\.(bin|img)", re.IGNORECASE
 )
@@ -39,7 +38,7 @@ def index_problems(dist_dir: str) -> list[str]:
 
 
 def find_loaders(dist_dir: str) -> list[str]:
-    """Stray loader binaries outside the curated ``_internal/loaders/`` folder."""
+    """Stray loader binaries outside the allowed loader folders."""
     if not os.path.isdir(dist_dir):
         raise FileNotFoundError(f"no build output to check: {dist_dir}")
     found = []
@@ -47,11 +46,11 @@ def find_loaders(dist_dir: str) -> list[str]:
         for name in files:
             path = os.path.relpath(os.path.join(folder, name), dist_dir)
             path = path.replace("\\", "/")
-            if _CUSTOM_LOADERS_DIR.search(path):
+            if _FORBIDDEN_TEST_DIR.search(path):
+                found.append(path)
                 continue
-            if _UPSTREAM_OEM_DIR.search(path) or (
-                not _OWN_DIR.search(path)
-                and ("Loader" in name or _LOADER_IMAGE.fullmatch(name))
-            ):
+            if _ALLOWED_DIRS.search(path):
+                continue
+            if "Loader" in name or _LOADER_IMAGE.fullmatch(name):
                 found.append(path)
     return sorted(found)

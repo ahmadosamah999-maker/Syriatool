@@ -18,10 +18,6 @@ def build(tmp_path, *files):
 
 
 @pytest.mark.parametrize("name", [
-    "_internal/mtkclient/Loader/x.bin",
-    "_internal/mtkclient/loaders/v6/x.bin",
-    "_internal/mtkclient/Loader/Preloader/x.bin",
-    "_internal/mtkclient/Loader/k69v1_da.bin",
     "_internal/mtkclient/Library/Exploit/test/DA_BR.bin",
     "_internal/mtkclient/Library/Exploit/test/MT6886_NOTHING_0.bin",
     "_internal/other/MTK_DA_V5.bin",
@@ -30,6 +26,14 @@ def build(tmp_path, *files):
 ])
 def test_loader_files_are_found(tmp_path, name):
     assert loader_check.find_loaders(build(tmp_path, name)) == [name]
+
+
+@pytest.mark.parametrize("name", [
+    "_internal/mtkclient/Loader/MTK_AllInOne_DA.bin",
+    "_internal/mtkclient/Loader/Preloader/preloader_a145.bin",
+])
+def test_builtin_mtkclient_loader_pack_is_allowed(tmp_path, name):
+    assert loader_check.find_loaders(build(tmp_path, name)) == []
 
 
 def test_code_and_payloads_are_not_loaders(tmp_path):

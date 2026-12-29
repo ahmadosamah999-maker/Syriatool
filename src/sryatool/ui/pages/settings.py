@@ -3,7 +3,7 @@
 import os
 from dataclasses import replace
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -21,10 +21,12 @@ from PySide6.QtWidgets import (
 )
 
 from sryatool.core.drivers import install_inf_drivers
+from sryatool.core.loader_downloader import download_mtk_loaders
 from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.settings import Settings
 from sryatool.ui.present import import_summary
 from sryatool.ui.strings import tr
+from sryatool.ui.workers import start_in_thread
 
 _DRIVERS = (
     ("driver_usbdk", "https://github.com/daynix/UsbDk/releases"),
@@ -75,6 +77,18 @@ class _FileRow(QWidget):
         self.clear_button.setEnabled(bool(path))
 
 
+class _DownloadLoadersWorker(QObject):
+    finished = Signal(object)
+
+    def __init__(self, loaders_dir: str):
+        super().__init__()
+        self._loaders_dir = loaders_dir
+
+    @Slot()
+    def run(self) -> None:
+        self.finished.emit(download_mtk_loaders(self._loaders_dir))
+
+
 class SettingsPage(QWidget):
     changed = Signal(object)  # Settings
 
@@ -82,6 +96,8 @@ class SettingsPage(QWidget):
         super().__init__(parent)
         self.logbus = logbus
         self._settings = Settings()
+        self._dl_worker = None
+        self._dl_thread = None
 
         self.da = _FileRow(tr("da_file"), "")
         self.preloader = _FileRow(tr("preloader_file"), "")
@@ -104,6 +120,18 @@ class SettingsPage(QWidget):
         self.import_result = QLabel()
         self.import_result.setWordWrap(True)
         self.import_result.hide()
+        self.download_loaders_button = QPushButton(tr("download_loaders"))
+        self.download_loaders_button.setObjectName("Primary")
+        self.download_loaders_button.clicked.connect(self._download_loaders)
+        self.mtk_transport = QComboBox()
+        self.mtk_transport.addItem(tr("transport_auto"), "auto")
+        self.mtk_transport.addItem(tr("transport_serial"), "serial")
+        self.mtk_transport.addItem(tr("transport_usb"), "usb")
+        transport_row = QHBoxLayout()
+        transport_row.addWidget(QLabel(tr("mtk_transport")))
+        transport_row.addWidget(self.mtk_transport, 1)
+        files_layout.addLayout(transport_row)
+        files_layout.addWidget(self.download_loaders_button)
         files_layout.addWidget(self.import_button)
         files_layout.addWidget(import_hint)
         files_layout.addWidget(self.import_result)
@@ -188,6 +216,8 @@ class SettingsPage(QWidget):
 
         self.da.changed.connect(lambda path: self.change(da_file=path))
         self.preloader.changed.connect(lambda path: self.change(preloader_file=path))
+        self.mtk_transport.currentIndexChanged.connect(
+            lambda _index: self.change(mtk_transport=self.mtk_transport.currentData()))
         self.fdl1.changed.connect(lambda path: self.change(spd_fdl1_file=path))
         self.fdl2.changed.connect(lambda path: self.change(spd_fdl2_file=path))
         self.fdl1_addr.editingFinished.connect(
@@ -210,6 +240,35 @@ class SettingsPage(QWidget):
         self.drivers_result.show()
         self.logbus.log(text)
 
+    def _download_loaders(self) -> None:
+        if self._dl_thread is not None:
+            return
+        self.download_loaders_button.setEnabled(False)
+        self.import_result.setText(tr("downloading_loaders"))
+        self.import_result.show()
+        self.logbus.log(tr("downloading_loaders"))
+        self._dl_worker = _DownloadLoadersWorker(self.loaders_dir)
+        self._dl_worker.finished.connect(self._on_loaders_downloaded)
+        self._dl_thread = start_in_thread(self._dl_worker, self, self._on_dl_idle)
+
+    @Slot(object)
+    def _on_loaders_downloaded(self, result) -> None:
+        if not result.ok:
+            text = f"{tr('download_loaders_failed')}: {result.error}"
+        else:
+            parts = [import_summary(result.da_import)]
+            if result.preloaders_added:
+                parts.append(f"{tr('preloaders_added')}: {len(result.preloaders_added)}")
+            text = "\n".join(parts)
+        self.import_result.setText(text)
+        self.import_result.show()
+        self.logbus.log(text)
+
+    @Slot()
+    def _on_dl_idle(self) -> None:
+        self._dl_worker = self._dl_thread = None
+        self.download_loaders_button.setEnabled(True)
+
     def _import_da(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, tr("import_da"), self.loaders_dir)
         if not folder:
@@ -229,6 +288,9 @@ class SettingsPage(QWidget):
         self._settings = settings
         self.da._show(settings.da_file)
         self.preloader._show(settings.preloader_file)
+        self.mtk_transport.blockSignals(True)
+        self.mtk_transport.setCurrentIndex(self.mtk_transport.findData(settings.mtk_transport))
+        self.mtk_transport.blockSignals(False)
         self.fdl1._show(settings.spd_fdl1_file)
         self.fdl2._show(settings.spd_fdl2_file)
         self.fdl1_addr.blockSignals(True)

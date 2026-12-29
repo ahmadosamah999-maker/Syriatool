@@ -17,12 +17,10 @@ mtk_datas, mtk_binaries, mtk_hidden = collect_all("mtkclient")
 
 
 def _is_loader(entry):
-    # mtkclient/Loader holds OEM DA and preloader binaries, which SryaTool must
-    # not redistribute, and Library/Exploit/test holds stray device binaries.
-    # The technician supplies loaders (see README-drivers.md).
+    # Keep mtkclient/Loader (DA + Preloader pack) built in for automatic offline use;
+    # only strip stray test binaries under Library/Exploit/test.
     path = entry[0].replace("\\", "/").lower() + "/"
-    return ("mtkclient/loader/" in path
-            or "mtkclient/library/exploit/test/" in path)
+    return "mtkclient/library/exploit/test/" in path
 
 
 mtk_datas = [d for d in mtk_datas if not _is_loader(d)]
@@ -89,14 +87,14 @@ app = Analysis(
     datas=(vendor + usb_datas + meta + bundled_loaders + bundled_drivers
            + [(icon, "sryatool/assets")] + configs),
     binaries=usb_binaries,
-    hiddenimports=["usb.backend.libusb1"] + usb_hidden,
+    hiddenimports=["usb.backend.libusb1", "serial", "serial.tools.list_ports"] + usb_hidden,
 )
 mtk = Analysis(
     [os.path.join(SPECPATH, "mtk_cli.py")],
     pathex=[src],
     datas=mtk_datas,
     binaries=mtk_binaries,
-    hiddenimports=mtk_hidden,
+    hiddenimports=["serial", "serial.tools.list_ports"] + mtk_hidden,
 )
 
 app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True,

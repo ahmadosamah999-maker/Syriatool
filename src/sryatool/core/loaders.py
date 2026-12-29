@@ -87,6 +87,10 @@ def find_entry(entries: list[LoaderEntry], hw_code: int,
     elif len(fitting) > 1 and general:
         fitting = general
     if len(fitting) > 1:
+        if all(not e.models for e in fitting) and len({
+            (tuple(sorted(e.files.items())), tuple(sorted(e.sha256.items()))) for e in fitting
+        }) == 1:
+            return fitting[0]
         names = ", ".join(m for e in fitting for m in e.models) or "?"
         raise LoaderError("ambiguous", f"{hw_code:#x}: {names}")
     return fitting[0] if fitting else None

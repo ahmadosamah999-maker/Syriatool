@@ -50,6 +50,8 @@ _FILES = re.compile(r"^SryaTool files: (.+)$", re.MULTILINE)
 _LOADER_ERROR = re.compile(r"^SryaTool error: (\w+)\|(.*)$", re.MULTILINE)
 _CHUNK = 1024 * 1024
 _SAMPLE = 1024 * 1024  # a multiple of any sector size
+_ACCESS_VIOLATION_CODES = frozenset({3221225477, -1073741819})
+_USB_DRIVER_HINTS = ("usbdk", "libusb", "no backend", "access denied", "entity not found")
 _SOURCE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -136,7 +138,8 @@ class MtkBackend:
 
     def __init__(self, command: list[str], work_dir: str, loader: str | None = None,
                  preloader: str | None = None, allow_write: bool = False,
-                 run=None, trace=lambda text: None, loaders: str | None = None):
+                 run=None, trace=lambda text: None, loaders: str | None = None,
+                 transport: str = "auto"):
         self._command = list(command)
         # mtkclient keeps its session state relative to where it runs.
         self._work_dir = os.path.abspath(work_dir)
@@ -144,6 +147,7 @@ class MtkBackend:
         self._loaders = loaders  # the index mtk_runner chooses from, if no loader is set
         self._model: str | None = None
         self._allow_write = allow_write
+        self._transport = transport if transport in ("auto", "serial", "usb") else "auto"
         self._run = run or self._run_process
         self._lock = threading.Lock()  # guards the three below
         self._process = None  # only inside _cancellable
@@ -379,6 +383,10 @@ class MtkBackend:
         self._files = [(option, os.path.abspath(path)) for option, path in
                        (("--loader", loader), ("--preloader", preloader)) if path]
 
+    def set_transport(self, transport: str) -> None:
+        """Choose how mtk talks to the phone: "auto", "serial", or "usb"."""
+        self._transport = transport if transport in ("auto", "serial", "usb") else "auto"
+
     def set_model(self, model: str | None) -> None:
         """The model of the phone expected next, to choose between files for one chip."""
         self._model = model
@@ -426,15 +434,12 @@ class MtkBackend:
                 [_SOURCE_DIR, *filter(None, [os.environ.get("PYTHONPATH")])])
         return env
 
-    def _mtk(self, args: list[str], timeout: float) -> str:
-        for _option, path in self._files:
-            if not os.path.isfile(path):
-                raise MtkError(f"file not found, pick it again in the settings: {path}")
-        os.makedirs(self._work_dir, exist_ok=True)
-        self._trace(f"$ mtk {' '.join(args)}")
+    def _invoke(self, args: list[str], extra: list[str], timeout: float) -> subprocess.CompletedProcess:
+        argv = [*self._command, *args, *extra, *(part for pair in self._files for part in pair)]
+        self._trace(f"$ mtk {' '.join([*args, *extra])}")
         try:
             result = self._run(
-                [*self._command, *args, *(part for pair in self._files for part in pair)],
+                argv,
                 cwd=self._work_dir,
                 stdin=subprocess.DEVNULL,  # never sit at a prompt
                 stdout=subprocess.PIPE,
@@ -454,12 +459,42 @@ class MtkBackend:
                 f"mtk {args[0]} did not finish in {timeout} s; "
                 "reconnect the phone in BROM/Preloader mode") from exc
         self._trace(f"{result.stdout or ''}\n(exit code {result.returncode})")
+        return result
+
+    def _serial_extra(self) -> list[str]:
+        port = detect_mtk_com_port()
+        return ["--serialport", port or "DETECT"]
+
+    def _mtk(self, args: list[str], timeout: float) -> str:
+        for _option, path in self._files:
+            if not os.path.isfile(path):
+                raise MtkError(f"file not found, pick it again in the settings: {path}")
+        os.makedirs(self._work_dir, exist_ok=True)
+        if self._transport == "serial":
+            result = self._invoke(args, self._serial_extra(), timeout)
+        else:
+            result = self._invoke(args, [], timeout)
+            out_lower = (result.stdout or "").lower()
+            usb_crash = (
+                result.returncode in _ACCESS_VIOLATION_CODES
+                or any(hint in out_lower for hint in _USB_DRIVER_HINTS)
+            )
+            if self._transport == "auto" and result.returncode != 0 and usb_crash:
+                self._trace("(USB/UsbDk error detected; retrying via MediaTek VCOM serial port...)")
+                retry = self._invoke(args, self._serial_extra(), timeout)
+                if retry.returncode == 0 or retry.returncode not in _ACCESS_VIOLATION_CODES:
+                    result = retry
         if result.returncode != 0:
             problem = _LOADER_ERROR.search(result.stdout or "")
             if problem:
                 raise LoaderProblem(
                     f"{tr('loader_' + problem.group(1))}: {problem.group(2).strip()}",
                     result.stdout)
+            if result.returncode in _ACCESS_VIOLATION_CODES:
+                raise MtkError(
+                    f"mtk {args[0]} crashed (0xC0000005 / {result.returncode}): "
+                    "USB/UsbDk driver conflict. Install UsbDk x64 and reboot, or switch "
+                    "MTK connection mode to Serial COM in Settings.")
             raise MtkError(
                 f"mtk {args[0]} exited with {result.returncode}\n{_tail(result.stdout)}")
         return result.stdout or ""
@@ -531,6 +566,22 @@ def _sha256(path: str, length: int) -> str:
             digest.update(chunk)
             remaining -= len(chunk)
     return digest.hexdigest()
+
+
+def detect_mtk_com_port() -> str | None:
+    """Return the active MediaTek COM port (e.g. COM18) via pyserial, or None."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return None
+    try:
+        for port in list_ports.comports():
+            desc = f"{port.description or ''} {port.manufacturer or ''}".lower()
+            if port.vid == 0x0E8D or "mediatek" in desc or "preloader" in desc:
+                return port.device
+    except Exception:
+        return None
+    return None
 
 
 def _tail(log: str | None) -> str:

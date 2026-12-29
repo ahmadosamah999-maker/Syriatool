@@ -91,7 +91,8 @@ def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     return MtkBackend(
         command, SESSION_DIR, loader=loader, preloader=preloader,
         allow_write=_write_enabled(settings),
-        trace=trace, loaders=os.path.join(LOADERS_DIR, INDEX_NAME))
+        trace=trace, loaders=os.path.join(LOADERS_DIR, INDEX_NAME),
+        transport=settings.mtk_transport)
 
 
 def _spd_backend(settings: Settings, trace) -> SpdBackend | None:
@@ -216,6 +217,7 @@ def main() -> int:
         if mtk is not None:
             mtk.set_files(*_mtk_files(settings))
             mtk.set_writing_enabled(_write_enabled(settings))
+            mtk.set_transport(settings.mtk_transport)
         if spd is not None:
             spd.set_files(*_spd_files(settings))
             spd.set_writing_enabled(_write_enabled(settings))
@@ -243,6 +245,9 @@ def main() -> int:
 
     def poll() -> None:
         nonlocal last_error
+        # Pause libusb descriptor polling while an active phone job owns USB/UsbDk.
+        if window._busy():
+            return
         try:
             events = monitor.poll()
         except Exception as exc:
