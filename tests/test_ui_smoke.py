@@ -16,6 +16,7 @@ from sryatool.core.logbus import LogBus
 from sryatool.core.settings import Settings
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.detect.monitor import Connected, Disconnected
+from sryatool.detect.pnp import UsbDevice
 from sryatool.engines.adb_engine import TaskResult
 from sryatool.engines.mtk_engine import (
     BackupResult,
@@ -572,9 +573,6 @@ def test_pages_that_write_are_locked_while_writing_is(qapp, fake_monitor, logbus
     assert flash.banner.text() == tr("writing_locked")
 
 
-PROFILES = Path(__file__).parent.parent / "config" / "maintenance_profiles.json"
-
-
 class ServiceMtk:
     """An engine whose phone shows up when ``go`` is set."""
 
@@ -614,115 +612,6 @@ class ServiceTool:
         on_line("level: 84")
         on_progress(100)
         return TaskResult(True, 1)
-
-
-@pytest.fixture
-def service_window(qapp, fake_monitor, logbus):
-    engines = SimpleNamespace(
-        adb=ServiceTool(), mtk=ServiceMtk(), fastboot=ServiceTool(), spd=None)
-    w = MainWindow(engines=engines, monitor=fake_monitor, logbus=logbus)
-    page = w.page("system_maintenance")
-    page.load(str(PROFILES))
-    return w, page, engines
-
-
-def test_maintenance_buttons_come_from_the_file_and_follow_the_filter(
-        service_window, tmp_path):
-    w, page, _engines = service_window
-    w.goto("system_maintenance")
-    w.show()
-
-    def shown():
-        return {key for key, button in page.task_buttons.items() if button.isVisible()}
-
-    mtk = {"mtk_clear_cache", "mtk_fix_logo_hang"}
-    assert shown() == mtk | {"fastboot_getvar_all", "fastboot_reboot"}
-    page.filters["mtk"].click()
-    assert shown() == mtk
-    page.filters["all"].click()
-    # This build has no SPD engine, so its tasks are not offered.
-    assert not page.filters["spd"].isVisible()
-    assert not page.task_buttons["spd_clear_cache"].isEnabled()
-    assert page.task_buttons["mtk_clear_cache"].isEnabled()
-    page.load(str(tmp_path / "missing.json"))
-    assert page.task_buttons == {}
-    assert tr("profiles_error") in w.page("logs").view.toPlainText()
-    w.close()
-
-
-def test_maintenance_shows_the_detected_mode(service_window):
-    w, page, _engines = service_window
-    w.handle_event(Connected(DeviceMode.FASTBOOT, 1, 2))
-    assert tr("platform_fastboot") in page.detected.text()
-    w.handle_event(Disconnected(1, 2))
-    assert tr("detected_none") in page.detected.text()
-
-
-def test_maintenance_erases_only_after_a_yes(service_window, monkeypatch):
-    w, page, engines = service_window
-    asked = answer(monkeypatch, "task_page", False)
-    page.task_buttons["mtk_fix_logo_hang"].click()
-    assert "userdata, metadata" in asked[0] and tr("wipe_confirm_data") in asked[0]
-    assert not page.busy and engines.mtk.wiped == []
-
-    answer(monkeypatch, "task_page", True)
-    page.task_buttons["mtk_fix_logo_hang"].click()
-    assert page.busy and page.waiting and not page.task_buttons["fastboot_reboot"].isEnabled()
-    assert not w.page("device_info").read_button.isEnabled()
-    engines.mtk.go.set()
-    run_until(lambda: not page.busy)
-    assert engines.mtk.wiped == [["userdata", "metadata"]]
-    assert tr("wipe_ok") in page.banner.text()
-    assert tr("wipe_ok") in w.page("logs").view.toPlainText()
-    assert page.task_buttons["fastboot_reboot"].isEnabled()
-
-
-def test_maintenance_wait_can_be_cancelled(service_window, monkeypatch):
-    _w, page, engines = service_window
-    answer(monkeypatch, "task_page", True)
-    page.task_buttons["mtk_clear_cache"].click()
-    run_until(lambda: not page.cancel_button.isHidden())
-    page.cancel_button.click()
-    run_until(lambda: not page.busy)
-    assert engines.mtk.wiped == [] and page.cancel_button.isHidden()
-    assert tr("status_cancelled") in page.banner.text()
-
-
-def test_maintenance_commands_run_without_a_dialog(service_window):
-    w, page, engines = service_window
-    page.task_buttons["fastboot_getvar_all"].click()
-    run_until(lambda: not page.busy)
-    assert engines.fastboot.ran == [((("getvar", "all"),),)]
-    log = w.page("logs").view.toPlainText()
-    assert "level: 84" in log and tr("task_ok") in log
-
-
-def test_maintenance_asks_for_a_key_and_stops_without_one(
-        service_window, monkeypatch, tmp_path):
-    from PySide6.QtWidgets import QInputDialog
-    _w, page, engines = service_window
-    path = tmp_path / "p.json"
-    path.write_text(
-        '{"fastboot": [{"id": "k", "label": "L", "description": "D", "platform": "fastboot",'
-        ' "action_type": "commands", "commands": ["oem device-info {input}"],'
-        ' "requires_input": true}]}', encoding="utf-8")
-    page.load(str(path))
-    replies = [("KEY", False), ("  KEY ", True)]
-    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: replies.pop(0))
-    page.task_buttons["k"].click()
-    assert not page.busy
-    page.task_buttons["k"].click()
-    run_until(lambda: not page.busy)
-    assert engines.fastboot.ran[0][1] == "KEY"
-
-
-def test_maintenance_erasing_is_locked_while_writing_is(service_window):
-    _w, page, engines = service_window
-    engines.mtk.writing_enabled = False
-    page.load(str(PROFILES))
-    assert not page.task_buttons["mtk_clear_cache"].isEnabled()
-    assert page.notes["mtk"].text() == tr("writing_locked")
-    assert page.task_buttons["fastboot_reboot"].isEnabled()
 
 
 def test_settings_texts_are_never_squeezed(qapp, fake_engines, fake_monitor, logbus):
@@ -827,40 +716,104 @@ def test_the_battery_is_read_without_a_question(tools_window):
     assert "level" in w.connection.work.view.toPlainText()
 
 
-def test_only_what_works_is_offered(tools_window):
+def visible(w, page):
+    return {b.text() for b in page._tools if b.isVisibleTo(w)}
+
+
+def test_every_section_offers_only_its_own_operations(tools_window):
     w, page, _engines = tools_window
+    assert w.chips["adb"].isChecked() and w._tabs["backup"].isHidden()
+    offered = {}
+    for section, chip in w.chips.items():
+        chip.click()
+        offered[section] = visible(w, page)
+    restarts = {tr("reboot_system"), tr("reboot_recovery")}
+    assert offered["adb"] == restarts | {
+        tr("read_info"), tr("read_mtp"), tr("battery_info")}
+    assert offered["fastboot"] == restarts
+    assert offered["mtk"] == {tr("wait_mtk")} and offered["spd"] == set()
+
+
+def test_connecting_a_phone_opens_its_section(tools_window):
+    w, _page, _engines = tools_window
+    w.chips["mtk"].click()
     assert w._tabs["mtk_flash"].isHidden()  # writing is locked in this build
-    assert not w._tabs["backup"].isHidden() and not page.wait_button.isHidden()
+    assert not w._tabs["backup"].isHidden()
     w.goto("backup")
     w.chips["spd"].click()
-    assert w._tabs["backup"].isHidden() and page.wait_button.isHidden()
-    assert w.current_page_name() == "device_info"
-    w.handle_event(BROM)
-    assert w.chips["mtk"].isChecked() and not w._tabs["backup"].isHidden()
+    assert w._tabs["backup"].isHidden() and w.current_page_name() == "service"
+    for event, section in ((BROM, "mtk"), (ADB_PHONE, "adb"),
+                           (Connected(DeviceMode.FASTBOOT, 1, 2), "fastboot"),
+                           (Connected(DeviceMode.MTP, 1, 3), "adb")):
+        w.handle_event(event)
+        assert w.chips[section].isChecked()
+    w.handle_event(Connected(DeviceMode.UNKNOWN, 5, 6))  # says nothing about the state
+    assert w.chips["adb"].isChecked()
 
 
-def test_the_driver_is_reported_when_a_phone_connects(qapp, fake_engines, fake_monitor, logbus):
-    from sryatool.detect.pnp import UsbDevice
-    asked = {"drivers": [], "ports": 0}
+def test_logs_and_settings_open_from_the_header_and_back(tools_window):
+    w, _page, _engines = tools_window
+    w._tabs["settings"].click()
+    assert w.current_page_name() == "settings" and w._tabs["settings"].isChecked()
+    w.chips["adb"].click()
+    assert w.current_page_name() == "service" and not w._tabs["settings"].isChecked()
 
-    def drivers(vid, pid):
-        asked["drivers"].append((vid, pid))
-        return [UsbDevice("SAMSUNG Mobile USB", "Samsung", "USB", "Samsung", "2.18", True, "x"),
-                UsbDevice("", "", "", "", "", False, "04E8:6860")]
 
-    def ports():
-        asked["ports"] += 1
-        return [UsbDevice("MediaTek USB Port (COM5)", "MTK", "Ports", "MTK", "3.0", True, "0E8D:2000")]
+def test_a_connected_phone_without_adb_is_told_what_to_turn_on(tools_window):
+    w, page, engines = tools_window
+    engines.adb.statuses = ["none"]
+    w.handle_event(Connected(DeviceMode.UNKNOWN, 0x2A45, 0x0001))
+    page.read_button.click()
+    run_until(lambda: not page.busy)
+    console = w.console.view.toPlainText()
+    assert "E102" in console and "ERROR" in console
+    assert "\n" not in w.statusBar().currentMessage()
 
-    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
-                   devices=SimpleNamespace(drivers=drivers, ports=ports))
+
+def driver_window(engines, monitor, logbus, drivers, monkeypatch):
+    monkeypatch.setattr("sryatool.ui.main_window.time.sleep", lambda seconds: None)
+    return MainWindow(engines=engines, monitor=monitor, logbus=logbus,
+                      devices=SimpleNamespace(drivers=drivers, ports=lambda: [UsbDevice(
+                          "MediaTek USB Port (COM5)", "MTK", "Ports", "MTK", "3.0", True,
+                          "0E8D:2000")]))
+
+
+GOOD = UsbDevice("SAMSUNG Mobile USB", "Samsung", "USB", "Samsung", "2.18", True, "04E8:6860")
+BAD = UsbDevice("", "", "", "", "", False, "04E8:6860")
+
+
+def test_the_driver_is_reported_once_windows_has_started_it(
+        qapp, fake_engines, fake_monitor, logbus, monkeypatch):
+    answers = [[], [BAD], [GOOD]]
+    w = driver_window(fake_engines, fake_monitor, logbus,
+                      lambda vid, pid: answers.pop(0), monkeypatch)
     w.handle_event(ADB_PHONE)
-    run_until(lambda: tr("driver_missing") in w.console.view.toPlainText())
-    assert "SAMSUNG Mobile USB" in w.console.view.toPlainText()
-    assert asked["drivers"] == [(0x04E8, 0x6860)]
+    run_until(lambda: "SAMSUNG Mobile USB" in w.console.view.toPlainText())
+    assert "E108" not in w.console.view.toPlainText()
     w.connection.port_button.click()
     run_until(lambda: "COM5" in w.console.view.toPlainText())
-    assert asked["ports"] == 1
+
+
+def test_a_missing_driver_is_an_error_that_names_the_one_to_install(
+        qapp, fake_engines, fake_monitor, logbus, monkeypatch):
+    w = driver_window(fake_engines, fake_monitor, logbus, lambda vid, pid: [BAD], monkeypatch)
+    w.handle_event(ADB_PHONE)
+    run_until(lambda: "E108" in w.console.view.toPlainText())
+    assert tr("fix_driver_samsung") in w.console.view.toPlainText().replace("\u2068", "")\
+        .replace("\u2069", "")
+
+
+def test_a_failed_driver_check_never_shows_its_command(
+        qapp, fake_engines, fake_monitor, logbus, monkeypatch):
+    def broken(vid, pid):
+        raise TimeoutError("Command '['powershell', '-NoProfile']' timed out")
+
+    w = driver_window(fake_engines, fake_monitor, logbus, broken, monkeypatch)
+    w.handle_event(ADB_PHONE)
+    run_until(lambda: "E111" in w.console.view.toPlainText())
+    shown = (w.console.view.toPlainText() + w.statusBar().currentMessage()
+             + w.page("logs").view.toPlainText())
+    assert "powershell" not in shown
 
 
 def test_scan_adb_always_reads_adb_even_with_a_mediatek_phone(tools_window):
@@ -939,7 +892,7 @@ def quick_window(qapp, fake_monitor, logbus):
     w = MainWindow(engines=engines, monitor=fake_monitor, logbus=logbus)
     page = w.page("quick_service")
     page.load(str(QUICK))
-    w.goto("quick_service")
+    w.goto("service")
     return w, page, engines
 
 
@@ -952,8 +905,8 @@ def quick_button(page, tab, label):
 def test_quick_service_has_a_tab_per_platform_with_its_own_buttons(quick_window):
     w, page, _engines = quick_window
     w.show()
-    assert list(page.tabs) == ["mtk", "spd", "adb", "fastboot"]
-    for tab, button in page.tabs.items():
+    assert sorted(w.chips) == ["adb", "fastboot", "mtk", "spd"]
+    for tab, button in w.chips.items():
         button.click()
         shown = {key.split(":")[0] for key, b in page.tool_buttons.items() if b.isVisible()}
         assert shown == {tab}
@@ -979,7 +932,7 @@ def test_quick_service_stops_a_running_task_without_freezing(quick_window, by_wi
     timer = QTimer()
     timer.timeout.connect(lambda: ticks.append(1))
     timer.start(10)
-    quick_button(page, "adb", "Battery").click()
+    quick_button(page, "adb", "Storage").click()
     run_until(lambda: "started" in w.page("logs").view.toPlainText() and len(ticks) > 3)
     assert page.busy and page.cancel_button.isEnabled()
     assert not w.page("backup").read_button.isEnabled()
@@ -989,7 +942,7 @@ def test_quick_service_stops_a_running_task_without_freezing(quick_window, by_wi
     timer.stop()
     assert engines.adb.stopped.is_set() and not page.cancel_button.isEnabled()
     assert tr("status_stopped") in page.banner.text()
-    assert quick_button(page, "adb", "Battery").isEnabled()
+    assert quick_button(page, "adb", "Storage").isEnabled()
 
 
 def test_quick_service_erases_only_after_a_yes_and_not_while_locked(quick_window, monkeypatch):
@@ -1006,9 +959,8 @@ def test_quick_service_erases_only_after_a_yes_and_not_while_locked(quick_window
 
     engines.mtk.writing_enabled = False
     page.refresh()
-    assert not quick_button(page, "mtk", "Wipe Cache").isEnabled()
+    assert quick_button(page, "mtk", "Wipe Cache").isHidden()  # only what works is offered
     assert quick_button(page, "mtk", "Backup NV").isEnabled()  # reading stays possible
-    assert page.notes["mtk"].text() == tr("writing_locked")
 
 
 def test_quick_service_names_a_bad_button_and_reloads(quick_window, tmp_path):
@@ -1022,7 +974,7 @@ def test_quick_service_names_a_bad_button_and_reloads(quick_window, tmp_path):
     assert "Bad" in page.hint.text() and "Bad" in w.page("logs").view.toPlainText()
     path.write_text(json.dumps([good, {**good, "label": "Second"}]), encoding="utf-8")
     page.reload_button.click()
-    assert len(page.tool_buttons) == 2 and page.hint.text() == tr("quick_service_hint")
+    assert len(page.tool_buttons) == 2 and page.hint.isHidden()
     path.write_text("{", encoding="utf-8")
     page.reload_button.click()
     assert page.tool_buttons == {} and tr("quick_error") in page.hint.text()
@@ -1071,7 +1023,7 @@ def test_spd_files_chosen_in_the_settings_unlock_the_backup(
 def test_files_can_not_be_changed_while_the_phone_is_in_use(quick_window):
     w, page, _engines = quick_window
     settings = w.page("settings")
-    quick_button(page, "adb", "Battery").click()
+    quick_button(page, "adb", "Storage").click()
     assert not settings.da.isEnabled() and not settings.fdl1.isEnabled()
     assert settings.language.isEnabled()
     page.cancel_button.click()

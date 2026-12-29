@@ -226,9 +226,9 @@ def test_no_phone_in_time_is_a_failure(platform):
 def test_an_engine_that_raises_is_a_failure_not_a_crash():
     class Broken(Tool):
         def status(self):
-            raise FileNotFoundError("adb.exe")
+            raise FileNotFoundError(2, "No such file or directory", "adb.exe")
     run = Run(service(adb=Broken("none")), commands("adb", "reboot"))
-    assert not run.result.ok and "adb.exe" in run.log
+    assert not run.result.ok and "E601" in run.log and "No such file" not in run.log
 
 
 def test_mtk_backup_saves_what_the_phone_has_and_never_needs_writing(tmp_path):

@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from sryatool.core.chips import platforms_of
 from sryatool.engines.mtk_engine import ReadCancelled, unsafe_to_wipe
 from sryatool.scatter.parser import is_protected
+from sryatool.ui.problems import with_detail
 from sryatool.ui.strings import tr
 
 READ_TIMEOUT = 2 * 60 * 60  # seconds; large partitions are slow
@@ -445,7 +446,7 @@ class MtkBackend:
             problem = _LOADER_ERROR.search(result.stdout or "")
             if problem:
                 raise LoaderProblem(
-                    f"{tr('loader_' + problem.group(1))}: {problem.group(2).strip()}",
+                    with_detail(tr(f"loader_{problem.group(1)}"), problem.group(2).strip()),
                     result.stdout)
             raise MtkError(
                 f"mtk {args[0]} exited with {result.returncode}\n{_tail(result.stdout)}")

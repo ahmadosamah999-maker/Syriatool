@@ -48,7 +48,7 @@ def test_list_result():
 
 def test_list_failure_and_cancel_are_told_apart():
     failed = run_list(MtkEngine(FakeBackend(OSError("USB disconnected"))))
-    assert failed.partitions == [] and "USB disconnected" in failed.error
+    assert failed.partitions == [] and "E411" in failed.error and "USB disconnected" not in failed.error
     assert tr("status_cancelled") not in failed.error
     cancelled = run_list(MtkEngine(FakeBackend(ReadCancelled())))
     assert cancelled.partitions == [] and cancelled.error == tr("status_cancelled")
@@ -66,7 +66,7 @@ def test_backup_saves_the_selection_and_reports_overall_progress(tmp_path):
 
 def test_backup_failure_names_what_was_saved_before_it(tmp_path):
     result, _progress, lines = backup(FakeBackend(OSError("USB disconnected")), tmp_path)
-    assert not result.ok and "USB disconnected" in lines
+    assert not result.ok and "E411" in lines
     assert [Path(p).name for p in result.saved] == ["nvram.bin", "boot.bin"]
     assert result.saved[1] in lines and tr("backup_ok") not in lines
 

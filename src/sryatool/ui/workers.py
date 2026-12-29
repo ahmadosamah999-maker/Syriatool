@@ -8,6 +8,8 @@ from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import TaskResult
+from sryatool.ui.problems import note
+from sryatool.ui.strings import tr
 
 
 class _Ending(QObject):
@@ -108,7 +110,10 @@ class ImportWorker(QObject):
     def run(self) -> None:
         try:
             result = import_da_folder(*self._folders)
-        except (OSError, LoaderError) as exc:
+        except LoaderError as exc:
+            note(str(exc))
+            result = tr(f"loader_{exc.code}")
+        except OSError as exc:
             result = str(exc)
         except Exception as exc:  # the button stays locked unless this finishes
             result = f"{type(exc).__name__}: {exc}"

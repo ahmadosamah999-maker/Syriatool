@@ -107,9 +107,6 @@ jobs:
           if ($ar.ExitCode -ne 0) { throw "SryaTool.exe (Arabic) failed with $($ar.ExitCode)" }
           & dist/SryaTool/_internal/vendor/adb/fastboot.exe --version
           if ($LASTEXITCODE -ne 0) { throw "fastboot.exe failed with $LASTEXITCODE" }
-          if (-not (Test-Path dist/SryaTool/_internal/config/maintenance_profiles.json)) {
-            throw 'maintenance_profiles.json was not packed'
-          }
           foreach ($f in 'quick_tools.json', '_internal/config/quick_tools.json') {
             if (-not (Test-Path "dist/SryaTool/$f")) { throw "$f was not packed" }
           }

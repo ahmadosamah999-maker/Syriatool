@@ -1,10 +1,9 @@
-"""Quick Service: a tab per platform, and a button per entry of quick_tools.json."""
+"""A button per entry of quick_tools.json, for the platform that is chosen."""
 
 import os
 
 from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtWidgets import (
-    QButtonGroup,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
 from sryatool.core.maintenance_profiles import PLATFORMS, Profile
 from sryatool.core.quick_tools import load_tools
 from sryatool.ui.pages.task_page import TaskPage
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 
 _COLUMNS = 3
@@ -32,27 +32,13 @@ class QuickServicePage(TaskPage):
         super().__init__(engines, logbus, parent)
         self.tools: list[Profile] = []
         self.tool_buttons: dict[str, QPushButton] = {}  # by profile id
-        self.tabs: dict[str, QPushButton] = {}
         self.notes: dict[str, QLabel] = {}  # why buttons of a tab are locked
         self._path = ""
 
-        title = QLabel(tr("quick_service"))
-        title.setObjectName("PageTitle")
-        self.hint = QLabel(tr("quick_service_hint"))
+        self.hint = QLabel()  # what is wrong with the file
         self.hint.setTextFormat(Qt.TextFormat.PlainText)  # it can quote the file
         self.hint.setWordWrap(True)
-
-        tabs = QHBoxLayout()
-        group = QButtonGroup(self)
-        group.setExclusive(True)
-        for name in PLATFORMS:
-            button = QPushButton(tr(f"platform_{name}"))
-            button.setObjectName("Filter")
-            button.setCheckable(True)
-            button.clicked.connect(lambda _checked=False, n=name: self.choose(n))
-            group.addButton(button)
-            tabs.addWidget(button, 1)
-            self.tabs[name] = button
+        self.hint.hide()
         self._stack = QStackedWidget()
 
         self.cancel_button.setText(tr("stop_task"))
@@ -67,9 +53,7 @@ class QuickServicePage(TaskPage):
         actions.addWidget(self.reload_button, 1)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(title)
         layout.addWidget(self.hint)
-        layout.addLayout(tabs)
         layout.addWidget(self._stack, 3)
         layout.addWidget(self.status)
         layout.addLayout(actions)
@@ -92,18 +76,20 @@ class QuickServicePage(TaskPage):
             self.tools, problems = load_tools(path)
         except (OSError, ValueError) as exc:
             self.tools = []
-            messages = [f"{tr('quick_error')}: {exc}"]
+            messages = [f"{tr('quick_error')}\n{explain(str(exc))}"]
         else:
             messages = [f"{tr('quick_left_out')} — {problem}" for problem in problems]
-        self.hint.setText("\n".join(messages) or tr("quick_service_hint"))
-        self.hint.setToolTip(os.path.normpath(path))
+        self.hint.setText("\n".join(messages))
+        self.hint.setVisible(bool(messages))
+        self.reload_button.setToolTip(os.path.normpath(path))
         for message in messages:
             self.logbus.log(message)
         self._show_tools()
 
     def choose(self, tab: str) -> None:
-        self.tabs[tab].setChecked(True)
+        """Show the buttons of one platform."""
         self._stack.setCurrentIndex(PLATFORMS.index(tab))
+        self.files_button.setVisible(tab in ("mtk", "spd"))
 
     def _show_tools(self) -> None:
         current = max(0, self._stack.currentIndex())
@@ -158,8 +144,11 @@ class QuickServicePage(TaskPage):
             for tool in self.tools:
                 if tool.platform == platform:
                     locked = self.service.why_locked(platform, tool.action_type)
-                    self.tool_buttons[tool.id].setEnabled(free and not locked)
-                    if locked and locked not in reasons:
+                    button = self.tool_buttons[tool.id]
+                    button.setEnabled(free and not locked)
+                    if tool.action_type == "erase":  # only offer what works
+                        button.setVisible(not locked)
+                    elif locked and locked not in reasons:
                         reasons.append(locked)
             if not any(tool.platform == platform for tool in self.tools):
                 reasons.append(tr("quick_empty"))

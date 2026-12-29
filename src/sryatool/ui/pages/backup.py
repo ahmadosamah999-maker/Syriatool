@@ -27,6 +27,7 @@ from sryatool.ui.present import (
     is_backup_default,
     size_text,
 )
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import start_in_thread
 
@@ -139,7 +140,7 @@ class BackupPage(QWidget):
         try:
             os.makedirs(self._folder, exist_ok=True)
         except OSError as exc:
-            self.logbus.log(f"{tr('backup_error')}: {exc}")
+            self.logbus.log(f"{tr('backup_error')}: {explain(str(exc))}")
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(self._folder))
 

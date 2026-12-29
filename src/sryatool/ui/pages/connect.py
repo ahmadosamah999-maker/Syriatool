@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from sryatool.core.types import DeviceInfo
+from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.ui.console import WorkView
 from sryatool.ui.icons import icon
 from sryatool.ui.present import (
@@ -148,7 +148,9 @@ class ConnectPage(QWidget):
     @Slot(object)
     def _show(self, info: DeviceInfo) -> None:
         self._auto.finished(info)
-        lines = info_lines(info)
+        lines = info_lines(info, self.presence.mode)
+        if info.mode is DeviceMode.MTP and not info.extra.get("status"):
+            lines.append(tr("status_adb_off"))
         text = "\n".join(lines)
         if text != self.details.text():
             self.logbus.log(" | ".join(lines))

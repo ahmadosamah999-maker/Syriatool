@@ -84,6 +84,7 @@ QPushButton#Primary:disabled {{ background: #b9cbe4; color: #46597a; border-colo
 QPushButton#Danger:disabled {{ background: #ebcfd2; color: #7a3a3e; border-color: #dcb6ba; }}
 QPushButton#Quiet {{ background: transparent; color: #ffffff; border: 1px solid #3f69a5; }}
 QPushButton#Quiet:hover {{ background: #14386f; }}
+QPushButton#Quiet:checked {{ background: {_BLUE}; border-color: #4ba8ff; }}
 
 QLabel#Danger {{ color: {_RED}; font-weight: 600; }}
 

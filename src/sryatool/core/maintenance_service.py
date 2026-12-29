@@ -17,6 +17,7 @@ from sryatool.detect.monitor import Connected, Event
 from sryatool.engines.adb_engine import AdbTask, TaskResult
 from sryatool.engines.mtk_engine import ReadCancelled, wipe_problem
 from sryatool.ui.present import backup_result_lines, task_result_text, why_locked
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 
 WAIT_TIMEOUT = 180  # seconds; mtkclient waits as long for a powered-off phone
@@ -161,7 +162,7 @@ class MaintenanceService:
         on an erase can't be cancelled; everything else still can.
         """
         def failed(reason: str) -> MaintenanceResult:
-            line = f"{tr('task_failed')}: {reason}"
+            line = f"{tr('task_failed')}: {explain(reason)}"
             on_line(line)
             return MaintenanceResult(False, [line])
 

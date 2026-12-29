@@ -102,7 +102,7 @@ def test_what_the_phone_would_refuse_is_found_before_the_long_backup(
                       backup_dir=str(tmp_path / "backups"))
     assert res.ok is False and "writing is disabled" in res.error
     assert backend.calls == [] and not (tmp_path / "backups").exists()
-    assert any("writing is disabled" in line for line in lines(events))
+    assert any("E999" in line for line in lines(events))
 
 
 def test_a_backup_that_does_not_fit_stops_the_flash_before_it_starts(
@@ -120,14 +120,14 @@ def test_failed_backup_aborts_the_flash(firmware_dir, mtk_parts, tmp_path):
     assert res.ok is False and res.written == []
     assert "USB disconnected" in res.error and res.skipped == ["preloader"]
     assert all(operation == "read" for operation, _ in backend.calls)
-    assert any("USB disconnected" in line for line in lines(events))
+    assert any("E411" in line for line in lines(events))
 
 
 def test_mid_flash_failure_is_reported_in_result_and_log(firmware_dir, mtk_parts):
     res, events = run(FakeBackend(fail=("write", "system")), mtk_parts,
                       ["boot", "system"], firmware_dir)
     assert res.ok is False and res.written == ["boot"]
-    assert any("USB disconnected" in line for line in lines(events))
+    assert any("E411" in line for line in lines(events))
 
 
 @pytest.mark.parametrize("backup", [False, True])
@@ -145,7 +145,7 @@ def test_unexpected_exception_becomes_a_failed_result(
                     platform="MT6765", on_progress=lambda *a: None, on_line=events.append,
                     backup_dir=str(tmp_path) if backup else None)
     assert res.ok is False and "boom" in res.error
-    assert any("boom" in line for line in events)
+    assert any("E999" in line and "boom" not in line for line in events)
 
 
 def test_missing_engine_becomes_a_failed_result(firmware_dir, mtk_parts):
@@ -167,7 +167,7 @@ def test_bad_image_fails_before_anything_is_dumped(
     assert res.ok is False and "system.img" in res.error and res.written == []
     assert backend.calls == []
     assert not (tmp_path / "backups").exists()
-    assert any("system.img" in line for line in lines(events))
+    assert any("E42" in line and "system" in line for line in lines(events))
 
 
 def test_firmware_for_another_chip_fails_before_the_backup(firmware_dir, mtk_parts, tmp_path):

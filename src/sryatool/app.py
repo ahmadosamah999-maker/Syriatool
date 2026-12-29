@@ -33,6 +33,7 @@ from sryatool.engines.spd_backend import SpdDumpBackend
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
+from sryatool.ui.problems import explain, note, set_trace
 from sryatool.ui.strings import is_rtl, set_language, tr
 from sryatool.ui.theme import RTL_EXTRA, STYLESHEET
 
@@ -49,7 +50,6 @@ BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-PROFILES_PATH = os.path.join(BUNDLE_DIR, "config", "maintenance_profiles.json")
 
 
 QUICK_TOOLS_PATH = os.path.join(BUNDLE_DIR, "config", FILE_NAME)
@@ -122,7 +122,8 @@ def _load_libusb(log):
             raise RuntimeError("no usable libusb-1.0 library")
         return backend
     except Exception as exc:  # the window must still open
-        log(f"{tr('usb_error')}: libusb-package: {str(exc) or type(exc).__name__}")
+        note(f"libusb-package: {str(exc) or type(exc).__name__}")
+        log(tr("usb_error"))
         return None
 
 
@@ -151,11 +152,10 @@ def _self_check(app, window, folder: str) -> int:
         window.goto(name)
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
-    window.goto("quick_service")
-    for tab in ("spd", "adb", "fastboot"):
-        window.page("quick_service").choose(tab)
+    for section in window.chips:
+        window.open_section(section)
         app.processEvents()
-        saved.append(window.grab().save(os.path.join(folder, f"quick_{tab}.png")))
+        saved.append(window.grab().save(os.path.join(folder, f"section_{section}.png")))
     window.goto("settings")
     bar = window.page("settings").scroll.verticalScrollBar()
     for part in (1, 2):
@@ -163,11 +163,12 @@ def _self_check(app, window, folder: str) -> int:
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"settings_{part}.png")))
     # The look at work, with nothing connected: sample lines and an open question.
-    window.goto("device_info")
+    window.open_section("adb")
     window.handle_event(Connected(DeviceMode.ADB, 0x04E8, 0x6860))
     window.connection.work.append("Read Info (ADB)\nBrand: samsung\nModel: SM-A145F\n"
                                   "Android version: 14\nBattery: 84%")
     window.connection.progress.setValue(100)
+    window.logbus.log(tr("status_adb_off"))
     window.console.ask(tr("ask_reboot"), lambda: None)
     app.processEvents()
     saved.append(window.grab().save(os.path.join(folder, "sample.png")))
@@ -197,12 +198,13 @@ def main() -> int:
     session_log.write(f"=== SryaTool {sryatool.__version__} started ===")
     logbus.message.connect(session_log.write)
     install_crash_hooks(
-        session_log, lambda error: logbus.log(f"{tr('unexpected_error')}: {error}"))
+        session_log, lambda _error: logbus.log(tr("unexpected_error")))
+    set_trace(session_log.write)
     log_native_crashes(session_log)
     try:
         ensure_folder(LOADERS_DIR, os.path.join(BUNDLE_DIR, "loaders"))
     except OSError as exc:
-        logbus.log(f"{tr('loader_error')}: {exc}")
+        logbus.log(f"{tr('loader_error')}: {explain(str(exc))}")
     mtk = _mtk_backend(settings, session_log.write)
     devices = PnpDevices() if sys.platform == "win32" else None
     spd = SpdDumpBackend(SESSION_DIR, session_log.write)
@@ -224,7 +226,7 @@ def main() -> int:
         try:
             save_settings(SETTINGS_PATH, settings)
         except OSError as exc:
-            logbus.log(f"{tr('save_failed')}: {exc}")
+            logbus.log(f"{tr('save_failed')}: {explain(str(exc))}")
 
     backend = None
     monitor = UsbMonitor(lambda: _enumerate_usb(backend))
@@ -233,7 +235,6 @@ def main() -> int:
         engines=engines, monitor=monitor, logbus=logbus,
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
         settings=settings, on_settings=apply_settings, devices=devices)
-    window.page("system_maintenance").load(PROFILES_PATH)
     window.page("quick_service").load(find_tools_file(PROGRAM_DIR, QUICK_TOOLS_PATH))
     window.page("settings").loaders_dir = LOADERS_DIR
     window.show()
@@ -247,9 +248,10 @@ def main() -> int:
         try:
             events = monitor.poll()
         except Exception as exc:
-            error = f"{tr('usb_error')}: {str(exc) or type(exc).__name__}"
+            error = str(exc) or type(exc).__name__
             if error != last_error:  # once, not every second
-                logbus.log(error)
+                note(error)
+                logbus.log(tr("usb_error"))
             last_error = error
             return
         last_error = None

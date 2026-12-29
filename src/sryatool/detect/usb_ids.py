@@ -28,6 +28,12 @@ _INTERFACE_MODES: dict[tuple[int, int, int], DeviceMode] = {
 }
 
 
+_MTP = (0x06, 0x01, 0x01)
+# Android's own MTP interface without a class. Other vendors use it for anything.
+_BARE_MTP = (0xFF, 0xFF, 0x00)
+_PHONE_VENDORS = frozenset({0x04E8, 0x0E8D, 0x1782, 0x18D1})  # Samsung, MTK, SPD, Google
+
+
 def identify_mode(
     vid: int,
     pid: int,
@@ -45,6 +51,8 @@ def identify_mode(
     for triple in interfaces:
         if triple in _INTERFACE_MODES:
             return _INTERFACE_MODES[triple]
+    if _MTP in interfaces or (_BARE_MTP in interfaces and vid in _PHONE_VENDORS):
+        return DeviceMode.MTP  # a running phone with USB debugging off
     if (vid, pid) in _PRELOADER_LIKE:
         return DeviceMode.MTK_PRELOADER
     return DeviceMode.UNKNOWN

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from sryatool.core.settings import Settings
 from sryatool.ui.present import import_summary
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import ImportWorker, start_in_thread
 
@@ -206,7 +207,7 @@ class SettingsPage(QWidget):
 
     @Slot(object)
     def _on_import(self, result) -> None:
-        text = (f"{tr('import_failed')}: {result}" if isinstance(result, str)
+        text = (f"{tr('import_failed')}: {explain(result)}" if isinstance(result, str)
                 else import_summary(result))
         self.import_result.setText(text)
         self.logbus.log(text)

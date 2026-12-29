@@ -82,7 +82,7 @@ def test_partitions_are_saved_in_one_connection(spd, tmp_path):
                          "fdl", "fdl2.bin", "0x9efffe00", "exec", "path"]
     assert args[-1] == "reset" and {"fdl1.bin", "fdl2.bin"} <= set(files)
     assert not {"e", "erase_part", "w", "write_part", "exec_addr"} & set(args)
-    assert "Speed" not in log and "EXEC FDL2" in log
+    assert "Speed" not in log and "EXEC" not in log and tr("spd_step_ready") in log
     assert progress == sorted(progress) and progress[-1] == 100
     assert list((tmp_path / "work").iterdir()) == []  # the technician's files are not kept
 

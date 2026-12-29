@@ -66,8 +66,9 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
             backup = engine.backup(partitions, names, backup_dir, on_progress)
             if not backup.ok:
                 error = f"{tr('backup_failed')}: {backup.error}"
-                on_line(error)
-                return FlashResult(False, [], error, skipped)
+                result = FlashResult(False, [], error, skipped)
+                on_line(result_lines(result)[0])
+                return result
             for path in backup.saved:
                 on_line(f"{tr('backup_saved')}: {path}")
 

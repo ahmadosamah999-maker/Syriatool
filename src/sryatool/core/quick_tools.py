@@ -9,11 +9,12 @@ The file is a list, one object per button:
      "needs_input": true,           for cmd: ask for a text to put where {INPUT} is
      "timeout": 15}                 for cmd, optional: seconds for each command
 
-Anyone can edit it, so like maintenance_profiles.json it decides nothing about safety:
+Anyone can edit it, so it decides nothing about safety:
 a button loads only if the engines' own rules accept all of it, and the engines check
 again before they act.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -32,13 +33,29 @@ _FIELDS = {"erase": {"partitions"}, "backup": {"partitions"},
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 
 
+# Defaults of earlier versions; they repeated what the program has buttons for.
+_OLD_DEFAULTS = frozenset({
+    "fb97156f6cedd7212710187fd040194246f4f296dcf771700562fb9f92be00c2",
+    "c1b56f09910ba09d7175e652dca929fd16eb90927f11dc0a0bd5e5bcfffac45b"})
+
+
+def _is_old_default(path: str) -> bool:
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            text = json.dumps(json.load(handle), sort_keys=True)
+    except (OSError, ValueError):
+        return False
+    return hashlib.sha256(text.encode()).hexdigest() in _OLD_DEFAULTS
+
+
 def find_tools_file(program_dir: str, built_in: str) -> str:
     """The technician's file beside the program, created from the built-in one.
 
-    Where that is not possible, the built-in file itself.
+    An earlier default that nobody edited is replaced. Where writing is not possible,
+    the built-in file itself.
     """
     path = os.path.join(program_dir, FILE_NAME)
-    if not os.path.isfile(path):
+    if not os.path.isfile(path) or _is_old_default(path):
         try:
             shutil.copyfile(built_in, path)
         except OSError:

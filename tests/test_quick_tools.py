@@ -25,9 +25,9 @@ def test_the_shipped_file_is_valid_and_fills_every_tab():
     tools, problems = load_tools(str(SHIPPED))
     assert problems == []
     assert {t.platform for t in tools} == {"mtk", "spd", "adb", "fastboot"}
-    assert {"Read Info", "Backup NV", "Wipe Cache", "Reboot"} <= {t.label for t in tools}
+    assert {"Read Info", "Backup NV", "Wipe Cache"} <= {t.label for t in tools}
     erased = {name for t in tools if t.action_type == "erase" for name in t.target_partitions}
-    assert erased == {"cache"}
+    assert erased == {"cache", "userdata", "metadata"}
 
 
 def test_each_type_becomes_a_task(tmp_path):
@@ -136,3 +136,17 @@ def test_no_loader_or_tool_is_in_the_repository():
         pytest.skip("not a git checkout")
     bad = (".exe", ".dll", ".bin", ".img", ".pac")
     assert [f for f in listed.stdout.splitlines() if f.lower().endswith(bad)] == []
+
+
+def test_an_unedited_older_default_is_replaced_but_an_edited_one_is_kept(tmp_path, monkeypatch):
+    import hashlib
+
+    from sryatool.core import quick_tools
+    path = tmp_path / "quick_tools.json"
+    path.write_text(json.dumps([CMD]), encoding="utf-8")
+    find_tools_file(str(tmp_path), str(SHIPPED))
+    assert len(load_tools(str(path))[0]) == 1  # not one of ours, so it stays
+    digest = hashlib.sha256(json.dumps([CMD], sort_keys=True).encode()).hexdigest()
+    monkeypatch.setattr(quick_tools, "_OLD_DEFAULTS", {digest})
+    find_tools_file(str(tmp_path), str(SHIPPED))
+    assert path.read_bytes() == SHIPPED.read_bytes()

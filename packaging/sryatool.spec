@@ -53,10 +53,6 @@ if os.path.isfile(fastboot):
 else:
     print("WARNING: vendor/adb/fastboot.exe is missing; building without fastboot")
 
-profiles = os.path.join(root, "config", "maintenance_profiles.json")
-if not os.path.isfile(profiles):
-    raise SystemExit(f"missing {profiles}")
-
 # The buttons of Quick Service: this copy is the fallback, the one placed beside the
 # program further down is for the technician to edit.
 quick_tools = os.path.join(root, "config", "quick_tools.json")
@@ -71,7 +67,7 @@ app = Analysis(
     [os.path.join(src, "sryatool", "app.py")],
     pathex=[src],
     datas=(vendor + usb_datas + meta + index
-           + [(icon, "sryatool/assets"), (profiles, "config"), (quick_tools, "config")]),
+           + [(icon, "sryatool/assets"), (quick_tools, "config")]),
     binaries=usb_binaries,
     hiddenimports=["usb.backend.libusb1"] + usb_hidden,
 )

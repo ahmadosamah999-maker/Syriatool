@@ -511,13 +511,13 @@ def loader_failure(argv, **kwargs):
 def test_the_chip_is_shown_even_without_files_for_it(tmp_path):
     info = backend(loader_failure, tmp_path).read_info()
     assert info["chipset"] == "MT6765" and info["hwcode"] == "0x766"
-    assert tr("loader_none") in info["loader_error"] and info["storage"] is None
+    assert tr("loader_none").split("\n")[1] in info["loader_error"] and info["storage"] is None
 
 
 def test_other_operations_fail_with_the_loader_problem(tmp_path):
     with pytest.raises(MtkError, match="0x766 MT6765") as caught:
         backend(loader_failure, tmp_path).list_partitions()
-    assert tr("loader_none") in str(caught.value)
+    assert tr("loader_none").split("\n")[1] in str(caught.value)
 
 
 def test_the_chosen_files_are_reported(fake, tmp_path):

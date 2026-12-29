@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_engine import BackupResult, ProgressCallback, ReadCancelled
 from sryatool.ui.present import backup_result_lines, size_text
+from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
 
 try:
@@ -35,7 +36,7 @@ def run_list(engine) -> ListResult:
     except ReadCancelled:
         return ListResult(error=tr("status_cancelled"))
     except Exception as exc:
-        return ListResult(error=f"{tr('list_failed')}: {_describe(exc)}")
+        return ListResult(error=explain(f"{tr('list_failed')}: {_describe(exc)}"))
 
 
 def free_bytes(path: str) -> int:

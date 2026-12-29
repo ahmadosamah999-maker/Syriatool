@@ -3,30 +3,18 @@
    "partitions": ["nvram", "nvdata", "nvcfg", "protect1", "protect2", "proinfo", "seccfg"]},
   {"tab": "mtk", "label": "Wipe Cache", "type": "erase",
    "partitions": ["cache"]},
+  {"tab": "mtk", "label": "Fix Boot Loop", "type": "erase",
+   "partitions": ["userdata", "metadata"]},
 
   {"tab": "spd", "label": "Backup NV", "type": "backup",
    "partitions": ["prodnv", "fixnv1", "fixnv2", "runtimenv1", "runtimenv2",
                   "l_fixnv1", "l_fixnv2", "l_runtimenv1", "l_runtimenv2"]},
 
-  {"tab": "adb", "label": "Read Info", "type": "cmd",
-   "commands": ["adb shell getprop ro.product.brand",
-                "adb shell getprop ro.product.model",
-                "adb shell getprop ro.board.platform",
-                "adb shell getprop ro.build.version.release",
-                "adb shell getprop ro.build.version.security_patch"]},
-  {"tab": "adb", "label": "Battery", "type": "cmd",
-   "commands": ["adb shell dumpsys battery"]},
   {"tab": "adb", "label": "Storage", "type": "cmd",
    "commands": ["adb shell df -h"]},
   {"tab": "adb", "label": "Read Property", "type": "cmd", "needs_input": true,
    "commands": ["adb shell getprop {INPUT}"]},
-  {"tab": "adb", "label": "Reboot", "type": "cmd",
-   "commands": ["adb reboot"]},
-  {"tab": "adb", "label": "Reboot Recovery", "type": "cmd",
-   "commands": ["adb reboot recovery"]},
 
   {"tab": "fastboot", "label": "Read Info", "type": "cmd", "timeout": 30,
-   "commands": ["fastboot getvar all"]},
-  {"tab": "fastboot", "label": "Reboot", "type": "cmd", "timeout": 30,
-   "commands": ["fastboot reboot"]}
+   "commands": ["fastboot getvar all"]}
 ]

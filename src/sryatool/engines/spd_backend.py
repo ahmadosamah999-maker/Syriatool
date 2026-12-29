@@ -192,10 +192,15 @@ class SpdDumpBackend:
                 if not line:
                     continue
                 lines.append(line)
-                on_line(line)
                 finished = _DONE.search(line)
+                step = {"EXEC FDL1": "spd_step_connect", "EXEC FDL2": "spd_step_ready"}.get(
+                    line.strip())
+                if step:  # the rest of its output is for the support report
+                    on_line(tr(step))
                 if line == "part not exist" or finished and any(
                         finished.group(1) in real for real in wanted.values()):
+                    if finished:
+                        on_line(f"{tr('spd_step_read')}: {finished.group(1)}")
                     done = min(done + 1, len(names))
                     on_progress(min(99, 100 * done // len(names)))
         finally:
