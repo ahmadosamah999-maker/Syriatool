@@ -439,12 +439,16 @@ class QcomBackend:
             check_len = min(_SAMPLE, size) if size > 0 else _SAMPLE
             with open(sample_path, "rb") as handle:
                 head = handle.read(check_len)
+                blocks = [head]
                 if size > check_len:
+                    # Sample the middle and the end too, matching the MTK backend,
+                    # so leftover data between the ends can't slip past the check.
+                    middle = max(0, (size // 2) - (check_len // 2))
+                    handle.seek(middle)
+                    blocks.append(handle.read(check_len))
                     handle.seek(max(0, size - check_len))
-                    tail = handle.read(check_len)
-                else:
-                    tail = head
-            for block in (head, tail):
+                    blocks.append(handle.read(check_len))
+            for block in blocks:
                 if not block or block not in (bytes(len(block)), b"\xff" * len(block)):
                     raise QcomError(f"erasing {name} failed: partition still holds non-blank data")
         progress_cb(name, 100)
