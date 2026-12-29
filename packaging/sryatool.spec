@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Built and started by .github/workflows/build-windows.yml.
-# One-folder build: dist/SryaTool/{SryaTool.exe, mtk.exe, _internal/}
+# One-folder build: dist/Syriatool/{Syriatool.exe, mtk.exe, _internal/}
 import os
 import shutil
 import sys
@@ -17,7 +17,7 @@ mtk_datas, mtk_binaries, mtk_hidden = collect_all("mtkclient")
 
 
 def _is_loader(entry):
-    # mtkclient/Loader holds OEM DA and preloader binaries, which SryaTool must
+    # mtkclient/Loader holds OEM DA and preloader binaries, which Syriatool must
     # not redistribute, and Library/Exploit/test holds stray device binaries.
     # The technician supplies loaders (see README-drivers.md).
     path = entry[0].replace("\\", "/").lower() + "/"
@@ -80,13 +80,13 @@ mtk = Analysis(
 )
 
 app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True,
-              name="SryaTool", console=False, icon=icon)
+              name="Syriatool", console=False, icon=icon)
 mtk_exe = EXE(PYZ(mtk.pure), mtk.scripts, [], exclude_binaries=True,
               name="mtk", console=True)
 
 dist = COLLECT(app_exe, app.binaries, app.datas,
         mtk_exe, mtk.binaries, mtk.datas,
-        name="SryaTool")
+        name="Syriatool")
 
 shutil.copyfile(quick_tools, os.path.join(dist.name, "quick_tools.json"))
 

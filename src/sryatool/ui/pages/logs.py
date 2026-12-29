@@ -45,6 +45,6 @@ class LogsPage(QWidget):
         logbus.message.connect(self.view.appendPlainText)
 
     def _save(self) -> None:
-        name = f"SryaTool-support-{datetime.now():%Y%m%d-%H%M}.txt"
+        name = f"Syriatool-support-{datetime.now():%Y%m%d-%H%M}.txt"
         save_text_as(self, tr("save_support"), name, self.make_report(),
                      self.logbus.log)

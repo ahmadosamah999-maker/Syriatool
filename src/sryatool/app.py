@@ -38,13 +38,16 @@ from sryatool.ui.strings import is_rtl, set_language, tr
 from sryatool.ui.theme import RTL_EXTRA, STYLESHEET
 
 POLL_INTERVAL_MS = 1000
-SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json")
+# Faster than the USB poll: a MediaTek preloader COM port shows for a few seconds,
+# so watch Device Manager often to catch and announce it, like the pro tools do.
+PORT_POLL_INTERVAL_MS = 600
+SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "settings.json")
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
-LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
-LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
-SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
-LOCK_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "running.lock")
+LOG_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "logs", "sryatool.log")
+LOADERS_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "loaders")
+SESSION_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "session")
+LOCK_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "running.lock")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -200,12 +203,12 @@ def main() -> int:
     lock = QLockFile(LOCK_PATH)  # held until this function returns
     lock.setStaleLockTime(0)  # only a program that is gone makes it stale, not time
     if not lock.tryLock(100) and lock.error() == QLockFile.LockError.LockFailedError:
-        QMessageBox.warning(None, "SYRIATOOL", tr("already_running"))
+        QMessageBox.warning(None, "Syriatool", tr("already_running"))
         return 1
 
     logbus = LogBus()
     session_log = SessionLog(LOG_PATH)
-    session_log.write(f"=== SryaTool {sryatool.__version__} started ===")
+    session_log.write(f"=== Syriatool {sryatool.__version__} started ===")
     logbus.message.connect(session_log.write)
     install_crash_hooks(
         session_log, lambda _error: logbus.log(tr("unexpected_error")))
@@ -273,6 +276,11 @@ def main() -> int:
     timer = QTimer(window)
     timer.timeout.connect(poll)
     timer.start(POLL_INTERVAL_MS)
+
+    # Live COM-port auto-detection (Windows only; a no-op without PnP).
+    port_timer = QTimer(window)
+    port_timer.timeout.connect(window.watch_com_ports)
+    port_timer.start(PORT_POLL_INTERVAL_MS)
 
     if "--self-check" in sys.argv:
         return _self_check(app, window, sys.argv[-1])

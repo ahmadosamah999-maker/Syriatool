@@ -125,7 +125,7 @@ def test_the_build_ships_the_default_and_the_installer_keeps_an_edited_one():
     iss = (ROOT / "packaging" / "installer.iss").read_text(encoding="utf-8")
     assert "quick_tools.json" in spec
     assert 'Excludes: "\\quick_tools.json"' in iss
-    [line] = [x for x in iss.splitlines() if x.startswith('Source: "..\\dist\\SryaTool\\quick_tools.json"')]
+    [line] = [x for x in iss.splitlines() if x.startswith('Source: "..\\dist\\Syriatool\\quick_tools.json"')]
     assert "onlyifdoesntexist" in line
 
 

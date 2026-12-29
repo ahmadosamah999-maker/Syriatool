@@ -20,7 +20,7 @@ try:
 except ImportError:  # the synchronous core stays usable without Qt
     QObject = None
 
-BACKUP_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "backups")
+BACKUP_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "backups")
 
 
 @dataclass

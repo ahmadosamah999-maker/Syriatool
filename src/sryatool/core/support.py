@@ -117,7 +117,7 @@ def support_report(log_text: str, facts: dict[str, str], now: datetime | None = 
                    home: str | None = None) -> str:
     """Versions, ``facts`` about the setup, then the log, without personal data."""
     lines = [
-        f"SryaTool {sryatool.__version__}",
+        f"Syriatool {sryatool.__version__}",
         f"Date: {now or datetime.now():%Y-%m-%d %H:%M:%S}",
         f"System: {platform.platform()} ({platform.machine()})",
         f"Python: {platform.python_version()}",

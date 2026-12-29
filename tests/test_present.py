@@ -187,11 +187,11 @@ def test_device_report_is_dated_and_named_after_the_model():
     info = DeviceInfo(mode=DeviceMode.ADB, brand="samsung", model="SM-A145P/DS")
     report = device_report(["الطراز: SM-A145P/DS"], now)
     assert "2026-12-28 19:45" in report and "الطراز: SM-A145P/DS" in report
-    assert report_file_name(info, now) == "SryaTool-SM-A145P-DS-20261228-1945.txt"
+    assert report_file_name(info, now) == "Syriatool-SM-A145P-DS-20261228-1945.txt"
     assert report_file_name(DeviceInfo(mode=DeviceMode.MTK_BROM, chipset="MT6769"),
-                            now) == "SryaTool-MT6769-20261228-1945.txt"
+                            now) == "Syriatool-MT6769-20261228-1945.txt"
     assert report_file_name(DeviceInfo(mode=DeviceMode.ADB, model="هاتف"),
-                            now) == "SryaTool-device-20261228-1945.txt"
+                            now) == "Syriatool-device-20261228-1945.txt"
 
 
 def test_backup_default_leaves_out_only_user_data():
@@ -277,3 +277,44 @@ def test_key_lines_are_a_short_console_summary():
     mtk = key_lines(DeviceInfo(mode=DeviceMode.MTK_BROM, chipset="MT6765", storage="64GB"))
     assert f"{tr('chipset')}: MT6765" in mtk and f"{tr('storage')}: 64GB" in mtk
     assert key_lines(DeviceInfo(mode=DeviceMode.ADB)) == []  # nothing read yet
+
+
+# --- live COM-port auto-detection ------------------------------------------
+
+from sryatool.detect.pnp import UsbDevice
+from sryatool.ui.present import PortWatch, com_port, is_flash_port
+
+
+def _port(name, ids="", kind="Ports", maker=""):
+    return UsbDevice(name=name, maker=maker, kind=kind, provider="",
+                     version="", working=True, ids=ids)
+
+
+def test_com_port_is_pulled_from_the_name():
+    assert com_port("MediaTek USB Port (COM5)") == "COM5"
+    assert com_port("SPRD U2S Diag (COM12)") == "COM12"
+    assert com_port("no number here") == ""
+    assert com_port("") == ""
+
+
+def test_is_flash_port_spots_mediatek_and_spd_serial_ports():
+    assert is_flash_port(_port("MediaTek USB Port (COM5)", ids="0E8D:2000"))
+    assert is_flash_port(_port("MediaTek DA USB VCOM (COM7)", ids="0E8D:2001"))
+    assert is_flash_port(_port("SPRD U2S Diag (COM12)", ids="1782:4D00"))
+    assert is_flash_port(_port("Unisoc Download Port (COM9)", ids="AAAA:BBBB"))
+    # Not a flash port: an unrelated serial adapter, or a non-port device.
+    assert not is_flash_port(_port("USB Serial CH340 (COM3)", ids="1A86:7523"))
+    assert not is_flash_port(_port("MediaTek Phone", ids="0E8D:2000", kind="WPD"))
+
+
+def test_port_watch_announces_only_newly_appeared_flash_ports():
+    watch = PortWatch()
+    com5 = _port("MediaTek USB Port (COM5)", ids="0E8D:2000")
+    mouse = _port("Mouse", ids="046D:0001", kind="HIDClass")
+    assert watch.new_flash_ports([mouse]) == []                 # nothing relevant
+    assert [d.name for d in watch.new_flash_ports([mouse, com5])] == [
+        "MediaTek USB Port (COM5)"]
+    assert watch.new_flash_ports([mouse, com5]) == []           # already announced
+    assert watch.new_flash_ports([mouse]) == []                 # the port went away
+    assert [d.name for d in watch.new_flash_ports([mouse, com5])] == [
+        "MediaTek USB Port (COM5)"]                             # back: announced afresh

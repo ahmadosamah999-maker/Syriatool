@@ -114,7 +114,7 @@ class QuickServicePage(TaskPage):
         grid = QGridLayout()
         for index, tool in enumerate(tools):
             button = QPushButton(tool.label.replace("&", "&&"))
-            button.setMinimumHeight(42)
+            button.setMinimumHeight(34)
             if tool.action_type == "erase":
                 button.setObjectName("Danger")
             button.setToolTip(", ".join(tool.target_partitions)
