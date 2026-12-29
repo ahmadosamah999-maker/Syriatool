@@ -1623,20 +1623,23 @@ def _loaders(tmp_path, *platforms, with_file=True):
     return str(tmp_path)
 
 
-def _coverage(page):
-    return {page.table.item(row, 1).text(): page.table.item(row, 3).text()
-            for row in range(page.table.rowCount())}
+def _mark(page, chip_substring):
+    """The coverage cell of the first chip whose names contain ``chip_substring``."""
+    for row in range(page.table.rowCount()):
+        if chip_substring in page.table.item(row, 1).text():
+            return page.table.item(row, 3).text()
+    raise AssertionError(f"no chip row for {chip_substring}")
 
 
 def test_services_shows_which_chips_have_a_da(tools_window, tmp_path):
     w, _page, _engines = tools_window
     page = w.page("services")
-    page.loaders_dir = _loaders(tmp_path, "MT6765")
+    page.loaders_dir = _loaders(tmp_path, "MT6765")  # one chip covered
     page.refresh()
-    have = _coverage(page)
-    assert "\u2713" in have["MT6765"] and "\u2717" in have["MT6768 / MT6769"]
-    assert have["SC9863A"] == tr("chips_via_settings")  # SPD is set in the settings
-    assert "1" in page.summary.text()
+    assert "\u2713" in _mark(page, "MT6765")   # has a DA
+    assert "\u2717" in _mark(page, "MT6768")   # another chip, no DA
+    assert _mark(page, "SC9863A") == tr("chips_via_settings")  # SPD: set in the settings
+    assert " 1 " in f" {page.summary.text()} "  # one MediaTek chip covered
 
 
 def test_a_da_listed_but_missing_from_disk_does_not_count(tools_window, tmp_path):
@@ -1644,7 +1647,7 @@ def test_a_da_listed_but_missing_from_disk_does_not_count(tools_window, tmp_path
     page = w.page("services")
     page.loaders_dir = _loaders(tmp_path, "MT6765", with_file=False)
     page.refresh()
-    assert "\u2717" in _coverage(page)["MT6765"]
+    assert "\u2717" in _mark(page, "MT6765")
 
 
 def test_without_a_loaders_folder_coverage_is_unknown_not_a_crash(tools_window):
@@ -1653,4 +1656,4 @@ def test_without_a_loaders_folder_coverage_is_unknown_not_a_crash(tools_window):
     page.loaders_dir = ""
     page.refresh()
     assert page.summary.text() == tr("chips_no_dir")
-    assert _coverage(page)["MT6765"] == "\u2014"
+    assert _mark(page, "MT6765") == "\u2014"
