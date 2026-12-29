@@ -98,7 +98,7 @@ class MainWindow(QMainWindow):
 
         direction = (Qt.LayoutDirection.RightToLeft if is_rtl()
                      else Qt.LayoutDirection.LeftToRight)
-        self.setWindowTitle("SYRIATOOL")
+        self.setWindowTitle("SryaTool")
         self.setLayoutDirection(direction)
         self.resize(1180, 780)
 
@@ -170,14 +170,14 @@ class MainWindow(QMainWindow):
         self.choose_brand(BRANDS[0])
         self.choose_chip("mtk")
         self.goto("device_info")
-        self.console.say(f"SYRIATOOL {sryatool.__version__} — {tr('ready')}")
+        self.console.say(f"SryaTool {sryatool.__version__} — {tr('ready')}")
 
     def _header(self) -> QFrame:
         header = QFrame()
         header.setObjectName("Header")
         picture = QLabel()
         picture.setPixmap(logo())
-        name = QLabel("SYRIATOOL")
+        name = QLabel("SryaTool")
         name.setObjectName("AppName")
         self._ready = QLabel()
         self._ready.setObjectName("Ready")

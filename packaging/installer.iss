@@ -5,9 +5,8 @@
 
 #define AppName "SryaTool"
 ; Keep in step with sryatool.__version__ and pyproject.toml (a test checks). A release tag must be "v" + this value.
-#define AppVersion "0.1.0"
-; PLACEHOLDER: replace with the seller's legal name before selling.
-#define AppPublisher "SryaTool Publisher"
+#define AppVersion "0.2.0"
+#define AppPublisher "SryaTool"
 
 [Setup]
 ; Identifies the product across upgrades: never change it after the first release.

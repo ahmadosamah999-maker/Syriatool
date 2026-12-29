@@ -47,7 +47,8 @@ class DeviceInfoPage(QWidget):
         self._worker = None
         self._thread = None
         self._device_busy = False
-        self.waiting = False  # for a MediaTek phone that is not connected yet
+        self.waiting = False  # for a powered-off MTK or SPD phone
+        self._waiting_engine = None
         self._changes = 0  # target changes; a read they overlap is stale
         self._changes_at_start = 0
 
@@ -67,11 +68,13 @@ class DeviceInfoPage(QWidget):
         self.mtk_format_button = _tool(
             "format_data_mtk", "trash", lambda: self.run_profile.emit("mtk_fix_logo_hang"),
             danger=True)
+        self.spd_info_button = _tool("wait_spd", "chip", self._toggle_wait_spd)
         self.spd_frp_button = _tool(
-            "reset_frp_spd", "chip", lambda: self.run_profile.emit("spd_erase_frp"), danger=True)
+            "reset_frp_spd", "link", lambda: self.run_profile.emit("spd_erase_frp"), danger=True)
         self.spd_format_button = _tool(
             "format_data_spd", "trash", lambda: self.run_profile.emit("spd_reset_data"),
             danger=True)
+        self.spd_info_button.hide()
         self.spd_frp_button.hide()
         self.spd_format_button.hide()
         self.details = QLabel(tr("device_info_hint"))
@@ -91,9 +94,9 @@ class DeviceInfoPage(QWidget):
         grid = QGridLayout()
         grid.setSpacing(8)
         tools = (self.read_button, self.mtp_button, self.battery_button,
-                 self.wait_button, self.reboot_button, self.recovery_button,
-                 self.adb_frp_button, self.mtk_frp_button, self.mtk_format_button,
-                 self.spd_frp_button, self.spd_format_button)
+                 self.wait_button, self.spd_info_button, self.reboot_button,
+                 self.recovery_button, self.adb_frp_button, self.mtk_frp_button,
+                 self.mtk_format_button, self.spd_frp_button, self.spd_format_button)
         for number, button in enumerate(tools):
             grid.addWidget(button, number // 2, number % 2)
 
@@ -184,6 +187,7 @@ class DeviceInfoPage(QWidget):
         self.wait_button.setVisible(shown)
         self.mtk_frp_button.setVisible(shown)
         self.mtk_format_button.setVisible(shown)
+        self.spd_info_button.setVisible(not shown)
         self.spd_frp_button.setVisible(not shown)
         self.spd_format_button.setVisible(not shown)
         self._update_buttons()
@@ -195,11 +199,24 @@ class DeviceInfoPage(QWidget):
             # mtk starts first and waits by itself: a preloader shows up for only a
             # few seconds, too short to notice the phone and then start mtk.
             self.waiting = True
+            self._waiting_engine = self.engines.mtk
             self._start(self.engines.mtk, DeviceMode.MTK_BROM, tr("wait_hint"))
+
+    def _toggle_wait_spd(self) -> None:
+        spd = getattr(self.engines, "spd", None)
+        if self.waiting:
+            self.cancel_wait()
+        elif spd is not None and not self.busy and not self._device_busy:
+            self.waiting = True
+            self._waiting_engine = spd
+            self._start(spd, DeviceMode.SPD_DOWNLOAD, tr("wait_hint"))
 
     def cancel_wait(self) -> None:
         self.wait_button.setEnabled(False)
-        self.engines.mtk.cancel_read()
+        self.spd_info_button.setEnabled(False)
+        engine = self._waiting_engine or self.engines.mtk
+        if engine is not None:
+            engine.cancel_read()
 
     def _update_buttons(self) -> None:
         idle = not self.busy and not self._device_busy
@@ -214,7 +231,11 @@ class DeviceInfoPage(QWidget):
         self.mtk_frp_button.setEnabled(mtk_write)
         self.mtk_format_button.setEnabled(mtk_write)
         spd = getattr(self.engines, "spd", None)
-        spd_write = idle and spd is not None and getattr(spd, "writing_enabled", False)
+        spd_ok = idle and spd is not None
+        spd_write = spd_ok and getattr(spd, "writing_enabled", False)
+        self.spd_info_button.setEnabled((self.waiting and self._waiting_engine is spd) or spd_ok)
+        self.spd_info_button.setText(
+            tr("cancel" if (self.waiting and self._waiting_engine is spd) else "wait_spd"))
         self.spd_frp_button.setEnabled(spd_write)
         self.spd_format_button.setEnabled(spd_write)
 
@@ -268,6 +289,7 @@ class DeviceInfoPage(QWidget):
     def _done(self) -> None:
         self._worker = self._thread = None
         self.waiting = False
+        self._waiting_engine = None
         self._update_buttons()
         self.busy_changed.emit(False)
 

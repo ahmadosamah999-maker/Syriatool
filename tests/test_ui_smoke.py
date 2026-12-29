@@ -916,3 +916,22 @@ def test_import_da_button_registers_a_da(qapp, fake_engines, fake_monitor, logbu
         (loaders / "compatibility.json").read_text(encoding="utf-8"))["entries"]
     assert any(entry["platform"] == "MT6765" for entry in entries)
     assert "MT6765" in page.import_result.text()
+
+
+def test_phase4_pro_ui_controls_and_spd_tab_wiring(qapp, fake_monitor, logbus):
+    spd = SimpleNamespace(writing_enabled=True, cancel_read=lambda: None)
+    mtk = SimpleNamespace(writing_enabled=True, cancel_read=lambda: None)
+    w = MainWindow(
+        engines=SimpleNamespace(adb=ToolAdb(), mtk=mtk, fastboot=ToolAdb(), spd=spd),
+        monitor=fake_monitor, logbus=logbus, settings=Settings())
+    assert w.windowTitle() == "SryaTool"
+    tools = w.page("device_info")
+    assert tools.adb_frp_button.isEnabled()
+    assert tools.mtk_frp_button.isEnabled() and tools.mtk_format_button.isEnabled()
+    w.chips["spd"].click()
+    assert not w._tabs["backup"].isHidden()
+    assert tools.spd_info_button.isEnabled() and tools.spd_frp_button.isEnabled()
+    settings_page = w.page("settings")
+    assert settings_page.enable_write.isChecked()
+    assert settings_page.fdl1_addr.text() == "0x5000"
+    assert settings_page.install_drivers_button.isEnabled()

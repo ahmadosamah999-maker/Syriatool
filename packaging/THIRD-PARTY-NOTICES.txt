@@ -9,16 +9,16 @@ this program.
    Copyright (c) Bjoern Kerler and contributors.
    Source: https://github.com/bkerler/mtkclient
    Bundled commit: f591dcffa90684ea6e6973c373dd06a8a0a5c640
-   The vendor DA and preloader files of mtkclient are not included.
+   Upstream vendor DA and preloader files of mtkclient are excluded.
 
    WRITTEN OFFER FOR SOURCE CODE
    For at least three years from the date you received this program, the
    distributor will give anyone who has it a complete copy of the Corresponding
    Source of the GPL-covered parts, as built, in machine-readable form, for no
    more than the cost of physically performing the distribution. Ask:
-       Distributor: [REPLACE: legal name]
-       Contact:     [REPLACE: e-mail or postal address]
-       Source URL:  [REPLACE: download address for the source of this release]
+       Distributor: SryaTool (ahmadosamah999-maker)
+       Contact:     https://github.com/ahmadosamah999-maker/syriatool/issues
+       Source URL:  https://github.com/ahmadosamah999-maker/syriatool
    You may copy, modify and redistribute those parts under the GPL version 3.
    They come with NO WARRANTY, as described in that licence.
 
@@ -41,7 +41,11 @@ this program.
    Open-source parts are under their own licences; see
    licenses\platform-tools-NOTICE.txt when present.
 
-5. Other components
+5. spreadtrum_flash (spd_dump, optional) - GNU General Public License, version 2 or later
+   Source: https://github.com/ilyakurdyukov/spreadtrum_flash
+   Used as an external subprocess when installed or placed in vendor\spd.
+
+6. Other components
    Python (Python Software Foundation License), pyusb, PyYAML, PyCryptodome,
    colorama, pyserial, mfusepy, and the PyInstaller bootloader (GPL with a
    bootloader exception). Each is under the licence published with its source.

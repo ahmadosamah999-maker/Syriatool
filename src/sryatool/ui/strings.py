@@ -148,6 +148,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "read_info": ("قراءة المعلومات (ADB)", "Read Info (ADB)"),
     "read_mtp": ("قراءة المعلومات (MTP)", "Read Info (MTP)"),
     "wait_mtk": ("قراءة المعالج (هاتف مطفأ)", "Read Info (MTK, phone off)"),
+    "wait_spd": ("قراءة المعالج (SPD مطفأ)", "Read Info (SPD, phone off)"),
     "battery_info": ("معلومات البطارية", "Battery Info"),
     "reboot_system": ("إعادة تشغيل النظام", "Reboot System"),
     "reboot_recovery": ("إعادة التشغيل إلى Recovery", "Reboot Recovery (ADB)"),
