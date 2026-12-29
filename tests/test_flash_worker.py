@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from sryatool.core.flash_worker import run_flash
+from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.ui.strings import tr
@@ -175,3 +176,26 @@ def test_firmware_for_another_chip_fails_before_the_backup(firmware_dir, mtk_par
                       backup_dir=str(tmp_path / "backups"))
     assert res.ok is False and "MT6768" in res.error and backend.calls == []
     assert any("MT6768" in line for line in lines(events))
+
+
+@pytest.mark.parametrize("with_backup", [False, True])
+def test_a_cancel_during_the_checks_writes_nothing(
+        firmware_dir, mtk_parts, tmp_path, with_backup):
+    """The checks ask the phone more than once, and a cancel can fall between."""
+    token = CancelToken()
+
+    class Checking(FakeBackend):
+        def check_writes(self, items):
+            token.cancel()
+
+    backend = Checking()
+    res, events = run(backend, mtk_parts, ["boot"], firmware_dir, may_start=token.commit,
+                      backup_dir=str(tmp_path / "b") if with_backup else None)
+    assert res.ok is False and backend.calls == []
+    assert tr("status_cancelled") in res.error
+
+
+def test_a_flash_that_has_started_can_not_be_cancelled(firmware_dir, mtk_parts):
+    token = CancelToken()
+    res, _events = run(FakeBackend(), mtk_parts, ["boot"], firmware_dir, may_start=token.commit)
+    assert res.ok and token.cancel() is False

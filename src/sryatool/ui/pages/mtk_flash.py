@@ -251,7 +251,8 @@ class MtkFlashPage(QWidget):
 
     def cancel_wait(self) -> None:
         self.cancel_button.setEnabled(False)
-        self.engines.mtk.cancel_read()  # does nothing once the phone was checked
+        if self._worker is not None:
+            self._worker.cancel()  # does nothing once the phone is being written
 
     @Slot(str, int)
     def _on_progress(self, name: str, pct: int) -> None:

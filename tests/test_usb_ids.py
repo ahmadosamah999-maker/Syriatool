@@ -1,6 +1,8 @@
 import pytest
-from sryatool.detect.usb_ids import identify_mode
+
 from sryatool.core.types import DeviceMode
+from sryatool.detect.usb_ids import identify_mode
+
 
 @pytest.mark.parametrize("vid,pid,expected", [
     (0x0E8D, 0x0003, DeviceMode.MTK_BROM),

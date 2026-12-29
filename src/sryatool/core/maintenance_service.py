@@ -261,7 +261,6 @@ class MaintenanceService:
         lines = backup_result_lines(result)
         if not result.ok and token.wait(0):
             lines[0] = f"{tr('backup_error')}: {tr('status_stopped')}"
-            on_line(lines[0])
         return MaintenanceResult(result.ok, lines)
 
     def _commands(self, profile, value, token, on_line, on_progress, on_phase,

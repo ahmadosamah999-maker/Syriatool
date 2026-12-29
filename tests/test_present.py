@@ -207,3 +207,14 @@ def test_task_result_text_explains_every_reason_no_phone_was_used():
         text = task_result_text(TaskResult(False, 0, status=status))
         assert tr(f"status_{status}") in text
     assert "boom" in task_result_text(TaskResult(False, 0, "boom"))
+
+
+def test_no_text_is_defined_twice():
+    """A repeated key silently replaces the first text."""
+    import ast
+    import inspect
+
+    from sryatool.ui import strings
+    tree = ast.parse(inspect.getsource(strings))
+    keys = [k.value for node in ast.walk(tree) if isinstance(node, ast.Dict) for k in node.keys]
+    assert sorted({k for k in keys if keys.count(k) > 1}) == []

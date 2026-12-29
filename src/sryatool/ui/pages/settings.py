@@ -3,7 +3,7 @@
 import os
 from dataclasses import replace
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
@@ -19,10 +19,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.settings import Settings
 from sryatool.ui.present import import_summary
 from sryatool.ui.strings import tr
+from sryatool.ui.workers import ImportWorker, start_in_thread
 
 _DRIVERS = (
     ("driver_usbdk", "https://github.com/daynix/UsbDk/releases"),
@@ -83,6 +83,8 @@ class SettingsPage(QWidget):
         super().__init__(parent)
         self.logbus = logbus
         self._settings = Settings()
+        self._worker = None
+        self._thread = None
 
         self.da = _FileRow(tr("da_file"), "")
         self.preloader = _FileRow(tr("preloader_file"), "")
@@ -165,7 +167,8 @@ class SettingsPage(QWidget):
         for box in (files, spd, google, language_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
-        scroll = QScrollArea()  # a small window must not squeeze the texts
+        self._file_boxes = (files, spd, google)
+        self.scroll = scroll = QScrollArea()  # a small window must not squeeze the texts
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(content)
@@ -190,15 +193,33 @@ class SettingsPage(QWidget):
         folder = QFileDialog.getExistingDirectory(self, tr("import_da"), self.loaders_dir)
         if not folder:
             return
-        try:
-            result = import_da_folder(folder, self.loaders_dir)
-        except (OSError, LoaderError) as exc:
-            text = f"{tr('import_failed')}: {exc}"
-        else:
-            text = import_summary(result)
-        self.import_result.setText(text)
+        self.import_button.setEnabled(False)
+        self.import_result.setText(tr("importing"))
         self.import_result.show()
+        self._worker = ImportWorker(folder, self.loaders_dir)
+        self._worker.finished.connect(self._on_import)
+        self._thread = start_in_thread(self._worker, self, self._on_imported)
+
+    @property
+    def importing(self) -> bool:
+        return self._thread is not None
+
+    @Slot(object)
+    def _on_import(self, result) -> None:
+        text = (f"{tr('import_failed')}: {result}" if isinstance(result, str)
+                else import_summary(result))
+        self.import_result.setText(text)
         self.logbus.log(text)
+
+    @Slot()
+    def _on_imported(self) -> None:
+        self._worker = self._thread = None
+        self.import_button.setEnabled(True)
+
+    def set_device_busy(self, busy: bool) -> None:
+        """A running job must finish with the loaders and tools it started with."""
+        for box in self._file_boxes:
+            box.setEnabled(not busy)
 
     def show_settings(self, settings: Settings) -> None:
         """Show ``settings`` without reporting them as a change."""

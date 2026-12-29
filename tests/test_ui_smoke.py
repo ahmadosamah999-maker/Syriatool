@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("PySide6")  # skip, rather than break collection, without Qt
 
-from PySide6.QtCore import QEventLoop, Qt, QObject, QThread, QTimer, Slot
+from PySide6.QtCore import QEventLoop, QObject, Qt, QThread, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from sryatool.core.flash_worker import FlashParams, FlashWorker
@@ -263,7 +263,7 @@ ADB_PHONE = Connected(DeviceMode.ADB, 0x04E8, 0x6860)
 def test_auto_connect_reads_the_chip_without_a_click(qapp, fake_monitor, logbus):
     mtk = ReadingMtk()
     w, page = auto_window(mtk, ReadingAdb(), fake_monitor, logbus, auto_connect=True)
-    assert page.auto.isChecked() and page.status.text() == tr("waiting_device")
+    assert page.auto.isChecked() and page.status.text() == tr("waiting_phone")
     w.handle_event(BROM)
     assert page.busy and not w.page("backup").read_button.isEnabled()
     mtk.go.set()
@@ -904,6 +904,9 @@ def test_import_da_button_registers_a_da(qapp, fake_engines, fake_monitor, logbu
     monkeypatch.setattr(QFileDialog, "getExistingDirectory",
                         lambda *a, **k: str(tmp_path / "src"))
     page.import_button.click()
+    assert page.importing and not page.import_button.isEnabled()
+    assert not w.close()  # its thread must end first
+    run_until(lambda: not page.importing)
     entries = json.loads(
         (loaders / "compatibility.json").read_text(encoding="utf-8"))["entries"]
     assert any(entry["platform"] == "MT6765" for entry in entries)
@@ -1063,3 +1066,14 @@ def test_spd_files_chosen_in_the_settings_unlock_the_backup(
         field.setText(text)
         field.editingFinished.emit()
     assert button.isEnabled() and page.notes["spd"].text() == ""
+
+
+def test_files_can_not_be_changed_while_the_phone_is_in_use(quick_window):
+    w, page, _engines = quick_window
+    settings = w.page("settings")
+    quick_button(page, "adb", "Battery").click()
+    assert not settings.da.isEnabled() and not settings.fdl1.isEnabled()
+    assert settings.language.isEnabled()
+    page.cancel_button.click()
+    run_until(lambda: not page.busy)
+    assert settings.da.isEnabled() and settings.fdl1.isEnabled()

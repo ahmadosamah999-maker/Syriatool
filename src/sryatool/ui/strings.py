@@ -69,7 +69,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
                   "لإعادته إلى أندرويد اضغط زر التشغيل مطولًا.",
                   "A powered-off MediaTek phone enters BROM or Preloader mode and stays "
                   "there after the read. Hold the power key to start Android again."),
-    "waiting_device": ("بانتظار توصيل الهاتف…", "Waiting for device…"),
+    "waiting_phone": ("بانتظار توصيل الهاتف…", "Waiting for device…"),
     "auto_mtk_reading": (
         "جارٍ قراءة المعالج… إن لم يستجب الهاتف فافصل الكابل وأعد توصيله، والبرنامج ينتظره.",
         "Reading the chip… If the phone does not answer, unplug it and plug it in again; "
@@ -108,6 +108,11 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "import_unmatched": ("ملفات تعذّر معرفة معالجها — ضع كل ملف في مجلد باسم معالجه مثل MT6765",
                          "files whose chip could not be read — put each in a folder named "
                          "after its chip, e.g. MT6765"),
+    "importing": ("جارٍ الاستيراد…", "Importing…"),
+    "already_running": ("البرنامج مفتوح بالفعل. أغلق النافذة الأخرى أولًا، فلا يمكن لنسختين "
+                        "استخدام الهاتف معًا.",
+                        "SYRIATOOL is already open. Close the other window first: two copies "
+                        "can't share the phone."),
     "import_failed": ("تعذّر الاستيراد", "Import failed"),
     "da_file": ("ملف DA", "DA file"),
     "preloader_file": ("ملف preloader", "Preloader file"),
@@ -251,7 +256,6 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "stop_task": ("إيقاف العملية", "Stop"),
     "running_can_stop": ("العملية جارية، ويمكنك إيقافها.", "Working; you can stop it."),
     "task_text": ("أدخل القيمة:", "Enter the value:"),
-    "backup_folder": ("مجلد النسخ", "Backup folder"),
     # SPD files
     "spd_files": ("ملفات SPD / Unisoc", "SPD / Unisoc files"),
     "spd_files_hint": (

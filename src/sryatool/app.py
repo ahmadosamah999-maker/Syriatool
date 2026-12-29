@@ -4,13 +4,15 @@ import os
 import sys
 from types import SimpleNamespace
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QLockFile, Qt, QTimer
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 import sryatool
 from sryatool.core.loaders import INDEX_NAME, ensure_folder
 from sryatool.core.logbus import LogBus
+from sryatool.core.quick_tools import FILE_NAME, find_tools_file
+from sryatool.core.settings import Settings, load_settings, save_settings
 from sryatool.core.support import (
     SessionLog,
     install_crash_hooks,
@@ -18,11 +20,9 @@ from sryatool.core.support import (
     support_report,
     write_text,
 )
-from sryatool.core.quick_tools import FILE_NAME, find_tools_file
-from sryatool.core.settings import Settings, load_settings, save_settings
+from sryatool.core.types import DeviceMode
 from sryatool.detect.monitor import Connected, UsbMonitor
 from sryatool.detect.pnp import PnpDevices
-from sryatool.core.types import DeviceMode
 from sryatool.engines.adb_engine import AdbEngine
 from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
@@ -43,6 +43,7 @@ LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.l
 LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
+LOCK_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "running.lock")
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -149,6 +150,17 @@ def _self_check(app, window, folder: str) -> int:
         window.goto(name)
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
+    window.goto("quick_service")
+    for tab in ("spd", "adb", "fastboot"):
+        window.page("quick_service").choose(tab)
+        app.processEvents()
+        saved.append(window.grab().save(os.path.join(folder, f"quick_{tab}.png")))
+    window.goto("settings")
+    bar = window.page("settings").scroll.verticalScrollBar()
+    for part in (1, 2):
+        bar.setValue(bar.maximum() * part // 2)
+        app.processEvents()
+        saved.append(window.grab().save(os.path.join(folder, f"settings_{part}.png")))
     # The look at work, with nothing connected: sample lines and an open question.
     window.goto("device_info")
     window.handle_event(Connected(DeviceMode.ADB, 0x04E8, 0x6860))
@@ -170,6 +182,13 @@ def main() -> int:
     app.setStyleSheet(STYLESHEET + (RTL_EXTRA if is_rtl() else ""))
     app.setLayoutDirection(  # dialogs included
         Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
+
+    os.makedirs(os.path.dirname(LOCK_PATH), exist_ok=True)
+    lock = QLockFile(LOCK_PATH)  # held until this function returns
+    lock.setStaleLockTime(0)  # only a program that is gone makes it stale, not time
+    if not lock.tryLock(100) and lock.error() == QLockFile.LockError.LockFailedError:
+        QMessageBox.warning(None, "SYRIATOOL", tr("already_running"))
+        return 1
 
     logbus = LogBus()
     session_log = SessionLog(LOG_PATH)

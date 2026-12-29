@@ -3,6 +3,7 @@
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,10 +11,9 @@ from sryatool.core.maintenance_profiles import Profile
 from sryatool.core.maintenance_service import CancelToken, MaintenanceService
 from sryatool.engines.adb_engine import AdbEngine, AdbTask
 from sryatool.engines.fastboot_engine import FastbootEngine
-from sryatool.engines.process import StoppableRun
 from sryatool.engines.mtk_engine import ReadCancelled
+from sryatool.engines.process import StoppableRun
 from sryatool.ui.strings import tr
-from types import SimpleNamespace
 
 SLEEP = [sys.executable, "-c", "import time; print('up', flush=True); time.sleep(60)"]
 

@@ -1,6 +1,8 @@
 import pytest
-from sryatool.detect.monitor import UsbMonitor, Connected, Disconnected
+
 from sryatool.core.types import DeviceMode
+from sryatool.detect.monitor import Connected, Disconnected, UsbMonitor
+
 
 def test_connect_then_disconnect():
     snaps = [[], [(0x0E8D,0x0003,None)], [(0x0E8D,0x0003,None)], []]

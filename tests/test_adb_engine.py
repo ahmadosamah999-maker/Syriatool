@@ -91,7 +91,7 @@ def test_unauthorized_device_reported(fake_run_unauthorized):
     ((1, "", "error: device offline\n"), "offline"),
     ((0, "offline\n", ""), "offline"),
     ((1, "", "error: no devices/emulators found\n"), "none"),
-    ((1, "", "error: more than one device/emulator\n"), "none"),
+    ((1, "", "error: more than one device/emulator\n"), "several"),
 ])
 def test_state_values(response, expected):
     eng = AdbEngine("adb", run=make_run({("get-state",): response}))
@@ -329,3 +329,9 @@ def test_the_buttons_commands_reach_the_phone(command):
 @pytest.mark.parametrize("command", [REBOOT_SYSTEM, REBOOT_RECOVERY])
 def test_fastboot_accepts_the_same_restarts(command):
     assert fastboot_engine.is_allowed(command)
+
+
+def test_two_phones_are_named_as_the_problem():
+    response = (1, "", "error: more than one device/emulator")
+    info = AdbEngine("adb", run=make_run({("get-state",): response})).read_info()
+    assert info.extra["status"] == "several"

@@ -130,3 +130,14 @@ def test_the_folder_is_created_once_and_never_overwritten(tmp_path):
 def test_the_shipped_index_is_valid_and_empty():
     from pathlib import Path
     assert load_index(str(Path(__file__).parents[1] / "loaders" / "compatibility.json")) == []
+
+
+def test_two_plain_das_for_one_chip_do_not_block_the_phone(tmp_path):
+    """Earlier imports could write both names of a chip. mtk checks the DA itself."""
+    path = folder(tmp_path, {"platform": "MT6768", "da": "da.bin"},
+                  {"platform": "MT6769", "da": "da.bin"})
+    assert pick(path, 0x707) is not None
+    path = folder(tmp_path, {"platform": "MT6768", "da": "da.bin", "preloader": "a.bin"},
+                  {"platform": "MT6769", "da": "da.bin"})
+    with pytest.raises(LoaderError):  # a preloader is never guessed
+        pick(path, 0x707)

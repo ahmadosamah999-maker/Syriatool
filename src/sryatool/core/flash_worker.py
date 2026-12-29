@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from sryatool.core.backup_worker import free_bytes
+from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import Partition
 from sryatool.engines.mtk_engine import FlashResult, ProgressCallback
 from sryatool.scatter.parser import validate_images
@@ -24,11 +25,13 @@ LineCallback = Callable[[str], None]
 def run_flash(engine, partitions: list[Partition], selected_names: list[str],
               firmware_dir: str, on_progress: ProgressCallback,
               on_line: LineCallback, *, platform: str | None,
-              backup_dir: str | None = None) -> FlashResult:
+              backup_dir: str | None = None,
+              may_start: Callable[[], bool] = lambda: True) -> FlashResult:
     """Back up (if ``backup_dir`` is given), then flash; never raises.
 
     Whatever would stop the flash is looked for first, on the phone too, so it fails
-    before a long dump. Nothing is flashed unless the backup succeeded.
+    before a long dump. Nothing is flashed unless the backup succeeded. ``may_start``
+    is asked before the backup and again before the first write; False ends it.
     """
     skipped: list[str] = []
     flashing = False
@@ -53,6 +56,8 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
             needed, free = sum(p.size for p in plan), free_bytes(backup_dir)
             if not problem and free < needed:
                 problem = f"{tr('disk_full')} ({size_text(needed)} / {size_text(free)})"
+            if not problem and not may_start():
+                problem = tr("status_cancelled")
             if problem:
                 result = FlashResult(False, [], problem, skipped)
                 on_line(result_lines(result)[0])
@@ -69,7 +74,8 @@ def run_flash(engine, partitions: list[Partition], selected_names: list[str],
         on_line(f"{tr('flash_started')}: {', '.join(names)}")
         flashing = True
         result = engine.flash(
-            partitions, selected_names, firmware_dir, on_progress, platform=platform)
+            partitions, selected_names, firmware_dir, on_progress, platform=platform,
+            may_start=may_start)
     except Exception as exc:
         # After flash() has started, what reached the device is unknown.
         key = "flash_crashed" if flashing else "flash_not_started"
@@ -105,6 +111,14 @@ if QObject is not None:
             super().__init__()  # no parent, or moveToThread would fail
             self._engine = engine
             self._params = params
+            self._token = CancelToken()
+
+        def cancel(self) -> bool:
+            """Called from the UI thread; False once the phone is being written."""
+            if not self._token.cancel():
+                return False
+            self._engine.cancel_read()
+            return True
 
         @Slot()
         def run(self) -> None:
@@ -112,4 +126,5 @@ if QObject is not None:
             self.finished.emit(run_flash(
                 self._engine, p.partitions, p.selected_names, p.firmware_dir,
                 on_progress=self.progress.emit, on_line=self.line.emit,
-                platform=p.platform, backup_dir=p.backup_dir))
+                platform=p.platform, backup_dir=p.backup_dir,
+                may_start=self._token.commit))

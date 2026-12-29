@@ -90,7 +90,7 @@ class AdbEngine:
         stop(self._run)
 
     def state(self) -> str:
-        """Return "device", "unauthorized", "offline" or "none"."""
+        """Return "device", "unauthorized", "offline", "several" or "none"."""
         try:
             return self._query_state()
         except subprocess.TimeoutExpired:
@@ -105,10 +105,10 @@ class AdbEngine:
         for state in ("unauthorized", "offline"):
             if state in result.stderr:
                 return state
-        return "none"
+        return "several" if "more than one" in result.stderr else "none"
 
     def status(self) -> str:
-        """Like ``state``, but "several" if more than one phone is connected."""
+        """Like ``state``, but from the list of phones, which names the only one."""
         try:
             return self._only_device()[1]
         except subprocess.TimeoutExpired:

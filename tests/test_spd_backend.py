@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,7 +16,6 @@ from sryatool.core.maintenance_service import CancelToken, MaintenanceService
 from sryatool.engines.spd_backend import SpdDumpBackend
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.strings import tr
-from types import SimpleNamespace
 
 FAKE = '''
 import json, os, sys, time

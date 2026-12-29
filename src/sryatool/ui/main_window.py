@@ -271,6 +271,7 @@ class MainWindow(QMainWindow):
             self.connection.progress.setValue(0)
         self.connection.cancel_button.setEnabled(busy)
         self.connection.adb_button.setEnabled(not busy)
+        self.page("settings").set_device_busy(self._busy())
         self._show_ready()
 
     def _show_ready(self) -> None:
@@ -378,6 +379,10 @@ class MainWindow(QMainWindow):
         # Quitting mid-operation would kill the thread while it drives the phone.
         if self._busy():
             self.logbus.log(tr("busy_close"))
+            event.ignore()
+            return
+        if self.page("settings").importing:
+            self.logbus.log(tr("importing"))
             event.ignore()
             return
         event.accept()

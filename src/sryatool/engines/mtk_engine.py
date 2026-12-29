@@ -3,9 +3,10 @@
 import contextlib
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Callable, Protocol
+from typing import Protocol
 
 from sryatool.core.chips import normalize_platform, platforms_of
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
@@ -233,8 +234,12 @@ class MtkEngine:
 
     def flash(self, partitions: list[Partition], selected_names: list[str],
               firmware_dir: str, progress_cb: ProgressCallback,
-              platform: str | None) -> FlashResult:
+              platform: str | None,
+              may_start: Callable[[], bool] = lambda: True) -> FlashResult:
         """Write the planned partitions; nothing is written if any check fails.
+
+        ``may_start`` is asked once, after the checks and before the first write: a
+        False (the technician cancelled meanwhile) ends it with nothing written.
 
         The phone's chip is read again here, right before the first write, and must be
         the one the firmware was made for.
@@ -256,6 +261,8 @@ class MtkEngine:
                 partitions, selected_names, firmware_dir, platform)
             if problem:
                 return failed(problem)
+            if not may_start():
+                return failed(tr("status_cancelled"))
 
             for part in plan:
                 current = part.name
@@ -278,12 +285,12 @@ class MtkEngine:
         info = self.read_info()
         if info.extra.get("status"):
             raise RuntimeError(info.extra.get("error") or info.extra["status"])
-        brand, model = (
-            _UNSAFE_CHARS.sub("-", str(info.extra.get(key) or "unknown"))
-            for key in ("brand", "model")
-        )
+        # Flash mode usually tells the chip only, which still tells phones apart.
+        known = [info.extra.get(key) for key in ("brand", "model") if info.extra.get(key)]
+        phone = "_".join(_UNSAFE_CHARS.sub("-", str(text))
+                         for text in known or [info.chipset or "unknown"])
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        base = os.path.join(out_dir, f"{brand}_{model}_{stamp}")
+        base = os.path.join(out_dir, f"{phone}_{stamp}")
         folder, suffix = base, 1
         while True:
             try:

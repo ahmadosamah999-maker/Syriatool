@@ -100,6 +100,11 @@ jobs:
           $app = Start-Process dist/SryaTool/SryaTool.exe -ArgumentList '--self-check', $out -PassThru
           if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'SryaTool.exe did not finish' }
           Get-Content "$out/support.txt"
+          # The same pictures in Arabic, which is laid out from right to left.
+          Set-Content "$HOME/SryaTool/settings.json" '{"language": "ar"}' -Encoding utf8NoBOM
+          $ar = Start-Process dist/SryaTool/SryaTool.exe -ArgumentList '--self-check', "$out/ar" -PassThru
+          if (-not $ar.WaitForExit(120000)) { $ar.Kill(); throw 'SryaTool.exe (Arabic) did not finish' }
+          if ($ar.ExitCode -ne 0) { throw "SryaTool.exe (Arabic) failed with $($ar.ExitCode)" }
           & dist/SryaTool/_internal/vendor/adb/fastboot.exe --version
           if ($LASTEXITCODE -ne 0) { throw "fastboot.exe failed with $LASTEXITCODE" }
           if (-not (Test-Path dist/SryaTool/_internal/config/maintenance_profiles.json)) {
@@ -119,7 +124,7 @@ jobs:
           $out = "$env:RUNNER_TEMP/self-check"
           if (-not (Test-Path "$out/sample.png")) { Write-Output "no screenshots"; exit 0 }
           $zip = "$env:RUNNER_TEMP/shots.zip"
-          Compress-Archive -Path "$out/*.png" -DestinationPath $zip -Force
+          Compress-Archive -Path "$out/*.png", "$out/ar" -DestinationPath $zip -Force
           $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($zip))
           Write-Output "===SHOTS_B64_START==="
           for ($i = 0; $i -lt $b64.Length; $i += 120) {

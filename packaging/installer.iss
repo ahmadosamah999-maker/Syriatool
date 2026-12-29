@@ -60,4 +60,15 @@ Filename: "{app}\_internal\vendor\adb\adb.exe"; Parameters: "kill-server"; Flags
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\SryaTool.exe"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\SryaTool.exe"; Tasks: desktopicon
 
-; No [UninstallDelete]: the technician's data under %USERPROFILE%\SryaTool is kept.
+[Code]
+// The adb server outlives the program, and would keep the old adb.exe locked.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{app}\_internal\vendor\adb\adb.exe'), 'kill-server', '',
+    SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
+// No [UninstallDelete]: the technician's data under %USERPROFILE%\SryaTool is kept.

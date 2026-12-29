@@ -142,7 +142,7 @@ class ConnectPage(QWidget):
         if mode is not None:
             self.status.setText(mode_text(mode))
         else:
-            self.status.setText(tr("waiting_device" if self.auto.isChecked()
+            self.status.setText(tr("waiting_phone" if self.auto.isChecked()
                                    else "connect_hint"))
 
     @Slot(object)

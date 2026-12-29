@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from sryatool.core.chips import (
     codes_of,
     normalize_platform,
-    platforms_of,
     same_chip,
 )
 
@@ -80,6 +79,8 @@ def find_entry(entries: list[LoaderEntry], hw_code: int,
                    if wanted in (m.casefold() for m in e.models)] or general
     elif len(fitting) > 1 and general:
         fitting = general
+    if len(fitting) > 1 and all(not e.models and set(e.files) == {"da"} for e in fitting):
+        return fitting[0]  # one chip under two names; mtk checks that the DA supports it
     if len(fitting) > 1:
         names = ", ".join(m for e in fitting for m in e.models) or "?"
         raise LoaderError("ambiguous", f"{hw_code:#x}: {names}")
@@ -100,7 +101,7 @@ def verify_files(entry: LoaderEntry) -> list[str]:
         wanted = entry.sha256.get(role)
         if not data:
             problems.append(f"{name}: empty")
-        elif role == "da" and not data.startswith(b"MTK_DOWNLOAD_AGENT"):
+        elif role == "da" and not data.startswith(_DA_MAGIC):
             problems.append(f"{name}: not a DA file")
         elif role == "preloader" and b"MTK_BLOADER_INFO_v" not in data:
             problems.append(f"{name}: not a preloader file")
@@ -191,30 +192,17 @@ def _platforms_in_path(relative_path: str) -> list[str]:
 
 
 def _raw_entries(index_path: str) -> list:
-    """The index's entries as written, or [] if there is no readable index."""
-    try:
-        with open(index_path, encoding="utf-8-sig") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
+    """The index's entries as written; [] if there is no index yet.
+
+    LoaderError if it can't be read: replacing it would lose the technician's entries.
+    """
+    if not os.path.exists(index_path):
         return []
-    entries = data.get("entries") if isinstance(data, dict) else None
-    return entries if isinstance(entries, list) else []
+    load_index(index_path)
+    with open(index_path, encoding="utf-8-sig") as handle:
+        return json.load(handle)["entries"]
 
 
-def _covered_platforms(entries: list) -> set:
-    """Every chip that some entry already provides a DA for."""
-    covered = set()
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        platform = normalize_platform(str(entry.get("platform") or ""))
-        if platform:
-            covered.add(platform)
-        try:
-            covered.update(platforms_of(int(str(entry.get("hw_code")), 16)))
-        except (ValueError, TypeError):
-            pass
-    return covered
 
 
 def import_da_folder(source: str, loaders_dir: str) -> ImportResult:
@@ -222,13 +210,16 @@ def import_da_folder(source: str, loaders_dir: str) -> ImportResult:
 
     A DA whose chip can be told from its folder or file name is copied to
     ``loaders_dir/<CHIP>/`` and added to the index, one DA per chip: a chip that
-    already has one is left alone. One unreadable file is skipped; a disk or index
+    already has one, under whichever of its names, is left alone. One unreadable file is skipped; a disk or index
     error propagates, and the index is written only once everything parses.
     """
     os.makedirs(loaders_dir, exist_ok=True)
     index_path = os.path.join(loaders_dir, INDEX_NAME)
     entries = _raw_entries(index_path)
-    covered = _covered_platforms(entries)
+    folder = os.path.abspath(loaders_dir)
+    covered: set[int] = set()  # by code, since one chip can have several names
+    for number, entry in enumerate(entries, 1):
+        covered |= _to_entry(number, entry, folder).hw_codes
     result = ImportResult()
     new_entries = []
     for root, _dirs, files in os.walk(source):
@@ -242,12 +233,16 @@ def import_da_folder(source: str, loaders_dir: str) -> ImportResult:
             if not platforms:
                 result.unidentified.append(relative)
                 continue
+            here: set[int] = set()  # what this very file was added for
             for platform in platforms:
                 target = platform + "/" + name
-                if platform in covered:
-                    result.skipped.append(target)
+                codes = codes_of(platform)
+                if codes <= covered:
+                    if not codes <= here:
+                        result.skipped.append(target)
                     continue
-                covered.add(platform)
+                covered |= codes
+                here |= codes
                 destination = os.path.join(loaders_dir, platform, name)
                 os.makedirs(os.path.dirname(destination), exist_ok=True)
                 if not os.path.exists(destination):

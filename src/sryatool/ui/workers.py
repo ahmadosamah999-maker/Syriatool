@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
+from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import TaskResult
@@ -92,6 +93,26 @@ class MaintenanceWorker(QObject):
         self.finished.emit(self._service.run(
             self._profile, self._value, self._token,
             self.line.emit, self.progress.emit, self.phase.emit))
+
+
+class ImportWorker(QObject):
+    """Copy DA files into the loaders folder; the source may be a whole drive."""
+
+    finished = Signal(object)  # ImportResult, or the error's text
+
+    def __init__(self, source: str, loaders_dir: str):
+        super().__init__()
+        self._folders = source, loaders_dir
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result = import_da_folder(*self._folders)
+        except (OSError, LoaderError) as exc:
+            result = str(exc)
+        except Exception as exc:  # the button stays locked unless this finishes
+            result = f"{type(exc).__name__}: {exc}"
+        self.finished.emit(result)
 
 
 class InfoWorker(QObject):

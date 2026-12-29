@@ -24,10 +24,10 @@ from sryatool.engines.mtk_backend import parse_gpt
 streams = sys.stdout, sys.stderr
 sys.stdout, sys.stderr = (io.TextIOWrapper(io.BytesIO(), "utf-8") for _ in streams)
 try:
-    from mtkclient.Library.DA.mtk_da_handler import DaHandler
     from mtkclient.config.brom_config import hwconfig
     from mtkclient.config.mtk_config import MtkConfig
     from mtkclient.Library.DA.daconfig import DAconfig
+    from mtkclient.Library.DA.mtk_da_handler import DaHandler
     from mtkclient.Library.DA.mtk_daloader import DAloader
     from mtkclient.Library.mtk_preloader import Preloader
     from mtkclient.Library.partition import Partition
