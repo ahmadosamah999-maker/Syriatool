@@ -3,6 +3,8 @@
 import os
 from dataclasses import replace
 
+import sryatool
+
 from PySide6.QtCore import QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -20,10 +22,11 @@ from PySide6.QtWidgets import (
 )
 
 from sryatool.core.settings import Settings
+from sryatool.core.updates import check_latest
 from sryatool.ui.present import import_summary
 from sryatool.ui.problems import explain
 from sryatool.ui.strings import tr
-from sryatool.ui.workers import ImportWorker, start_in_thread
+from sryatool.ui.workers import ImportWorker, UpdateWorker, start_in_thread
 
 _DRIVERS = (
     ("driver_usbdk", "https://github.com/daynix/UsbDk/releases"),
@@ -86,6 +89,11 @@ class SettingsPage(QWidget):
         self._settings = Settings()
         self._worker = None
         self._thread = None
+        self._update_worker = None
+        self._update_thread = None
+        self._update_info = None
+
+        updates = self._updates_box()
 
         self.da = _FileRow(tr("da_file"), "")
         self.preloader = _FileRow(tr("preloader_file"), "")
@@ -165,7 +173,7 @@ class SettingsPage(QWidget):
         content = QWidget()
         boxes = QVBoxLayout(content)
         boxes.setContentsMargins(0, 0, 8, 0)
-        for box in (files, spd, google, language_box, drivers):
+        for box in (updates, files, spd, google, language_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
         self._file_boxes = (files, spd, google)
@@ -189,6 +197,55 @@ class SettingsPage(QWidget):
                 lambda n=name, f=field: self.change(**{n: f.text().strip()}))
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
+
+    def _updates_box(self) -> QGroupBox:
+        self.update_label = QLabel(f"{tr('current_version')}: {sryatool.__version__}")
+        self.update_label.setWordWrap(True)
+        self.check_button = QPushButton(tr("check_update"))
+        self.check_button.clicked.connect(self._check_update)
+        self.download_button = QPushButton(tr("download_update"))
+        self.download_button.setObjectName("Primary")
+        self.download_button.clicked.connect(self._download_update)
+        self.download_button.hide()
+        box = QGroupBox(tr("updates"))
+        layout = QVBoxLayout(box)
+        layout.addWidget(self.update_label)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.check_button)
+        buttons.addWidget(self.download_button)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+        return box
+
+    def _check_update(self) -> None:
+        if self._update_thread is not None:
+            return
+        self.check_button.setEnabled(False)
+        self.download_button.hide()
+        self.update_label.setText(tr("checking_update"))
+        self._update_worker = UpdateWorker(sryatool.__version__, check_latest)
+        self._update_worker.finished.connect(self._on_update)
+        self._update_thread = start_in_thread(
+            self._update_worker, self, self._update_done)
+
+    @Slot(object)
+    def _on_update(self, info) -> None:
+        self._update_info = info
+        messages = {
+            "available": tr("update_available").format(version=info.latest or "?"),
+            "current": tr("update_current"), "no_release": tr("update_none"),
+            "offline": tr("update_offline"), "error": tr("update_error")}
+        self.update_label.setText(messages.get(info.status, tr("update_error")))
+        self.download_button.setVisible(info.status == "available" and bool(info.url))
+
+    @Slot()
+    def _update_done(self) -> None:
+        self._update_worker = self._update_thread = None
+        self.check_button.setEnabled(True)
+
+    def _download_update(self) -> None:
+        if self._update_info is not None and self._update_info.url:
+            QDesktopServices.openUrl(QUrl(self._update_info.url))
 
     def _import_da(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, tr("import_da"), self.loaders_dir)

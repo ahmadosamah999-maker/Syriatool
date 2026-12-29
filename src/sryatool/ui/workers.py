@@ -81,6 +81,26 @@ class TaskWorker(QObject):
         self.finished.emit(result)
 
 
+class UpdateWorker(QObject):
+    """Ask ``check(current)`` on its own thread whether a newer release exists."""
+
+    finished = Signal(object)  # UpdateInfo
+
+    def __init__(self, current: str, check: Callable):
+        super().__init__()
+        self._current = current
+        self._check = check
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result = self._check(self._current)
+        except Exception:  # check_latest shouldn't raise, but the page must unlock
+            from sryatool.core.updates import UpdateInfo
+            result = UpdateInfo("error", self._current)
+        self.finished.emit(result)
+
+
 class JobWorker(QObject):
     """Call ``job(on_line)``, which returns a TaskResult, or None if it just worked."""
 

@@ -1564,3 +1564,93 @@ def test_the_chips_can_be_searched_and_nothing_there_drives_a_phone(tools_window
     assert len(shown()) == 1 and "T606" in shown()[0]
     page.search.setText("")
     assert len(shown()) == everything > 50
+
+
+# --- program updates (Settings) ---------------------------------------------
+
+
+def _settings_window(fake_engines, fake_monitor, logbus):
+    return MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
+                      settings=Settings())
+
+
+def test_checking_for_updates_offers_the_download(
+        qapp, fake_engines, fake_monitor, logbus, monkeypatch):
+    from sryatool.core.updates import UpdateInfo
+    w = _settings_window(fake_engines, fake_monitor, logbus)
+    page = w.page("settings")
+    assert page.download_button.isHidden()
+    monkeypatch.setattr("sryatool.ui.pages.settings.check_latest",
+                        lambda current: UpdateInfo("available", current, "0.2.0", "https://x/r"))
+    page.check_button.click()
+    assert not page.check_button.isEnabled()  # locked while it asks
+    run_until(lambda: page.check_button.isEnabled())
+    assert "0.2.0" in page.update_label.text() and not page.download_button.isHidden()
+    opened = []
+    monkeypatch.setattr("sryatool.ui.pages.settings.QDesktopServices.openUrl",
+                        lambda url: opened.append(url.toString()))
+    page.download_button.click()
+    assert opened == ["https://x/r"]
+
+
+@pytest.mark.parametrize("status, key", [
+    ("current", "update_current"), ("no_release", "update_none"),
+    ("offline", "update_offline"), ("error", "update_error")])
+def test_an_update_check_without_a_newer_version_hides_the_download(
+        qapp, fake_engines, fake_monitor, logbus, monkeypatch, status, key):
+    from sryatool.core.updates import UpdateInfo
+    w = _settings_window(fake_engines, fake_monitor, logbus)
+    page = w.page("settings")
+    monkeypatch.setattr("sryatool.ui.pages.settings.check_latest",
+                        lambda current: UpdateInfo(status, current, "0.1.0"))
+    page.check_button.click()
+    run_until(lambda: page.check_button.isEnabled())
+    assert page.download_button.isHidden()
+    assert page.update_label.text() == tr(key)
+
+
+# --- chip coverage (Services) -----------------------------------------------
+
+
+def _loaders(tmp_path, *platforms, with_file=True):
+    import json
+    for platform in platforms:
+        if with_file:
+            (tmp_path / platform).mkdir(exist_ok=True)
+            (tmp_path / platform / "DA.bin").write_bytes(b"MTK_DOWNLOAD_AGENT" + b"\0" * 8)
+    (tmp_path / "compatibility.json").write_text(json.dumps({"entries": [
+        {"platform": p, "da": f"{p}/DA.bin"} for p in platforms]}), encoding="utf-8")
+    return str(tmp_path)
+
+
+def _coverage(page):
+    return {page.table.item(row, 1).text(): page.table.item(row, 3).text()
+            for row in range(page.table.rowCount())}
+
+
+def test_services_shows_which_chips_have_a_da(tools_window, tmp_path):
+    w, _page, _engines = tools_window
+    page = w.page("services")
+    page.loaders_dir = _loaders(tmp_path, "MT6765")
+    page.refresh()
+    have = _coverage(page)
+    assert "\u2713" in have["MT6765"] and "\u2717" in have["MT6768 / MT6769"]
+    assert have["SC9863A"] == tr("chips_via_settings")  # SPD is set in the settings
+    assert "1" in page.summary.text()
+
+
+def test_a_da_listed_but_missing_from_disk_does_not_count(tools_window, tmp_path):
+    w, _page, _engines = tools_window
+    page = w.page("services")
+    page.loaders_dir = _loaders(tmp_path, "MT6765", with_file=False)
+    page.refresh()
+    assert "\u2717" in _coverage(page)["MT6765"]
+
+
+def test_without_a_loaders_folder_coverage_is_unknown_not_a_crash(tools_window):
+    w, _page, _engines = tools_window
+    page = w.page("services")
+    page.loaders_dir = ""
+    page.refresh()
+    assert page.summary.text() == tr("chips_no_dir")
+    assert _coverage(page)["MT6765"] == "\u2014"
