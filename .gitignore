@@ -15,3 +15,13 @@ vendor/**/*.dll
 !/loaders/README.txt
 
 !loaders/spd_profiles.json
+
+# Local binary loaders & generated pack archive
+syriatool_loaders_pro_pack.zip
+loaders/mtk/*.bin
+loaders/preloaders/*.bin
+loaders/spd/*/*.bin
+loaders/qualcomm/**/*.elf
+loaders/qualcomm/**/*.mbn
+loaders/qualcomm/**/*.bin
+loaders/index.json
