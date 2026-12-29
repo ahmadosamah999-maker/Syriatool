@@ -51,22 +51,30 @@ def start_in_thread(worker: QObject, owner: QObject,
 
 
 class TaskWorker(QObject):
-    """Run one adb task, reporting each step as it goes."""
+    """Run one adb task, reporting each step as it goes.
+
+    ``allow`` is passed to ``run_task`` only when given, so an engine whose
+    ``run_task`` does not take it (the fakes in tests) still works. It names the
+    list of commands the task may run, e.g. ``whatsapp.is_allowed`` for the
+    WhatsApp page; left out, the engine's own read-only list applies.
+    """
 
     line = Signal(str)
     progress = Signal(int)
     finished = Signal(object)  # TaskResult
 
-    def __init__(self, engine, task):
+    def __init__(self, engine, task, allow=None):
         super().__init__()
         self._engine = engine
         self._task = task
+        self._allow = allow
 
     @Slot()
     def run(self) -> None:
+        extra = {} if self._allow is None else {"allow": self._allow}
         try:
             result = self._engine.run_task(
-                self._task, self.line.emit, self.progress.emit)
+                self._task, self.line.emit, self.progress.emit, **extra)
         except Exception as exc:  # the page stays locked unless this finishes
             result = TaskResult(False, 0, str(exc) or type(exc).__name__)
         self.finished.emit(result)

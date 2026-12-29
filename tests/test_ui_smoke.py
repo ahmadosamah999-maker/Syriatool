@@ -1132,3 +1132,116 @@ def test_files_can_not_be_changed_while_the_phone_is_in_use(quick_window):
     page.cancel_button.click()
     run_until(lambda: not page.busy)
     assert settings.da.isEnabled() and settings.fdl1.isEnabled()
+
+
+class WaAdb:
+    """Fake adb for the WhatsApp page: records the commands and the allow-list used."""
+
+    def __init__(self):
+        self.ran = []
+        self.allows = []
+
+    def status(self):
+        return "device"
+
+    def run_task(self, task, on_line, on_progress, *, allow=None):
+        self.ran.append(task.commands)
+        self.allows.append(allow)
+        for command in task.commands:          # the page must pass the WhatsApp list
+            assert allow is not None and allow(command), command
+        on_line("    versionName=2.24.6.78")
+        on_progress(100)
+        return TaskResult(True, 1)
+
+
+def _wa_window(fake_monitor, logbus, mtk=None):
+    adb = WaAdb()
+    w = MainWindow(engines=SimpleNamespace(adb=adb, mtk=mtk, fastboot=object()),
+                   monitor=fake_monitor, logbus=logbus)
+    return w, adb
+
+
+def test_whatsapp_tab_shows_only_for_adb(qapp, fake_monitor, logbus):
+    w, _adb = _wa_window(fake_monitor, logbus)
+    try:
+        w.open_section("adb")
+        assert not w._tabs["whatsapp"].isHidden()
+        w.open_section("mtk")
+        assert w._tabs["whatsapp"].isHidden()
+        w.open_section("fastboot")
+        assert w._tabs["whatsapp"].isHidden()
+    finally:
+        w.close()
+
+
+def test_whatsapp_uninstall_keep_runs_the_right_command(qapp, fake_monitor, logbus):
+    w, adb = _wa_window(fake_monitor, logbus)
+    try:
+        w.goto("whatsapp")
+        assert w.current_page_name() == "whatsapp"
+        page = w.page("whatsapp")
+        page.keep_button.click()            # keep-data uninstall asks no dialog
+        run_until(lambda: not page.busy)
+        assert adb.ran[-1] == (("shell", "pm", "uninstall", "-k", "com.whatsapp"),)
+    finally:
+        w.close()
+
+
+def test_whatsapp_install_uses_the_chosen_apk(qapp, fake_monitor, logbus, monkeypatch):
+    from sryatool.ui.pages import whatsapp as wa_page
+    w, adb = _wa_window(fake_monitor, logbus)
+    try:
+        w.goto("whatsapp")
+        page = w.page("whatsapp")
+        monkeypatch.setattr(wa_page.QFileDialog, "getOpenFileName",
+                            staticmethod(lambda *a, **k: ("/tmp/WhatsApp.apk", "")))
+        page.install_button.click()
+        run_until(lambda: not page.busy)
+        assert adb.ran[-1] == (("install", "-r", "-d", "/tmp/WhatsApp.apk"),)
+    finally:
+        w.close()
+
+
+def test_whatsapp_install_rejects_a_non_apk(qapp, fake_monitor, logbus, monkeypatch):
+    from sryatool.ui.pages import whatsapp as wa_page
+    w, adb = _wa_window(fake_monitor, logbus)
+    try:
+        w.goto("whatsapp")
+        page = w.page("whatsapp")
+        monkeypatch.setattr(wa_page.QFileDialog, "getOpenFileName",
+                            staticmethod(lambda *a, **k: ("/tmp/notes.txt", "")))
+        page.install_button.click()
+        qapp.processEvents()
+        assert adb.ran == []                 # nothing ran; the file was refused
+    finally:
+        w.close()
+
+
+def test_whatsapp_read_shows_the_version(qapp, fake_monitor, logbus):
+    w, _adb = _wa_window(fake_monitor, logbus)
+    try:
+        w.goto("whatsapp")
+        page = w.page("whatsapp")
+        page.read_button.click()
+        run_until(lambda: not page.busy)
+        assert "2.24.6.78" in page.details.text()
+    finally:
+        w.close()
+
+
+def test_whatsapp_full_uninstall_needs_confirmation(qapp, fake_monitor, logbus, monkeypatch):
+    from sryatool.ui.pages import whatsapp as wa_page
+    w, adb = _wa_window(fake_monitor, logbus)
+    try:
+        w.goto("whatsapp")
+        page = w.page("whatsapp")
+        monkeypatch.setattr(wa_page, "confirm", lambda *a, **k: False)   # technician says no
+        page.full_button.click()
+        qapp.processEvents()
+        assert adb.ran == []
+        monkeypatch.setattr(wa_page, "confirm", lambda *a, **k: True)    # technician agrees
+        page.full_button.click()
+        run_until(lambda: not page.busy)
+        assert adb.ran[-1] == (("uninstall", "com.whatsapp"),)
+    finally:
+        w.close()
