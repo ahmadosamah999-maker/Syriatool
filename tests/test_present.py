@@ -233,3 +233,31 @@ def test_arabic_titles_and_links_start_in_arabic():
     from sryatool.ui.strings import _STRINGS
     for key in ("section_adb_hint", "driver_usbdk", "driver_google"):
         assert "\u0600" <= _STRINGS[key][0][0] <= "\u06ff", key
+
+
+def test_all_details_of_a_phone_are_shown_and_missing_ones_left_out():
+    info = DeviceInfo(mode=DeviceMode.ADB, model="SM-A125F", extra={"seconds": 2.4, "details": {
+        "hardware": "mt6765", "serial": "RZ8X", "uptime": "943165", "root": "no", "csc": ""}})
+    lines = info_lines(info)
+    assert lines[0] == f"{tr('read_title')} [ADB]"
+    assert f"{tr('hardware')}: MT6765" in lines and f"{tr('serial')}: RZ8X" in lines
+    assert f"{tr('uptime')}: 10d 21:59" in lines
+    assert f"{tr('root')}: {tr('root_none')}" in lines
+    assert lines[-1] == f"{tr('read_time')}: 00:02"
+    assert not any(line.startswith(tr("csc")) for line in lines)
+
+
+def test_phones_and_ports_are_named_for_their_boxes():
+    from sryatool.detect.pnp import UsbDevice
+    from sryatool.engines.adb_engine import AdbDevice
+    from sryatool.ui.present import phone_label, port_labels
+    assert phone_label(AdbDevice("RZ8X", "device", "SM-A125F", "a12nnxx")) == (
+        "SM-A125F[a12nnxx]:RZ8X")
+    assert phone_label(AdbDevice("RZ8X", "unauthorized")) == (
+        f"RZ8X — {tr('state_unauthorized')}")
+    other = UsbDevice("USB Serial (COM3)", "", "Ports", "x", "1", True, "1A86:7523")
+    phone = UsbDevice("MediaTek USB Port (COM5)", "", "Ports", "x", "1", True, "0E8D:2000")
+    bare = UsbDevice("", "", "", "", "", False, "0E8D:0003")
+    mtp = UsbDevice("TECNO KL4", "", "WPD", "x", "1", True, "0E8D:201D")
+    assert port_labels([other, mtp, phone, bare]) == [
+        "MediaTek USB Port (COM5)", f"0E8D:0003 — {tr('no_driver')}", "USB Serial (COM3)"]

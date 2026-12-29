@@ -1,5 +1,6 @@
 """Run a worker QObject on its own thread."""
 
+import time
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
@@ -132,9 +133,11 @@ class InfoWorker(QObject):
 
     @Slot()
     def run(self) -> None:
+        started = time.monotonic()
         try:
             info = self._engine.read_info()
         except Exception as exc:  # e.g. adb.exe is missing
             info = DeviceInfo(mode=self._mode, extra={
                 "status": "error", "error": str(exc) or type(exc).__name__})
+        info.extra["seconds"] = time.monotonic() - started
         self.finished.emit(info)

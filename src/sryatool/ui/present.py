@@ -220,15 +220,20 @@ def info_lines(info: DeviceInfo, seen: DeviceMode | None = None) -> list[str]:
         if status == "error":
             return [explain(str(info.extra.get("error") or ""))]
         return [tr(f"status_{status}")]
+    seconds = info.extra.get("seconds")
+    ending = [] if seconds is None else [
+        f"{tr('read_time')}: {int(seconds) // 60:02}:{int(seconds) % 60:02}"]
+    return [_read_title(info.mode), *_fields(info), *ending]
+
+
+def _read_title(mode: DeviceMode) -> str:
+    kind = {DeviceMode.ADB: "ADB", DeviceMode.MTP: "MTP"}.get(mode, "MTK")
+    return f"{tr('read_title')} [{kind}]"
+
+
+def _fields(info: DeviceInfo) -> list[str]:
     if info.mode is DeviceMode.ADB:
-        battery = None if info.battery is None else f"{info.battery}%"
-        fields = [
-            ("brand", info.brand), ("model", info.model),
-            ("android_version", info.android_version), ("build", info.build),
-            ("security_patch", info.security_patch), ("battery", battery),
-            ("imei", info.imei),
-        ]
-        return [f"{tr(key)}: {value or '—'}" for key, value in fields]
+        return _adb_fields(info)
     if info.mode is DeviceMode.MTP:
         fields = [("brand", info.brand), ("model", info.model), ("usb", info.extra.get("usb"))]
         return [f"{tr(key)}: {value or '—'}" for key, value in fields]
@@ -236,7 +241,51 @@ def info_lines(info: DeviceInfo, seen: DeviceMode | None = None) -> list[str]:
              f"{tr('storage')}: {info.storage or '—'}"]
     labels = {key: tr(key) for key in ("hwcode", "loader_files", "loader_error")}
     return lines + [f"{labels.get(key, key)}: {value}"
-                    for key, value in info.extra.items()]
+                    for key, value in info.extra.items() if key != "seconds"]
+
+
+def _adb_fields(info: DeviceInfo) -> list[str]:
+    """The usual details always; the others only if this phone gave them."""
+    more = dict(info.extra.get("details") or {})
+    if more.get("uptime"):
+        minutes = int(more["uptime"]) // 60
+        days, hours = minutes // 1440, minutes // 60 % 24
+        more["uptime"] = f"{days}d {hours:02}:{minutes % 60:02}"
+    if more.get("root") == "no":
+        more["root"] = tr("root_none")
+    for name in ("hardware", "platform"):  # "mt6765" is written MT6765 elsewhere
+        if re.fullmatch(r"mt\d+\w*", more.get(name) or ""):
+            more[name] = more[name].upper()
+    usual = {
+        "brand": info.brand, "model": info.model,
+        "android_version": info.android_version, "build": info.build,
+        "security_patch": info.security_patch,
+        "battery": None if info.battery is None else f"{info.battery}%",
+        "imei": info.imei}
+    order = ("brand", "model", "product", "board", "hardware", "platform", "soc_maker",
+             "soc_model", "cpu", "serial", "imei", "imei2", "wifi_mac", "bt_mac",
+             "android_version", "sdk", "security_patch", "firmware", "build", "csc",
+             "timezone", "battery", "uptime", "kernel", "selinux", "crypto",
+             "bootloader", "root", "frp")
+    return [f"{tr(key)}: {usual.get(key) or more.get(key) or '—'}"
+            for key in order if key in usual or more.get(key)]
+
+
+def phone_label(phone) -> str:
+    """An AdbDevice as the technician picks it: SM-A125F[a12nnxx]:SERIAL."""
+    name = f"{phone.model}[{phone.product}]:{phone.serial}" if phone.model else phone.serial
+    if phone.ready:
+        return name
+    known = phone.state in ("unauthorized", "offline")
+    return f"{name} — {tr(f'state_{phone.state}') if known else phone.state}"
+
+
+def port_labels(devices) -> list[str]:
+    """The COM ports for the port box, a MediaTek or SPD phone first."""
+    ports = [d for d in devices if d.kind == "Ports" or not (d.kind or d.working)]
+    ports.sort(key=lambda d: not d.ids.startswith(("0E8D:", "1782:")))
+    return [d.name or d.ids if d.working else f"{d.name or d.ids} — {tr('no_driver')}"
+            for d in ports]
 
 
 def device_report(lines: list[str], now: datetime) -> str:

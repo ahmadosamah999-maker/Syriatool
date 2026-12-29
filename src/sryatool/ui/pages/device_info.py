@@ -110,10 +110,10 @@ class DeviceInfoPage(QWidget):
         self._update_buttons()
 
     def read(self) -> None:
-        """Scan ADB: always the adb engine, so the phone shows its USB-debug prompt."""
+        """Always the adb engine, so the phone shows its USB-debug prompt."""
         if self.busy or self._device_busy:
             return
-        self._start(self.engines.adb, DeviceMode.ADB, tr("scanning_adb"))
+        self._start(self.engines.adb, DeviceMode.ADB, tr("reading"))
 
     def read_mtp(self) -> None:
         engine = getattr(self.engines, "mtp", None)
@@ -220,7 +220,7 @@ class DeviceInfoPage(QWidget):
             # The detected mode: the MTK engine always reports BROM.
             known = mode not in (None, DeviceMode.UNKNOWN) and info.mode is not DeviceMode.MTP
             shown = mode if known else info.mode
-            lines = [f"{tr('detected_mode')}: {mode_text(shown)}"] + lines
+            lines.insert(1, f"{tr('detected_mode')}: {mode_text(shown)}")
         self.details.setText("\n".join(lines))
         if not info.extra.get("status"):
             now = datetime.now()

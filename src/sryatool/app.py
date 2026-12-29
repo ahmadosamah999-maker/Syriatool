@@ -21,10 +21,10 @@ from sryatool.core.support import (
     support_report,
     write_text,
 )
-from sryatool.core.types import DeviceMode
+from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.detect.monitor import Connected, UsbMonitor
-from sryatool.detect.pnp import PnpDevices
-from sryatool.engines.adb_engine import AdbEngine
+from sryatool.detect.pnp import PnpDevices, UsbDevice
+from sryatool.engines.adb_engine import AdbDevice, AdbEngine
 from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
 from sryatool.engines.mtk_engine import MtkEngine
@@ -32,7 +32,7 @@ from sryatool.engines.mtp_engine import MtpEngine
 from sryatool.engines.spd_backend import SpdDumpBackend
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
-from sryatool.ui.present import EventFilter, describe_event
+from sryatool.ui.present import EventFilter, describe_event, info_lines
 from sryatool.ui.problems import explain, note, set_trace
 from sryatool.ui.strings import is_rtl, set_language, tr
 from sryatool.ui.theme import RTL_EXTRA, STYLESHEET
@@ -164,9 +164,19 @@ def _self_check(app, window, folder: str) -> int:
         saved.append(window.grab().save(os.path.join(folder, f"settings_{part}.png")))
     # The look at work, with nothing connected: sample lines and an open question.
     window.open_section("adb")
+    window._phones = None  # it would start adb, which outlives this check
     window.handle_event(Connected(DeviceMode.ADB, 0x04E8, 0x6860))
-    window.connection.work.append("Read Info (ADB)\nBrand: samsung\nModel: SM-A145F\n"
-                                  "Android version: 14\nBattery: 84%")
+    window.connection.show_phones(
+        [AdbDevice("R58N00EXAMPLE", "device", "SM-A145F", "a14nnxx")])
+    window.connection.show_ports([UsbDevice(
+        "MediaTek USB Port (COM5)", "MediaTek", "Ports", "MediaTek", "3.0", True, "0E8D:2000")])
+    window.connection.work.append("\n".join(info_lines(DeviceInfo(
+        DeviceMode.ADB, brand="samsung", model="SM-A145F", android_version="14", battery=84,
+        security_patch="2024-05-01", extra={"seconds": 2, "details": {
+            "product": "a14", "hardware": "mt6769", "soc_model": "MT6769V/CB",
+            "cpu": "arm64-v8a", "serial": "R58N00EXAMPLE", "sdk": "34",
+            "firmware": "A145FXXU4BXE1", "uptime": "93720", "selinux": "Enforcing",
+            "bootloader": "locked", "root": "no"}}))))
     window.connection.progress.setValue(100)
     window.logbus.log(tr("status_adb_off"))
     window.console.ask(tr("ask_reboot"), lambda: None)

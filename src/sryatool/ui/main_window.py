@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 import sryatool
-from sryatool.core.types import DeviceMode
+from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.detect.monitor import Connected
 from sryatool.ui.console import Console
 from sryatool.ui.icons import icon, logo
@@ -37,12 +37,14 @@ from sryatool.ui.present import (
     brand_of,
     describe_event,
     driver_lines,
+    info_lines,
     port_lines,
     why_locked,
 )
 from sryatool.ui.problems import has_code, note
 from sryatool.ui.strings import is_rtl, tr
 
+_LIST_AGAIN_MS, _LIST_TRIES = 3000, 20
 _SECTIONS = ("adb", "fastboot", "mtk", "spd")  # the state the phone is in
 _TABS = {  # shown beside each other for MediaTek phones
     "backup": BackupPage,
@@ -61,6 +63,7 @@ class _WindowsScan(QObject):
     """Asks Windows about drivers and COM ports without holding up the window."""
 
     found = Signal(object)  # list of (working, text)
+    ports_found = Signal(object)  # list of UsbDevice
 
     def __init__(self, devices, parent=None):
         super().__init__(parent)
@@ -81,6 +84,10 @@ class _WindowsScan(QObject):
     def ports(self) -> None:
         self._start(lambda: port_lines(self._devices.ports()))
 
+    def refresh_ports(self) -> None:
+        """Only for the port box: says nothing."""
+        self._start(list)
+
     def _start(self, work) -> None:
         # A daemon thread: closing the program must not wait for Windows.
         threading.Thread(target=self._run, args=(work,), daemon=True).start()
@@ -92,9 +99,56 @@ class _WindowsScan(QObject):
             note(str(exc) or type(exc).__name__)
             lines = [(False, tr("driver_error"))]
         try:
+            ports = self._devices.ports()  # after the drivers had time to start
+        except Exception as exc:
+            note(str(exc) or type(exc).__name__)
+            ports = []
+        try:
             self.found.emit(lines)
+            self.ports_found.emit(ports)
         except RuntimeError:
             pass  # the window is gone
+
+
+class _PhoneScan(QObject):
+    """Lists the phones of adb, whose first answer can take many seconds."""
+
+    found = Signal(object, bool)  # list of AdbDevice or the error's text; was asked for
+
+    def __init__(self, engine, parent=None):
+        super().__init__(parent)
+        self._engine = engine
+        self._running = False
+        self._again: bool | None = None
+        self._ended.connect(self._finish)
+
+    _ended = Signal(object, bool)
+
+    def start(self, asked: bool) -> None:
+        if self._running:  # what it finds may be from before this phone
+            self._again = asked or bool(self._again)
+            return
+        self._running = True
+        threading.Thread(target=self._run, args=(asked,), daemon=True).start()
+
+    def _run(self, asked: bool) -> None:
+        try:
+            result = self._engine.devices()
+        except Exception as exc:
+            result = str(exc) or type(exc).__name__
+        try:
+            self._ended.emit(result, asked)
+        except RuntimeError:
+            pass  # the window is gone
+
+    @Slot(object, bool)
+    def _finish(self, result, asked: bool) -> None:
+        self._running = False
+        if self._again is not None:
+            asked, self._again = asked or self._again, None
+            self.start(asked)
+            return
+        self.found.emit(result, asked)
 
 
 class MainWindow(QMainWindow):
@@ -108,6 +162,13 @@ class MainWindow(QMainWindow):
         self.logbus = logbus
         self._usb: dict[tuple[int, int], Connected] = {}  # connected phones, by ids
         self._scan = None if devices is None else _WindowsScan(devices, self)
+        self._phones = (_PhoneScan(engines.adb, self)
+                        if hasattr(engines.adb, "devices") else None)
+        self._retries = 0  # of the list, while the phone shows "Allow USB debugging?"
+        self._retry = QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.setInterval(_LIST_AGAIN_MS)
+        self._retry.timeout.connect(lambda: self._phones.start(False))
 
         direction = (Qt.LayoutDirection.RightToLeft if is_rtl()
                      else Qt.LayoutDirection.LeftToRight)
@@ -265,7 +326,13 @@ class MainWindow(QMainWindow):
             page.info_read.connect(self._on_info)
             page.notice.connect(self.connection.work.append)
         self.connection.unplugged.connect(lambda: self.page("mtk_flash").set_chip(None))
-        self.connection.adb_button.clicked.connect(tools.read)
+        if self._phones is None:
+            self.connection.adb_button.clicked.connect(tools.read)
+        else:
+            self.connection.adb_button.clicked.connect(self.scan_adb)
+            self.connection.phone_chosen.connect(
+                lambda serial: self.engines.adb.select(serial or None))
+            self._phones.found.connect(self._show_phones)
         self.connection.port_button.clicked.connect(self.scan_ports)
         self.connection.cancel_button.clicked.connect(self.stop)
         tools.ask.connect(self.console.ask)
@@ -275,6 +342,8 @@ class MainWindow(QMainWindow):
         self.console.clear_button.clicked.connect(self._clear)
         if self._scan is not None:
             self._scan.found.connect(self._show_lines)
+            self._scan.ports_found.connect(self.connection.show_ports)
+            self._scan.refresh_ports()
 
         if make_report is not None:
             self.page("logs").make_report = make_report
@@ -312,6 +381,8 @@ class MainWindow(QMainWindow):
             self.connection.progress.setValue(0)
         self.connection.cancel_button.setEnabled(busy)
         self.connection.adb_button.setEnabled(not busy)
+        self.connection.phone_box.setEnabled(
+            not busy and self.connection.phone_box.count() > 0)
         self.page("settings").set_device_busy(self._busy())
         self._show_ready()
 
@@ -331,6 +402,7 @@ class MainWindow(QMainWindow):
 
     def _on_info(self, info) -> None:
         """Share what was read: the chip with the flash page, the model with mtk."""
+        self.console.say(f"{tr('read_done')}: {info.model or info.chipset or '—'}", "OK")
         brand = brand_of(info)
         if brand is not None:
             self.choose_brand(brand)
@@ -357,9 +429,17 @@ class MainWindow(QMainWindow):
             other = event.mode not in (*MTK_MODES, DeviceMode.UNKNOWN)
             if other and not self._busy():
                 self.connection.work.reset()  # what it shows was another phone's
+            follow = event.mode is DeviceMode.ADB
         else:
-            self._usb.pop(key, None)
+            before = self._usb.pop(key, None)
             self.console.say(text)
+            follow = before is not None and before.mode is DeviceMode.ADB
+            if self._scan is not None:
+                self._scan.refresh_ports()
+        if follow and self._phones is not None:
+            self._retries = 0
+            self.connection.show_phones([])  # until adb says which ones are here
+            self._phones.start(False)
         self.console.withdraw()
         for name in _DEVICE_PAGES:
             self.page(name).on_event(event)
@@ -370,6 +450,42 @@ class MainWindow(QMainWindow):
             if not has_code(text):  # those reach the console through the log
                 self.console.say(text, "OK" if working else "WARN")
             self.logbus.log(text)
+
+    def scan_adb(self) -> None:
+        """Scan ADB: list the phones in the box beside the button."""
+        self.console.say(tr("scanning_adb"))
+        self._retries = 0
+        self._phones.start(True)
+
+    @Slot(object, bool)
+    def _show_phones(self, result, asked: bool) -> None:
+        phones = [] if isinstance(result, str) else result
+        self.connection.show_phones(phones)
+        self.connection.phone_box.setEnabled(bool(phones) and not self._busy())
+        ready = [phone for phone in phones if phone.ready]
+        if asked:
+            self._report_phones(result, phones, ready)
+        here = any(event.mode is DeviceMode.ADB for event in self._usb.values())
+        self._retry.stop()
+        if len(ready) < max(1, len(phones)) and (phones or here) and self._retries < _LIST_TRIES:
+            self._retries += 1
+            self._retry.start()
+
+    def _report_phones(self, result, phones, ready) -> None:
+        # The serial numbers stay in the box: the log goes to the support report.
+        if ready:
+            names = ", ".join(phone.model or "?" for phone in ready)
+            self.console.say(f"{tr('phones_found')} ({len(ready)}): {names}", "OK")
+            return
+        extra = {"status": "none"}
+        if isinstance(result, str):
+            extra = {"status": "error", "error": result}
+        elif phones:
+            state = phones[0].state
+            extra = {"status": state if state == "unauthorized" else "offline"}
+        for line in info_lines(DeviceInfo(DeviceMode.ADB, extra=extra),
+                               self.connection.presence.mode):
+            self.logbus.log(line)
 
     def scan_ports(self) -> None:
         """Scan COM: find MediaTek/SPD serial ports and report their driver."""

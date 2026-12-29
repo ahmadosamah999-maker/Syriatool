@@ -3,6 +3,7 @@
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QFrame,
     QGridLayout,
     QLabel,
@@ -22,6 +23,8 @@ from sryatool.ui.present import (
     engine_for,
     info_lines,
     mode_text,
+    phone_label,
+    port_labels,
 )
 from sryatool.ui.strings import tr
 from sryatool.ui.workers import InfoWorker, start_in_thread
@@ -36,6 +39,7 @@ class ConnectPage(QWidget):
     info_read = Signal(object)  # DeviceInfo of a successful read
     unplugged = Signal()
     notice = Signal(str)  # what is going on, for ``work``
+    phone_chosen = Signal(str)  # serial number, or "" for none
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -54,6 +58,9 @@ class ConnectPage(QWidget):
         self.port_button = QPushButton(icon("usb"), "Scan PORT")
         for button in (self.adb_button, self.port_button):
             button.setObjectName("Primary")
+        self.phone_box = _box("no_adb_phone")
+        self.phone_box.currentIndexChanged.connect(self._choose)
+        self.port_box = _box("no_com_port")
         self.status = QLabel()
         self.status.setObjectName("Device")
         self.status.setWordWrap(True)
@@ -73,7 +80,9 @@ class ConnectPage(QWidget):
         grid.setSpacing(8)
         grid.addWidget(self.adb_button, 0, 0)
         grid.addWidget(self.port_button, 1, 0)
-        grid.addWidget(self.status, 0, 1, 2, 1)
+        grid.addWidget(self.phone_box, 0, 1)
+        grid.addWidget(self.port_box, 1, 1)
+        grid.addWidget(self.status, 2, 0, 1, 3)
         grid.addWidget(self.cancel_button, 0, 2)
         grid.addWidget(self.auto, 1, 2)
         grid.setColumnStretch(1, 1)
@@ -112,6 +121,36 @@ class ConnectPage(QWidget):
             self.unplugged.emit()
         self._render()
         self._consider(changed=True)
+
+    def show_phones(self, phones) -> None:
+        """Fill the ADB box. The only usable phone is chosen, never one of several."""
+        before = self.phone_box.currentData()
+        self.phone_box.blockSignals(True)
+        self.phone_box.clear()
+        for phone in phones:
+            self.phone_box.addItem(icon("phone"), phone_label(phone), phone.serial)
+        chosen = self.phone_box.findData(before) if before else -1
+        if chosen < 0 and len(phones) == 1:
+            chosen = 0
+        self.phone_box.setCurrentIndex(chosen)
+        self.phone_box.setPlaceholderText(tr("pick_phone" if phones else "no_adb_phone"))
+        self.phone_box.setEnabled(bool(phones))
+        self.phone_box.blockSignals(False)
+        self._choose()
+
+    def _choose(self, _index: int = 0) -> None:
+        self.phone_box.setToolTip(self.phone_box.currentText())
+        self.phone_chosen.emit(self.phone_box.currentData() or "")
+
+    def show_ports(self, devices) -> None:
+        """Fill the COM box; the port of a phone is chosen by itself."""
+        labels, before = port_labels(devices), self.port_box.currentText()
+        self.port_box.clear()
+        self.port_box.addItems(labels)
+        if labels:
+            self.port_box.setCurrentIndex(max(0, self.port_box.findText(before)))
+        self.port_box.setEnabled(bool(labels))
+        self.port_box.setToolTip(self.port_box.currentText())
 
     def _toggle_auto(self, enabled: bool) -> None:
         self._auto.enabled = enabled
@@ -164,3 +203,15 @@ class ConnectPage(QWidget):
         self._worker = self._thread = None
         self.waiting = False
         self.busy_changed.emit(False)
+
+
+def _box(empty: str) -> QComboBox:
+    box = QComboBox()
+    box.setObjectName("DeviceBox")
+    box.setPlaceholderText(tr(empty))
+    # A long name must not widen the window; the tool tip has all of it.
+    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(8)
+    box.setLayoutDirection(Qt.LayoutDirection.LeftToRight)  # names and numbers
+    box.setEnabled(False)
+    return box

@@ -139,3 +139,12 @@ def test_version_is_the_same_everywhere():
     toml = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert re.search(r'#define AppVersion "(.+)"', iss)[1] == sryatool.__version__
     assert re.search(r'^version = "(.+)"', toml, re.M)[1] == sryatool.__version__
+
+
+def test_a_report_has_no_serial_number_or_mac():
+    log = ("الرقم التسلسلي: RZ8XSECRET | عنوان WiFi MAC: AA:BB:CC:DD:EE:0F\n"
+           "[ro.serialno]: [RZ8XSECRET]\nSerial number: RZ8XSECRET\n"
+           "adb: device 'RZ8XSECRET' not found\n")
+    report = support_report(log, {}, now=NOW)
+    assert "RZ8XSECRET" not in report and "AA:BB" not in report
+    assert report.count("[SERIAL]") == 4

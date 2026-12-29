@@ -63,7 +63,12 @@ class WorkView(QStackedWidget):
         for line in text.replace(" | ", "\n").splitlines():
             name, colon, value = line.partition(": ")
             if colon and value and len(name) < 32:
-                self.view.appendHtml(f"{escape(name)}: <b>{escape(value)}</b>")
+                self.view.appendHtml(
+                    f'<span style="color:#5b6c88">{escape(name)}:</span> '
+                    f'<b style="color:#0660bf">{escape(value)}</b>')
+            elif line.endswith("]") and not colon:  # the title of a read
+                self.view.appendHtml(
+                    f'<b style="color:#0a4ba0; font-size:17px">{escape(line)}</b>')
             else:
                 self.view.appendPlainText(line)
         self.setCurrentWidget(self.view)

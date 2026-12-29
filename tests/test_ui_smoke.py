@@ -17,7 +17,7 @@ from sryatool.core.settings import Settings
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
 from sryatool.detect.monitor import Connected, Disconnected
 from sryatool.detect.pnp import UsbDevice
-from sryatool.engines.adb_engine import TaskResult
+from sryatool.engines.adb_engine import AdbDevice, TaskResult
 from sryatool.engines.mtk_engine import (
     BackupResult,
     FlashResult,
@@ -732,6 +732,92 @@ def test_every_section_offers_only_its_own_operations(tools_window):
         tr("read_info"), tr("read_mtp"), tr("battery_info")}
     assert offered["fastboot"] == restarts
     assert offered["mtk"] == {tr("wait_mtk")} and offered["spd"] == set()
+
+
+class ListingAdb(ToolAdb):
+    def __init__(self, *answers):
+        super().__init__()
+        self.answers, self.chosen = list(answers), None
+
+    def devices(self):
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def select(self, serial):
+        self.chosen = serial
+
+
+A12 = AdbDevice("RZ8X", "device", "SM-A125F", "a12nnxx")
+A14 = AdbDevice("R58N", "device", "SM-A145F", "a14nnxx")
+
+
+def listing_window(monitor, logbus, *answers):
+    adb = ListingAdb(*answers)
+    w = MainWindow(engines=SimpleNamespace(adb=adb, mtk=None), monitor=monitor, logbus=logbus)
+    w._retry.setInterval(10)
+    return w, adb, w.connection.phone_box
+
+
+def test_scan_adb_lists_the_phone_in_its_box_and_chooses_it(qapp, fake_monitor, logbus):
+    w, adb, box = listing_window(fake_monitor, logbus, [A12])
+    assert not box.isEnabled() and box.count() == 0
+    w.connection.adb_button.click()
+    run_until(lambda: box.count() == 1)
+    assert box.currentText() == "SM-A125F[a12nnxx]:RZ8X" and adb.chosen == "RZ8X"
+    assert adb.reads == 0  # reading is another button
+    assert "RZ8X" not in w.page("logs").view.toPlainText()
+
+
+def test_the_box_fills_by_itself_once_the_phone_allows_it(qapp, fake_monitor, logbus):
+    waiting = AdbDevice("RZ8X", "unauthorized")
+    w, adb, box = listing_window(fake_monitor, logbus, [], [waiting], [A12])
+    w.handle_event(ADB_PHONE)
+    run_until(lambda: box.currentText().startswith("SM-A125F"))
+    adb.answers = [[]]
+    w.handle_event(Disconnected(ADB_PHONE.vid, ADB_PHONE.pid))
+    assert box.count() == 0 and adb.chosen is None
+
+
+def test_one_of_several_phones_is_never_chosen_by_the_program(qapp, fake_monitor, logbus):
+    w, adb, box = listing_window(fake_monitor, logbus, [A12, A14])
+    w.connection.adb_button.click()
+    run_until(lambda: box.count() == 2)
+    assert box.currentIndex() == -1 and adb.chosen is None
+    box.setCurrentIndex(1)
+    assert adb.chosen == "R58N"
+    w.connection.adb_button.click()
+    qapp.processEvents()
+    run_until(lambda: not w._phones._running)
+    assert adb.chosen == "R58N"  # a new scan keeps the choice
+
+
+@pytest.mark.parametrize("answer, code", [
+    ([], "E101"), ([AdbDevice("RZ8X", "unauthorized")], "E103"),
+    (FileNotFoundError(2, "No such file or directory", "adb.exe"), "E601")])
+def test_a_scan_that_finds_no_usable_phone_says_why(
+        qapp, fake_monitor, logbus, answer, code):
+    w, _adb, _box = listing_window(fake_monitor, logbus, answer)
+    w.connection.adb_button.click()
+    run_until(lambda: code in w.console.view.toPlainText())
+    w._retry.stop()
+
+
+def test_the_com_box_follows_the_ports_without_a_click(
+        qapp, fake_engines, fake_monitor, logbus):
+    here = []
+    port = UsbDevice("MediaTek USB Port (COM5)", "MTK", "Ports", "MTK", "3.0", True, "0E8D:2000")
+    w = MainWindow(engines=fake_engines, monitor=fake_monitor, logbus=logbus,
+                   devices=SimpleNamespace(drivers=lambda vid, pid: here, ports=lambda: here))
+    box = w.connection.port_box
+    here.append(port)
+    w.handle_event(Connected(DeviceMode.MTK_PRELOADER, 0x0E8D, 0x2000))
+    run_until(lambda: box.currentText() == "MediaTek USB Port (COM5)")
+    here.clear()
+    w.handle_event(Disconnected(0x0E8D, 0x2000))
+    run_until(lambda: box.count() == 0)
+    assert not box.isEnabled()
 
 
 def test_no_section_has_a_gap_above_its_buttons(qapp, tools_window):

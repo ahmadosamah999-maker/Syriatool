@@ -18,6 +18,10 @@ _PACKAGES = ("PySide6", "mtkclient", "pyusb", "libusb-package")
 _IMEI = re.compile(r"(?<!\d)\d{15}(?!\d)")
 _CHIP_ID = re.compile(r"\b((?:ME|SOC)[_ ]?ID\W+)[0-9A-F]{16,}", re.IGNORECASE)
 
+_MAC = re.compile(r"\b(?:[0-9A-F]{2}:){5}[0-9A-F]{2}\b", re.IGNORECASE)
+# A phone's serial number: as it is shown, as getprop prints it, as adb complains.
+_SERIAL = re.compile(r"((?:الرقم التسلسلي|Serial number): |serialno\]: \[|device ')[^\s'\]]+")
+
 
 class SessionLog:
     """Append lines to a file at once, so they survive a crash. Never raises."""
@@ -97,9 +101,11 @@ def _version(package: str) -> str:
 
 
 def _redact(text: str, home: str) -> str:
-    """Drop IMEIs, chip ids and the Windows user name; support needs none of them."""
+    """Drop IMEIs, chip ids, serial numbers, MAC addresses and the Windows user name; support needs none of them."""
     text = _IMEI.sub("[IMEI]", text)
     text = _CHIP_ID.sub(r"\1[ID]", text)
+    text = _MAC.sub("[MAC]", text)
+    text = _SERIAL.sub(r"\1[SERIAL]", text)
     parts = [re.escape(part) for part in re.split(r"[\\/]+", home.rstrip("\\/"))]
     if len(parts) > 1:
         text = re.sub(r"[\\/]+".join(parts) + r"(?![\w.-])", "~", text,
