@@ -187,6 +187,16 @@ class MtkBackend:
             return {}
         return state if isinstance(state, dict) else {}
 
+    def restart(self) -> None:
+        """End the session and let the phone leave the mode it is in; writes nothing."""
+        with self._cancellable():
+            log = self._mtk(["reset"], INFO_TIMEOUT)
+        with contextlib.suppress(OSError):  # the DA is gone, so its session is too
+            os.unlink(os.path.join(self._work_dir, ".state"))
+        self._model = None
+        if "Reset command was sent" not in log:
+            raise MtkError(f"mtk reset exited with no confirmation\n{_tail(log)}")
+
     def list_partitions(self) -> dict[str, tuple[int, int]]:
         """Read-only: name -> (start, size) of what ``read_partition`` accepts."""
         with self._cancellable():

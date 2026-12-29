@@ -5,7 +5,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "connect": ("الاتصال", "Connection"),
     "device_info": ("معلومات الجهاز", "Device info"),
     "backup": ("النسخ الاحتياطي", "Backup"),
-    "mtk_flash": ("تفليش MTK", "MTK flash"),
+    "mtk_flash": ("تفليش", "Flash"),
     "logs": ("السجل", "Logs"),
     "connect_hint": ("وصّل الهاتف بكابل USB.", "Connect the phone with a USB cable."),
     "device_info_hint": ("لا توجد معلومات للجهاز بعد.", "No device information yet."),
@@ -375,22 +375,64 @@ _STRINGS: dict[str, tuple[str, str]] = {
         'Writing {name} did not finish; it may be partly written'),
     "step_erase": ('لم يكتمل مسح القسم {name}، وقد يكون ممسوحًا جزئيًا',
         'Erasing {name} did not finish; it may be partly erased'),
-    "section_adb": ('هاتف يعمل',
-        'Phone on'),
-    "section_fastboot": ('Fastboot',
-        'Fastboot'),
-    "section_mtk": ('MediaTek مطفأ',
-        'MediaTek (off)'),
-    "section_spd": ('SPD مطفأ',
-        'SPD (off)'),
     "section_adb_hint": ('صِل الهاتف وهو يعمل. عمليات ADB تحتاج تفعيل «تصحيح USB»، أما MTP فلا يحتاجه.',
         'Connect the phone while it is on. ADB needs USB debugging; MTP does not.'),
     "section_fastboot_hint": ('أدخل الهاتف في وضع Fastboot ثم صِله.',
         'Start the phone in Fastboot mode, then connect it.'),
     "section_mtk_hint": ('اضغط الزر أولًا، ثم صِل الهاتف وهو مطفأ مع الضغط على رفع الصوت + خفض الصوت.',
         'Press the button first, then plug the powered-off phone in while holding volume up + down.'),
-    "section_spd_hint": ('اضغط الزر أولًا، ثم صِل الهاتف وهو مطفأ مع الضغط على خفض الصوت.',
-        'Press the button first, then plug the powered-off phone in while holding volume down.'),
+    "section_spd_hint": ('اضغط الزر أولًا، ثم صِل الهاتف وهو مطفأ مع الضغط على خفض الصوت. «وضع Diag» لا يحتاج أي زر على الهاتف ولا ملفات FDL.',
+        'Press the button first, then plug the powered-off phone in while holding volume down. Diag Mode needs no key on the phone and no FDL files.'),
+    # Branches, the SPD section and the chips reference
+    "sections_mediatek_tip": ("هواتف Infinix و Itel و Tecno", "Infinix, Itel and Tecno phones"),
+    "spd_diag": ("وضع Diag", "Diag Mode"),
+    "spd_read": ("قراءة المعلومات (SPD)", "Read Info (SPD)"),
+    "spd_diag_wait": (
+        "البرنامج ينتظر الهاتف (حتى ٣ دقائق)… أطفئ الهاتف ثم صِل الكابل دون ضغط أي زر.",
+        "Waiting for the phone (up to 3 minutes)… Power it off, then plug the cable in "
+        "without pressing any key."),
+    "spd_diag_done": (
+        "الهاتف الآن بوضع التنزيل. للخروج منه اضغط زر التشغيل مع رفع الصوت 10 ثوانٍ.",
+        "The phone is in download mode now. To leave it, hold power + volume up for 10 "
+        "seconds."),
+    "spd_boot_rom": ("إصدار Boot ROM", "Boot ROM"),
+    "spd_slot": ("الفتحة النشطة", "Active slot"),
+    "spd_part_count": ("عدد الأقسام", "Partitions"),
+    "spd_part_names": ("أسماء الأقسام", "Partition names"),
+    "mtk_restarted": (
+        "افصل الكابل. إن لم يُقلع الهاتف وحده فاضغط زر التشغيل مطولًا.",
+        "Unplug the cable. If the phone does not start by itself, hold the power key."),
+    "print_report": ("طباعة…", "Print…"),
+    "fastboot_flash": ("تفليش", "Flash"),
+    "fastboot_flash_title": ("تفليش Fastboot", "Fastboot flash"),
+    "fastboot_flash_hint": (
+        "اختر القسم وصورته من الفيرموير الرسمي لهذا الموديل نفسه. Fastboot لا يتحقق أن الصورة "
+        "لهذا الهاتف، ويرفض الكتابة إن كان البوتلودر مقفلًا.",
+        "Pick a partition and its image from the official firmware of this very model. "
+        "Fastboot does not check that the image is for this phone, and it refuses to write "
+        "while the bootloader is locked."),
+    "fastboot_partition": ("القسم", "Partition"),
+    "pick_image": ("اختيار الصورة…", "Pick image…"),
+    "image_filter": ("صورة قسم (*.img *.bin)", "Partition image (*.img *.bin)"),
+    "no_image_picked": ("لم تُختر صورة بعد", "No image chosen yet"),
+    "fastboot_flash_go": ("تفليش الصورة", "Flash image"),
+    "fastboot_confirm": (
+        "ستُكتب هذه الصورة على الهاتف. تأكد أنها لهذا الموديل نفسه، فالصورة الخاطئة قد تمنع "
+        "الإقلاع. لا تفصل الكابل حتى تنتهي.",
+        "This image will be written to the phone. Make sure it is for this very model: a "
+        "wrong one can stop it from starting. Keep the cable in until it ends."),
+    "err_fastboot_image": (
+        "الملف ليس صورة صالحة لهذا القسم [E427]\nالحل: اختر صورة القسم نفسه من الفيرموير الرسمي لهذا الموديل.",
+        "[E427] The file is not a valid image of this partition\nFix: pick the image of that "
+        "partition from this model's official firmware."),
+    "chips_hint": (
+        "أسماء المعالجات التي يعرفها البرنامج، للمراجعة فقط. لم تُجرَّب هذه المعالجات على هواتف "
+        "حقيقية بعد. كل معالج يحتاج ملفاته: DA في MediaTek، وFDL1 وFDL2 في SPD.",
+        "The chips the program knows, for reference only. They have not been tried on real "
+        "phones yet. Each needs its own files: a DA for MediaTek, FDL1 and FDL2 for SPD."),
+    "chips_search": ("ابحث عن معالج، مثل 6765 أو T606", "Find a chip, e.g. 6765 or T606"),
+    "chips_kind": ("المحرّك", "Engine"),
+    "chips_names": ("المعالج وأسماؤه", "Chip and its names"),
     "service": ('القراءة والصيانة',
         'Read & Service'),
     "spd_step_connect": ('✓ تم الاتصال بالهاتف',

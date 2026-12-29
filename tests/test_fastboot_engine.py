@@ -103,3 +103,86 @@ def test_a_missing_program_is_a_failure_not_a_crash():
         raise FileNotFoundError("fastboot.exe")
     result, _log, _progress = run(missing, "reboot")
     assert not result.ok and "fastboot.exe" in result.error
+
+
+# --- flashing one image -----------------------------------------------------
+
+BOOT = b"ANDROID!" + bytes(64)
+
+
+def flash(tool, tmp_path, partition="boot", data=BOOT, allow_write=True):
+    path = tmp_path / "x.img"
+    path.write_bytes(data)
+    lines = []
+    result = FastbootEngine("fastboot", run=tool, allow_write=allow_write).flash(
+        partition, str(path), lines.append)
+    return result, "\n".join(lines), str(path)
+
+
+def test_an_image_is_flashed_to_the_one_phone_and_its_hash_is_logged(tmp_path):
+    import hashlib
+    tool = Tool(stderr="Writing 'boot' OKAY\n")
+    result, log, path = flash(tool, tmp_path)
+    assert result.ok
+    assert tool.calls[-1] == ["-s", "ABC123", "flash", "boot", path]
+    assert hashlib.sha256(BOOT).hexdigest() in log and "OKAY" in log
+
+
+def test_flashing_is_locked_by_default(tmp_path):
+    tool = Tool()
+    assert FastbootEngine("fastboot", run=tool).writing_enabled is False
+    result, _log, _path = flash(tool, tmp_path, allow_write=False)
+    assert not result.ok and tool.calls == []
+
+
+@pytest.mark.parametrize("partition", [
+    "nvram", "preloader", "seccfg", "frp", "persist", "userdata", "lk", "BOOT", "boot x",
+    "-w", "", "proinfo", "vbmeta;x"])
+def test_only_listed_partitions_can_be_flashed(tmp_path, partition):
+    tool = Tool()
+    result, _log, _path = flash(tool, tmp_path, partition)
+    assert not result.ok and tool.calls == []
+
+
+@pytest.mark.parametrize("partition, data", [
+    ("boot", b""), ("boot", b"PK\x03\x04zip"), ("vbmeta", BOOT), ("super", BOOT),
+    ("vendor_boot", BOOT), ("dtbo", BOOT)])
+def test_a_file_that_is_no_image_of_that_partition_is_refused(tmp_path, partition, data):
+    tool = Tool()
+    result, _log, _path = flash(tool, tmp_path, partition, data)
+    assert not result.ok and "E427" in result.error and tool.calls == []
+
+
+def test_a_missing_image_is_refused(tmp_path):
+    tool = Tool()
+    result = FastbootEngine("fastboot", run=tool, allow_write=True).flash(
+        "boot", str(tmp_path / "gone.img"), lambda line: None)
+    assert not result.ok and "E427" in result.error and tool.calls == []
+
+
+def test_a_refused_flash_is_a_failure(tmp_path):
+    result, _log, _path = flash(Tool(stderr="FAILED (remote: 'locked')", code=1), tmp_path)
+    assert not result.ok and "locked" in result.error
+
+
+def test_flashing_needs_exactly_one_phone(tmp_path):
+    tool = Tool("A\tfastboot\nB\tfastboot\n")
+    result, _log, _path = flash(tool, tmp_path)
+    assert result.status == "fastboot_several" and tool.calls == []
+
+
+def test_stop_never_cuts_a_flash(tmp_path):
+    """The stop button ends reads and commands; half an image could brick the phone."""
+    from contextlib import contextmanager
+
+    class Stoppable(Tool):
+        in_task = False
+
+        @contextmanager
+        def task(self):
+            self.in_task = True
+            yield
+
+    tool = Stoppable()
+    result, _log, _path = flash(tool, tmp_path)
+    assert result.ok and not tool.in_task

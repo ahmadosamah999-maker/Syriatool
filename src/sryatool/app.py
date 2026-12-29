@@ -78,6 +78,11 @@ def _mtk_files(settings: Settings) -> tuple[str, str]:
             settings.preloader_file or os.environ.get("SRYATOOL_PRELOADER", ""))
 
 
+def _writing_enabled() -> bool:
+    """Off until the hardware tests in packaging/README-drivers.md have passed."""
+    return os.environ.get("SRYATOOL_ENABLE_WRITE") == "1"
+
+
 def _spd_files(settings: Settings) -> tuple[str, ...]:
     return (settings.spd_dump_file, settings.fdl1_file, settings.fdl1_addr,
             settings.fdl2_file, settings.fdl2_addr)
@@ -91,7 +96,7 @@ def _mtk_backend(settings: Settings, trace) -> MtkBackend | None:
     loader, preloader = _mtk_files(settings)
     return MtkBackend(
         command, SESSION_DIR, loader=loader, preloader=preloader,
-        allow_write=os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
+        allow_write=_writing_enabled(),
         trace=trace, loaders=os.path.join(LOADERS_DIR, INDEX_NAME))
 
 
@@ -105,7 +110,7 @@ def _setup_facts(engines, settings: Settings) -> dict[str, str]:
         "DA file picked by hand": os.path.isfile(loader),
         "Preloader file picked by hand": os.path.isfile(preloader),
         "SPD backup files ready": engines.spd.backup_problem() == "",
-        "Writing enabled": os.environ.get("SRYATOOL_ENABLE_WRITE") == "1",
+        "Writing enabled": _writing_enabled(),
     }
     return {name: "yes" if value else "no" for name, value in checks.items()}
 
@@ -155,10 +160,11 @@ def _self_check(app, window, folder: str) -> int:
         window.goto(name)
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
-    for section in window.chips:
-        window.open_section(section)
+    for section, branch in window.places():
+        window.open_section(section, branch)
         app.processEvents()
-        saved.append(window.grab().save(os.path.join(folder, f"section_{section}.png")))
+        name = f"section_{section}_{branch}" if branch else f"section_{section}"
+        saved.append(window.grab().save(os.path.join(folder, f"{name}.png")))
     window.goto("settings")
     bar = window.page("settings").scroll.verticalScrollBar()
     for part in (1, 2):
@@ -166,7 +172,7 @@ def _self_check(app, window, folder: str) -> int:
         app.processEvents()
         saved.append(window.grab().save(os.path.join(folder, f"settings_{part}.png")))
     # The look at work, with nothing connected: sample lines and an open question.
-    window.open_section("adb")
+    window.open_section("samsung", "adb")
     window._phones = None  # it would start adb, which outlives this check
     window.handle_event(Connected(DeviceMode.ADB, 0x04E8, 0x6860))
     window.connection.show_phones(
@@ -222,11 +228,13 @@ def main() -> int:
     devices = PnpDevices() if sys.platform == "win32" else None
     spd = SpdDumpBackend(SESSION_DIR, session_log.write)
     spd.set_files(*_spd_files(settings))
+    spd.allow_recovery = _writing_enabled()  # it writes the start-up message in misc
     engines = SimpleNamespace(
         adb=AdbEngine(_tool_path("adb", settings.adb_file)), mtk=None if mtk is None else MtkEngine(mtk),
-        fastboot=FastbootEngine(_tool_path("fastboot", settings.fastboot_file)),
+        fastboot=FastbootEngine(_tool_path("fastboot", settings.fastboot_file),
+                                allow_write=_writing_enabled()),
         mtp=None if devices is None else MtpEngine(devices),
-        spd=SpdEngine(spd))  # reads only; see spd_backend
+        spd=SpdEngine(spd))  # never erases; see spd_backend
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings

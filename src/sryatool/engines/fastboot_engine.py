@@ -1,10 +1,14 @@
-"""Diagnostics and restarts over the fastboot CLI.
+"""Diagnostics, restarts and flashing of official images over the fastboot CLI.
 
 Like adb_engine, only commands matching ``_ALLOWED`` run: the tasks come from a file.
-It must not grow anything that writes or erases a partition, unlocks the boot loader,
-or touches identity data or an account lock.
+That list must not grow anything that writes or erases a partition, unlocks the boot
+loader, or touches identity data or an account lock.
+
+``flash`` is the only thing that writes. It is locked unless ``allow_write`` is set, and
+takes only the partitions in ``_IMAGES``, each with the image format it must hold.
 """
 
+import hashlib
 import re
 import subprocess
 from collections.abc import Callable
@@ -12,6 +16,18 @@ from collections.abc import Callable
 from sryatool.engines.adb_engine import INPUT, AdbTask, TaskResult
 from sryatool.engines.mtk_engine import ReadCancelled
 from sryatool.engines.process import StoppableRun, stop, task_of
+from sryatool.ui.strings import tr
+
+FLASH_TIMEOUT = 30 * 60  # seconds; ending a flash part-way is only a last resort
+# How the image of each partition starts: (offset, bytes).
+_ANDROID, _AVB = ((0, b"ANDROID!"),), ((0, b"AVB0"),)
+_IMAGES = {
+    "boot": _ANDROID, "init_boot": _ANDROID, "recovery": _ANDROID,
+    "vendor_boot": ((0, b"VNDRBOOT"),), "dtbo": ((0, b"\xd7\xb7\xab\x1e"),),
+    "vbmeta": _AVB, "vbmeta_system": _AVB, "vbmeta_vendor": _AVB,
+    "super": ((0, b"\x3a\xff\x26\xed"), (4096, b"gDla")),  # sparse or raw
+}
+FLASHABLE = tuple(_IMAGES)
 
 _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"getvar [A-Za-z0-9_.:-]+",
@@ -32,11 +48,30 @@ def is_valid_input(value: str) -> bool:
     return bool(_VALUE.fullmatch(value))
 
 
+def _checked_hash(partition: str, path: str) -> str:
+    """The SHA-256 of the image; ValueError if it can't belong on ``partition``."""
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            start = handle.read(8192)
+            if not any(start[offset:].startswith(magic)
+                       for offset, magic in _IMAGES[partition]):
+                raise ValueError(tr("err_fastboot_image"))
+            digest.update(start)
+            while chunk := handle.read(1024 * 1024):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ValueError(tr("err_fastboot_image")) from exc
+    return digest.hexdigest()
+
+
 class FastbootEngine:
     """Thin wrapper over the fastboot executable; ``run`` is injectable for tests."""
 
-    def __init__(self, fastboot_path: str, run=None, timeout: float = 15):
+    def __init__(self, fastboot_path: str, run=None, timeout: float = 15,
+                 allow_write: bool = False):
         self._path = fastboot_path
+        self._allow_write = allow_write
         self._run = run or StoppableRun()
         self._timeout = timeout
 
@@ -64,6 +99,37 @@ class FastbootEngine:
         if len(serials) == 1:
             return serials[0], "device"
         return None, "several" if serials else "none"
+
+    @property
+    def writing_enabled(self) -> bool:
+        return self._allow_write
+
+    def flash(self, partition: str, path: str,
+              on_line: Callable[[str], None]) -> TaskResult:
+        """Write one image; never raises, and ``cancel_read`` does not stop it."""
+        if not self._allow_write:
+            return TaskResult(False, 0, tr("writing_locked"))
+        if partition not in _IMAGES:
+            return TaskResult(False, 0, f"protected partition: {partition}")
+        try:
+            on_line(f"SHA-256: {_checked_hash(partition, path)}")
+            serial, status = self._only_device()
+            if serial is None:
+                return TaskResult(False, 0, status=f"fastboot_{status}")
+            on_line(f"fastboot flash {partition}")
+            result = self._fastboot("-s", serial, "flash", partition, path,
+                                    timeout=FLASH_TIMEOUT)
+        except subprocess.TimeoutExpired as exc:
+            return TaskResult(False, 0, f"no answer within {exc.timeout} s")
+        except Exception as exc:  # e.g. fastboot.exe is missing
+            return TaskResult(False, 0, str(exc) or type(exc).__name__)
+        for line in f"{result.stdout}\n{result.stderr}".splitlines():
+            if line.strip():
+                on_line(line.rstrip())
+        if result.returncode != 0:
+            detail = result.stderr.strip() or f"exit code {result.returncode}"
+            return TaskResult(False, 0, f"fastboot flash {partition}: {detail}")
+        return TaskResult(True, 1)
 
     def run_task(self, task: AdbTask, on_line: Callable[[str], None],
                  on_progress: Callable[[int], None] = lambda pct: None,
