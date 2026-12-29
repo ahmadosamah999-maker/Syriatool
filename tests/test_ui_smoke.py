@@ -671,7 +671,7 @@ def test_a_read_fills_the_connection_box_and_picks_the_brand(tools_window):
     shown = work.view.toPlainText()
     assert "TECNO KL4" in shown and tr("mode_mtp") in shown
     assert "SM-A145P" not in shown  # the last job is replaced, not added to
-    assert w.brands["Tecno"].isChecked()
+    assert w.sections["mediatek"].isChecked() and w.branches["adb"].isChecked()
     w.console.clear_button.click()
     assert work.currentIndex() == 0
 
@@ -724,16 +724,19 @@ def visible(w, page):
 
 def test_every_section_offers_only_its_own_operations(tools_window):
     w, page, _engines = tools_window
-    assert w.chips["adb"].isChecked() and w._tabs["backup"].isHidden()
+    assert w.branches["adb"].isChecked() and w._tabs["backup"].isHidden()
     offered = {}
-    for section, chip in w.chips.items():
-        chip.click()
-        offered[section] = visible(w, page)
+    for section, branch in w.places():
+        w.open_section(section, branch)
+        if branch:
+            assert offered.setdefault(branch, visible(w, page)) == visible(w, page)
     restarts = {tr("reboot_system"), tr("reboot_recovery")}
     assert offered["adb"] == restarts | {
         tr("read_info"), tr("read_mtp"), tr("battery_info")}
     assert offered["fastboot"] == restarts
-    assert offered["mtk"] == {tr("wait_mtk")} and offered["spd"] == set()
+    assert offered["mtk"] == {tr("wait_mtk"), tr("reboot_system")}
+    assert offered["spd"] == {tr("spd_diag"), tr("spd_read"), tr("reboot_system"),
+                              f"{tr('reboot_recovery')} 🔒"}
 
 
 class ListingAdb(ToolAdb):
@@ -828,8 +831,10 @@ def test_the_com_box_follows_the_ports_without_a_click(
 def test_no_section_has_a_gap_above_its_buttons(qapp, tools_window):
     w, page, _engines = tools_window
     w.show()
-    for section in ("adb", "fastboot", "mtk"):
-        w.open_section(section)
+    for section, branch in w.places():
+        if branch is None:
+            continue
+        w.open_section(section, branch)
         qapp.processEvents()
         first = next(b for b in page._tools if b.isVisible())
         assert first.y() <= 2, section
@@ -839,26 +844,25 @@ def test_no_section_has_a_gap_above_its_buttons(qapp, tools_window):
 
 def test_connecting_a_phone_opens_its_section(tools_window):
     w, _page, _engines = tools_window
-    w.chips["mtk"].click()
-    assert w._tabs["mtk_flash"].isHidden()  # writing is locked in this build
+    w.branches["mtk"].click()
     assert not w._tabs["backup"].isHidden()
     w.goto("backup")
-    w.chips["spd"].click()
+    w.sections["spd"].click()
     assert w._tabs["backup"].isHidden() and w.current_page_name() == "service"
     for event, section in ((BROM, "mtk"), (ADB_PHONE, "adb"),
                            (Connected(DeviceMode.FASTBOOT, 1, 2), "fastboot"),
                            (Connected(DeviceMode.MTP, 1, 3), "adb")):
         w.handle_event(event)
-        assert w.chips[section].isChecked()
+        assert w.branches[section].isChecked()
     w.handle_event(Connected(DeviceMode.UNKNOWN, 5, 6))  # says nothing about the state
-    assert w.chips["adb"].isChecked()
+    assert w.branches["adb"].isChecked()
 
 
 def test_logs_and_settings_open_from_the_header_and_back(tools_window):
     w, _page, _engines = tools_window
     w._tabs["settings"].click()
     assert w.current_page_name() == "settings" and w._tabs["settings"].isChecked()
-    w.chips["adb"].click()
+    w.branches["adb"].click()
     assert w.current_page_name() == "service" and not w._tabs["settings"].isChecked()
 
 
@@ -1008,9 +1012,10 @@ def quick_button(page, tab, label):
 def test_quick_service_has_a_tab_per_platform_with_its_own_buttons(quick_window):
     w, page, _engines = quick_window
     w.show()
-    assert sorted(w.chips) == ["adb", "fastboot", "mtk", "spd"]
-    for tab, button in w.chips.items():
-        button.click()
+    for section, tab in w.places():
+        if tab is None:
+            continue
+        w.open_section(section, tab)
         shown = {key.split(":")[0] for key, b in page.tool_buttons.items() if b.isVisible()}
         assert shown == {tab}
     assert not quick_button(page, "spd", "Backup NV").isEnabled()  # no engine in this test
@@ -1161,15 +1166,17 @@ def _wa_window(fake_monitor, logbus, mtk=None):
     return w, adb
 
 
-def test_whatsapp_tab_shows_only_for_adb(qapp, fake_monitor, logbus):
+def test_whatsapp_is_a_section_of_its_own_and_a_phone_does_not_close_it(
+        qapp, fake_monitor, logbus):
     w, _adb = _wa_window(fake_monitor, logbus)
     try:
-        w.open_section("adb")
-        assert not w._tabs["whatsapp"].isHidden()
-        w.open_section("mtk")
-        assert w._tabs["whatsapp"].isHidden()
-        w.open_section("fastboot")
-        assert w._tabs["whatsapp"].isHidden()
+        w.sections["whatsapp"].click()
+        assert w.current_page_name() == "whatsapp" and w.branch_row.isHidden()
+        w._phones = None
+        w.handle_event(ADB_PHONE)
+        assert w.current_page_name() == "whatsapp" and w.sections["whatsapp"].isChecked()
+        w.handle_event(BROM)
+        assert w.current_page_name() == "service" and w.branches["mtk"].isChecked()
     finally:
         w.close()
 
@@ -1306,3 +1313,254 @@ def test_a_mediatek_com_port_is_announced_once_when_it_appears(
     assert tr("port_detected") in console and "COM5" in console
     w._on_ports([port])                       # the same poll again: no repeat
     assert w.console.view.toPlainText().count(tr("port_detected")) == 1
+
+
+# --- sections and branches ---------------------------------------------------
+
+
+def test_the_top_row_is_the_agreed_one(tools_window):
+    w, _page, _engines = tools_window
+    assert [b.text() for b in w.sections.values()] == [
+        "Samsung", "MediaTek", "SPD", "Services", "WhatsApp"]
+    for section, shown in (("samsung", True), ("mediatek", True), ("spd", False),
+                           ("services", False), ("whatsapp", False)):
+        w.sections[section].click()
+        assert w.branch_row.isHidden() is not shown, section
+
+
+def test_a_phone_opens_its_section_but_leaves_the_settings_alone(tools_window):
+    w, _page, _engines = tools_window
+    w.handle_event(ADB_PHONE)
+    assert w.sections["samsung"].isChecked() and w.branches["adb"].isChecked()
+    w.goto("settings")
+    w.handle_event(Connected(DeviceMode.SPD_DOWNLOAD, 0x1782, 0x4D00))
+    assert w.sections["spd"].isChecked() and w.current_page_name() == "settings"
+    w.sections["spd"].click()
+    assert w.current_page_name() == "service"
+
+
+def test_the_brand_can_be_changed_by_hand_and_keeps_the_branch(tools_window):
+    w, _page, _engines = tools_window
+    w.handle_event(BROM)
+    assert w.sections["samsung"].isChecked() and w.branches["mtk"].isChecked()
+    w.sections["mediatek"].click()
+    assert w.branches["mtk"].isChecked() and w.current_page_name() == "service"
+
+
+def test_flashing_is_shown_with_a_lock_until_writing_is_enabled(tools_window):
+    w, _page, engines = tools_window
+    engines.fastboot.writing_enabled = False
+    w.open_section("samsung", "mtk")
+    assert not w._tabs["mtk_flash"].isHidden() and "🔒" in w._tabs["mtk_flash"].text()
+    assert w._tabs["fastboot_flash"].isHidden()
+    w.open_section("samsung", "fastboot")
+    assert w._tabs["mtk_flash"].isHidden() and "🔒" in w._tabs["fastboot_flash"].text()
+    engines.fastboot.writing_enabled = True
+    w.open_section("samsung", "fastboot")
+    assert "🔒" not in w._tabs["fastboot_flash"].text()
+
+
+def test_every_page_belongs_to_its_branch(tools_window):
+    w, _page, _engines = tools_window
+    w.goto("fastboot_flash")
+    assert w.branches["fastboot"].isChecked() and w._tabs["fastboot_flash"].isChecked()
+    w.goto("backup")
+    assert w.branches["mtk"].isChecked()
+    w.branches["adb"].click()
+    assert w.current_page_name() == "service" and w._tabs["service"].isHidden()
+    w.sections["services"].click()
+    assert w.current_page_name() == "services"
+
+
+class SpdPhone:
+    recovery_enabled = False
+
+    def __init__(self):
+        self.go, self.did, self.files = threading.Event(), [], ""
+
+    def backup_problem(self):
+        return self.files
+
+    def diag_problem(self):
+        return ""
+
+    def _wait(self, stopped):
+        while not self.go.wait(0.02):
+            if stopped():
+                raise ReadCancelled("stopped")
+
+    def read_info(self, stopped):
+        try:
+            self._wait(stopped)
+        except ReadCancelled:
+            return DeviceInfo(DeviceMode.SPD_DOWNLOAD, extra={"status": "cancelled"})
+        return DeviceInfo(DeviceMode.SPD_DOWNLOAD, storage="eMMC 29.1 GB",
+                          extra={"boot_rom": "SPRD3", "part_count": 40, "part_names": "boot"})
+
+    def connect_diag(self, stopped):
+        self.did.append("diag")
+        return DeviceInfo(DeviceMode.SPD_DOWNLOAD, extra={"boot_rom": "SPRD3"})
+
+    def restart(self, recovery, stopped):
+        self._wait(stopped)
+        self.did.append(("restart", recovery))
+
+
+@pytest.fixture
+def spd_window(qapp, fake_monitor, logbus):
+    spd = SpdPhone()
+    adb = ToolAdb()
+    w = MainWindow(engines=SimpleNamespace(adb=adb, mtk=None, fastboot=ToolAdb(), spd=spd),
+                   monitor=fake_monitor, logbus=logbus)
+    w.open_section("spd")
+    return w, w.page("device_info"), spd, adb
+
+
+def test_spd_information_is_read_and_can_be_saved(spd_window):
+    w, page, spd, _adb = spd_window
+    page.spd_button.click()
+    assert page.busy and page.waiting and not page.reboot_button.isEnabled()
+    # The phone it waits for shows up, which must not discard what it tells.
+    w.handle_event(Connected(DeviceMode.SPD_DOWNLOAD, 0x1782, 0x4D00))
+    spd.go.set()
+    run_until(lambda: not page.busy)
+    assert "SPRD3" in w.connection.work.view.toPlainText()
+    assert "29.1" in page.details.text() and page.save_button.isEnabled()
+    assert w.sections["spd"].isChecked()
+
+
+def test_waiting_for_an_spd_phone_stops_with_the_stop_button(spd_window):
+    w, page, _spd, _adb = spd_window
+    page.spd_button.click()
+    w.connection.cancel_button.click()
+    run_until(lambda: not page.busy)
+    assert page.details.text() == tr("status_cancelled")
+
+
+def test_restarting_an_spd_phone_uses_the_spd_engine_only(spd_window):
+    w, page, spd, adb = spd_window
+    page.reboot_button.click()
+    w.console.yes_button.click()
+    assert page.busy and page.waiting
+    spd.go.set()
+    run_until(lambda: not page.busy)
+    assert spd.did == [("restart", False)] and adb.ran == []
+    assert tr("task_ok") in w.console.view.toPlainText()
+
+
+def test_diag_mode_works_without_fdl_files_and_the_rest_waits_for_them(spd_window):
+    w, page, spd, _adb = spd_window
+    spd.files = tr("spd_pick_first")
+    page.refresh()
+    assert not page.spd_button.isEnabled() and not page.reboot_button.isEnabled()
+    assert page.diag_button.isEnabled() and not page.recovery_button.isEnabled()
+    assert page.spd_button.toolTip() == spd.files
+    page.diag_button.click()
+    run_until(lambda: not page.busy)
+    assert spd.did == ["diag"]
+    assert tr("spd_diag_done") in w.connection.work.view.toPlainText()
+
+
+def test_a_question_asked_in_one_section_never_acts_in_another(spd_window):
+    w, page, spd, adb = spd_window
+    page.reboot_button.click()
+    w.open_section("samsung", "adb")
+    w.console.yes_button.click()
+    assert not page.busy and spd.did == [] and adb.ran == []
+
+
+def test_a_mediatek_phone_is_restarted_by_its_own_engine(qapp, fake_monitor, logbus):
+    done, adb = [], ToolAdb()
+    mtk = SimpleNamespace(writing_enabled=False, restart=lambda: done.append(1),
+                          cancel_read=lambda: None)
+    w = MainWindow(engines=SimpleNamespace(adb=adb, mtk=mtk, fastboot=ToolAdb()),
+                   monitor=fake_monitor, logbus=logbus)
+    w.open_section("mediatek", "mtk")
+    page = w.page("device_info")
+    page.reboot_button.click()
+    w.console.yes_button.click()
+    run_until(lambda: not page.busy)
+    assert done == [1] and adb.ran == []
+    assert tr("mtk_restarted") in w.connection.work.view.toPlainText()
+
+
+def test_a_report_can_be_printed(tools_window, monkeypatch):
+    _w, page, _engines = tools_window
+    printed = []
+    monkeypatch.setattr("sryatool.ui.pages.device_info.print_text",
+                        lambda parent, title, text: printed.append(text))
+    assert not page.print_button.isEnabled()
+    page.read_button.click()
+    run_until(lambda: not page.busy)
+    page.print_button.click()
+    assert "SM-A145P" in printed[0]
+
+
+class FlashingTool(ServiceTool):
+    writing_enabled = True
+
+    def __init__(self):
+        super().__init__()
+        self.flashed, self.go = [], threading.Event()
+
+    def flash(self, partition, path, on_line):
+        self.go.wait(5)
+        self.flashed.append((partition, path))
+        return TaskResult(True, 1)
+
+
+def test_a_fastboot_image_is_flashed_only_after_a_yes(
+        qapp, fake_monitor, logbus, tmp_path, monkeypatch):
+    tool = FlashingTool()
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=None, fastboot=tool),
+                   monitor=fake_monitor, logbus=logbus)
+    w.goto("fastboot_flash")
+    page = w.page("fastboot_flash")
+    assert not page.flash_button.isEnabled()  # nothing chosen
+    image = str(tmp_path / "boot.img")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (image, ""))
+    page.pick_button.click()
+    asked = answer(monkeypatch, "fastboot_flash", False)
+    page.flash_button.click()
+    assert "boot.img" in asked[0] and not page.busy
+
+    answer(monkeypatch, "fastboot_flash", True)
+    page.flash_button.click()
+    assert page.busy and not page.waiting and not w.page("backup").read_button.isEnabled()
+    w.connection.cancel_button.click()  # a write is never cut
+    assert page.busy and tr("cannot_stop") in w.console.view.toPlainText()
+    tool.go.set()
+    run_until(lambda: not page.busy)
+    assert tool.flashed == [("boot", image)] and tr("task_ok") in page.banner.text()
+
+
+def test_the_fastboot_flash_page_is_locked_while_writing_is(
+        qapp, fake_monitor, logbus):
+    tool = FlashingTool()
+    tool.writing_enabled = False
+    w = MainWindow(engines=SimpleNamespace(adb=object(), mtk=None, fastboot=tool),
+                   monitor=fake_monitor, logbus=logbus)
+    page = w.page("fastboot_flash")
+    page.set_image("/tmp/boot.img")
+    assert not page.flash_button.isEnabled() and page.banner.text() == tr("writing_locked")
+    page.start_flash()
+    assert not page.busy
+
+
+def test_the_chips_can_be_searched_and_nothing_there_drives_a_phone(tools_window):
+    from PySide6.QtWidgets import QPushButton
+    w, _page, _engines = tools_window
+    page = w.page("services")
+    assert page.findChildren(QPushButton) == []
+
+    def shown():
+        return [page.table.item(row, 1).text() for row in range(page.table.rowCount())
+                if not page.table.isRowHidden(row)]
+
+    everything = len(shown())
+    page.search.setText("6765")
+    assert len(shown()) == 1 and "MT6765" in shown()[0]
+    page.search.setText("t606")
+    assert len(shown()) == 1 and "T606" in shown()[0]
+    page.search.setText("")
+    assert len(shown()) == everything > 50

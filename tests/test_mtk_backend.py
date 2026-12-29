@@ -557,3 +557,37 @@ def test_a_backup_read_in_progress_can_be_stopped(tmp_path):
     with pytest.raises(ReadCancelled):
         device.read_partition("boot", str(tmp_path / "boot.bin"), lambda *a: None)
     assert time.monotonic() - started < 20
+
+
+class ResettingMtk(FakeMtk):
+    def __init__(self, output="Reset command was sent. Disconnect usb cable to power off."):
+        super().__init__()
+        self.output = output
+
+    def __call__(self, argv, **kwargs):
+        if argv[1] != "reset":
+            return super().__call__(argv, **kwargs)
+        self.calls.append("reset")
+        return subprocess.CompletedProcess(argv, 0, self.output)
+
+
+def test_restart_sends_only_a_reset_and_forgets_the_session(tmp_path):
+    fake = ResettingMtk()
+    phone = backend(fake, tmp_path, allow_write=False)  # it writes nothing
+    state = Path(phone._work_dir, ".state")
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text("{}", encoding="utf-8")
+    RealMtkEngine(phone).restart()
+    assert fake.calls == ["reset"] and not state.exists()
+
+
+def test_a_restart_that_mtk_does_not_confirm_raises(tmp_path):
+    with pytest.raises(MtkError):
+        backend(ResettingMtk("DA error"), tmp_path).restart()
+
+
+def test_waiting_for_a_phone_to_restart_can_be_cancelled(tmp_path):
+    phone = MtkBackend([sys.executable, "-c", "import time; time.sleep(30)"], str(tmp_path))
+    threading.Timer(0.5, phone.cancel_read).start()
+    with pytest.raises(ReadCancelled):
+        phone.restart()

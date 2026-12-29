@@ -132,6 +132,10 @@ class MtkEngine:
         """Stop waiting for a phone or a backup; never a write or an erase."""
         self._backend.cancel_read()
 
+    def restart(self) -> None:
+        """Restart a phone in BROM, Preloader or DA mode; raises if that fails."""
+        self._backend.restart()
+
     def set_model(self, model: str | None) -> None:
         """Tell the backend the model of the phone expected next, if it can use it."""
         set_model = getattr(self._backend, "set_model", None)

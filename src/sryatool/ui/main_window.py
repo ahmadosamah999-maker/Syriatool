@@ -1,4 +1,4 @@
-"""Main window: brands on top, the Connection box, the tools beside it, the console below."""
+"""Main window: sections on top, the Connection box, the branch beside it, the console."""
 
 import threading
 import time
@@ -27,42 +27,45 @@ from sryatool.ui.icons import icon, logo
 from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
+from sryatool.ui.pages.fastboot_flash import FastbootFlashPage
 from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
 from sryatool.ui.pages.quick_service import QuickServicePage
+from sryatool.ui.pages.services import ServicesPage
 from sryatool.ui.pages.settings import SettingsPage
 from sryatool.ui.pages.whatsapp import WhatsAppPage
 from sryatool.ui.present import (
-    BRANDS,
     MTK_MODES,
     SERIAL_MODES,
     PortWatch,
-    brand_of,
     com_port,
     describe_event,
     driver_lines,
     info_lines,
     key_lines,
+    lock_mark,
     port_lines,
     why_locked,
 )
 from sryatool.ui.problems import has_code, note
+from sryatool.ui.sections import (
+    BRANCH_NAMES,
+    BRANCHES,
+    SECTIONS,
+    TABS,
+    place_for,
+    section_of,
+)
 from sryatool.ui.strings import is_rtl, tr
 
 _LIST_AGAIN_MS, _LIST_TRIES = 3000, 20
-_SECTIONS = ("adb", "fastboot", "mtk", "spd")  # the state the phone is in
-_TABS = {  # shown beside each other for MediaTek phones
-    "backup": BackupPage,
-    "mtk_flash": MtkFlashPage,
-}
+_PAGES = {"backup": BackupPage, "mtk_flash": MtkFlashPage,
+          "fastboot_flash": FastbootFlashPage, "services": ServicesPage}
+_TAB_NAMES = ("service", "backup", "mtk_flash", "fastboot_flash")
 _HEADER = {"logs": LogsPage, "settings": SettingsPage}  # opened from the header
 # The ones that drive the phone.
 _DEVICE_PAGES = ("connect", "device_info", "quick_service", "backup", "mtk_flash",
-                 "whatsapp")
-_SECTION_OF = {
-    DeviceMode.ADB: "adb", DeviceMode.MTP: "adb", DeviceMode.FASTBOOT: "fastboot",
-    DeviceMode.MTK_BROM: "mtk", DeviceMode.MTK_PRELOADER: "mtk",
-    DeviceMode.SPD_DOWNLOAD: "spd"}
+                 "fastboot_flash", "whatsapp")
 
 
 class _WindowsScan(QObject):
@@ -208,8 +211,11 @@ class MainWindow(QMainWindow):
         self._pages: dict[str, QWidget] = {"connect": self.connection}
         self._stack = QStackedWidget()
         self._tabs: dict[str, QPushButton] = {}
-        self.brands: dict[str, QPushButton] = {}
-        self.chips: dict[str, QPushButton] = {}
+        self.sections: dict[str, QPushButton] = {}
+        self.branches: dict[str, QPushButton] = {}
+        self._section = "samsung"
+        self._phone_section = "samsung"  # the last one that has branches
+        self._phone_branch = "adb"  # the last one chosen of those
         self.console = Console()
         self._countdown = Countdown(parent=self)  # fills the bar while an op runs
 
@@ -217,7 +223,7 @@ class MainWindow(QMainWindow):
         self._pages["quick_service"] = quick = QuickServicePage(engines, logbus)
         self._pages["whatsapp"] = whatsapp = WhatsAppPage(engines, logbus)
         pages = {"service": self._service_page(tools, quick), "whatsapp": whatsapp}
-        for name, page_class in {**_TABS, **_HEADER}.items():
+        for name, page_class in {**_PAGES, **_HEADER}.items():
             self._pages[name] = pages[name] = page_class(engines, logbus)
         for name, page in pages.items():
             page.layout().setContentsMargins(14, 10, 14, 10)
@@ -232,17 +238,19 @@ class MainWindow(QMainWindow):
         self._tab_group = QButtonGroup(self)  # one page at a time, also from the header
         self._tab_group.setExclusive(True)
         tab_row = self._row("OperationTab", self._tabs,
-                            {name: tr(name) for name in ("service", "whatsapp", *_TABS)},
+                            {name: tr(name) for name in _TAB_NAMES},
                             self.goto, self._tab_group)
 
         right = QWidget()
         column = QVBoxLayout(right)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addLayout(self._row(
-            "ChipTab", self.chips, {n: tr(f"section_{n}") for n in _SECTIONS},
-            self.open_section))
-        column.addSpacing(6)
+        self.branch_row = QWidget()
+        branch_row = self._row("ChipTab", self.branches, BRANCH_NAMES,
+                               lambda branch: self.open_section(self._section, branch))
+        branch_row.setContentsMargins(0, 0, 0, 6)
+        self.branch_row.setLayout(branch_row)
+        column.addWidget(self.branch_row)
         column.addLayout(tab_row)
         self._stack.setObjectName("Panel")
         column.addWidget(self._stack, 1)
@@ -270,10 +278,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._header())
         brands = QFrame()
         brands.setObjectName("Brands")
-        brand_row = self._row("BrandTab", self.brands, {b: b for b in BRANDS}, self.choose_brand)
+        brand_row = self._row("BrandTab", self.sections, SECTIONS, self.open_section)
         brand_row.setContentsMargins(9, 7, 9, 7)
         brand_row.setSpacing(7)
         brands.setLayout(brand_row)
+        self.sections["mediatek"].setToolTip(tr("sections_mediatek_tip"))
         layout.addWidget(brands)
         layout.addWidget(body, 1)
         self.setCentralWidget(central)
@@ -281,8 +290,7 @@ class MainWindow(QMainWindow):
             QLabel(f"{tr('version')}: {sryatool.__version__}"))
 
         self._wire(make_report, settings, on_settings)
-        self.choose_brand(BRANDS[0])
-        self.open_section("adb")
+        self.open_section("samsung", "adb")
         self.console.say(f"Syriatool {sryatool.__version__} — {tr('ready')}")
 
     def _header(self) -> QFrame:
@@ -313,7 +321,7 @@ class MainWindow(QMainWindow):
         return header
 
     def _service_page(self, tools: QWidget, quick: QWidget) -> QWidget:
-        """The chosen section: how to connect the phone, then everything it offers."""
+        """The chosen branch: how to connect the phone, then everything it offers."""
         page = QWidget()
         self._section_hint = QLabel()
         self._section_hint.setWordWrap(True)
@@ -387,6 +395,7 @@ class MainWindow(QMainWindow):
         quick = self.page("quick_service")
         quick.files_wanted.connect(lambda: self.goto("settings"))
         self.page("settings").changed.connect(lambda _settings: quick.refresh())
+        self.page("settings").changed.connect(lambda _settings: tools.refresh())
         self.connection.auto.toggled.connect(
             lambda on: self.page("settings").change(auto_connect=on))
         self.logbus.message.connect(
@@ -439,9 +448,9 @@ class MainWindow(QMainWindow):
         """Share what was read: the chip with the flash page, the model with mtk."""
         head = f"{tr('read_done')}: {info.model or info.chipset or '—'}"
         self.console.say("\n".join([head, *key_lines(info)]), "OK")
-        brand = brand_of(info)
-        if brand is not None:
-            self.choose_brand(brand)
+        section = section_of(info)
+        if section is not None and self._branch() in BRANCHES[section]:
+            self.choose(section, self._branch())
         if info.mode is DeviceMode.ADB:
             set_model = getattr(self.engines.mtk, "set_model", None)
             if set_model is not None:
@@ -458,9 +467,9 @@ class MainWindow(QMainWindow):
             self.console.say(text, "OK")
             if self._scan is not None:
                 self._scan.drivers(*key)
-            section = _SECTION_OF.get(event.mode)
-            if section is not None:
-                self.choose_chip(section)
+            place = place_for(event, self._section)
+            if place is not None:
+                self.choose(*place)
             # A MediaTek phone may be the same one, under the DA's ids.
             other = event.mode not in (*MTK_MODES, DeviceMode.UNKNOWN)
             if other and not self._busy():
@@ -564,29 +573,51 @@ class MainWindow(QMainWindow):
             self.connection.work.reset()
             self.connection.progress.setValue(0)
 
-    def choose_brand(self, brand: str) -> None:
-        self.brands[brand].setChecked(True)
+    def places(self) -> list[tuple[str, str | None]]:
+        """Every (section, branch) that ``open_section`` can show."""
+        return [(section, branch) for section in SECTIONS
+                for branch in BRANCHES[section] or (None,)]
 
-    def open_section(self, section: str) -> None:
-        self.choose_chip(section)
-        self.goto("service")
+    def _branch(self) -> str | None:
+        """The open branch, or None in a section without phone operations."""
+        branches = BRANCHES[self._section]
+        if self._phone_branch in branches:
+            return self._phone_branch
+        return branches[0] if branches else None
 
-    def choose_chip(self, section: str) -> None:
-        """Offer only what works for a phone in this state and in this build."""
-        self.chips[section].setChecked(True)
-        self._section_hint.setText(tr(f"section_{section}_hint"))
-        self.page("device_info").show_section(section)
-        self.page("quick_service").choose(section)
-        mediatek = section == "mtk"
-        adb = section == "adb"
-        self._tabs["service"].setVisible(mediatek or adb)  # more than one tab here
-        self._tabs["whatsapp"].setVisible(adb)
-        self._tabs["backup"].setVisible(mediatek)
-        self._tabs["mtk_flash"].setVisible(mediatek and not why_locked(self.engines.mtk))
-        on_tab = self.current_page_name()
-        gone = (on_tab in _TABS and not mediatek) or (on_tab == "whatsapp" and not adb)
-        if gone and not self._busy():
-            self.goto("service")
+    def _home(self) -> str:
+        """The first page of the open section."""
+        return "service" if BRANCHES[self._section] else self._section
+
+    def open_section(self, section: str, branch: str | None = None) -> None:
+        """The technician's own choice: go there, whatever page is open."""
+        self.choose(section, branch)
+        self.goto(self._home())
+
+    def choose(self, section: str, branch: str | None = None) -> None:
+        """Make this the place to work in; leave the settings, logs or a job on screen."""
+        self._section = section
+        if branch in BRANCH_NAMES:
+            self._phone_branch = branch
+        branch = self._branch()
+        if branch in BRANCH_NAMES:
+            self._phone_section = section
+            self.branches[branch].setChecked(True)
+        self.sections[section].setChecked(True)
+        self.branch_row.setVisible(len(BRANCHES[section]) > 1)
+        if branch is not None:
+            self._section_hint.setText(tr(f"section_{branch}_hint"))
+            self.page("device_info").show_section(branch)
+            self.page("quick_service").choose(branch)
+        tabs = TABS.get(branch, ())
+        for name in _TAB_NAMES:
+            self._tabs[name].setVisible(name in tabs)
+        for name, engine in (("mtk_flash", self.engines.mtk),
+                             ("fastboot_flash", getattr(self.engines, "fastboot", None))):
+            self._tabs[name].setText(lock_mark(tr(name), bool(why_locked(engine))))
+        fits = self.current_page_name() in (self._home(), *tabs, *_HEADER)
+        if not fits and not self._busy():
+            self.goto(self._home())
 
     def closeEvent(self, event) -> None:
         for name in _DEVICE_PAGES:
@@ -609,13 +640,19 @@ class MainWindow(QMainWindow):
 
     def goto(self, page_name: str) -> None:
         """Show the named page; raise KeyError if there is no such page."""
-        page = self._stacked[page_name]
-        if page_name in _TABS and not self.chips["mtk"].isChecked():
-            self.choose_chip("mtk")
-        elif page_name == "whatsapp" and not self.chips["adb"].isChecked():
-            self.choose_chip("adb")
-        self._tabs[page_name].setChecked(True)
-        self._stack.setCurrentWidget(page)
+        self._stack.setCurrentWidget(self._stacked[page_name])
+        owner = next((branch for branch, tabs in TABS.items()
+                      if page_name in tabs[1:]), None)
+        if owner is not None and self._branch() != owner:
+            self.choose(self._phone_section, owner)
+        elif page_name in SECTIONS and self._section != page_name:
+            self.choose(page_name)
+        elif page_name == "service" and self._branch() is None:
+            self.choose(self._phone_section)
+        self._tab_group.setExclusive(False)  # a section's own page has no tab at all
+        for name, button in self._tabs.items():
+            button.setChecked(name == page_name)
+        self._tab_group.setExclusive(True)
 
     def current_page_name(self) -> str:
         current = self._stack.currentWidget()

@@ -97,6 +97,23 @@ _PLATFORMS: dict[int, tuple[str, ...]] = {
     0x8695: ("MT8695",),
 }
 
+# Phones and tablets; the rest of the table is modems, watches and TV boxes.
+_PHONE_CHIP = re.compile(r"MT(6[5-9]|8[137])\d\d")
+# Unisoc chips by every name they go by. There is no table to choose files from: each
+# works only with the FDL1 and FDL2 that the technician has for it.
+SPD_CHIPS: tuple[tuple[str, ...], ...] = (
+    ("SC7731E",), ("SC9832E",), ("SC9863A",), ("T310", "UMS312"), ("T603", "T7100"),
+    ("T606", "T7200"), ("T610",), ("T612", "T7225"), ("T615", "T7250"), ("T616", "T7255"),
+    ("T618",), ("T619",), ("T620", "T7280"), ("T700",), ("T740", "T7510"), ("T750",),
+    ("T760", "T8100"), ("T765", "T8200"), ("T770", "T7520"), ("T820", "T9100"))
+
+
+def phone_chips() -> list[tuple[int, tuple[str, ...]]]:
+    """(hardware code, names) of the MediaTek chips of phones, sorted by name."""
+    chips = [(code, names) for code, names in _PLATFORMS.items()
+             if any(_PHONE_CHIP.fullmatch(name) for name in names)]
+    return sorted(chips, key=lambda chip: chip[1])
+
 
 def platforms_of(hw_code: int) -> tuple[str, ...]:
     """The names of this chip, usual one first; empty if the code is not known."""

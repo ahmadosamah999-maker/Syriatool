@@ -9,6 +9,7 @@ from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import TaskResult
+from sryatool.engines.mtk_engine import ReadCancelled
 from sryatool.ui.problems import note
 from sryatool.ui.strings import tr
 
@@ -75,6 +76,27 @@ class TaskWorker(QObject):
         try:
             result = self._engine.run_task(
                 self._task, self.line.emit, self.progress.emit, **extra)
+        except Exception as exc:  # the page stays locked unless this finishes
+            result = TaskResult(False, 0, str(exc) or type(exc).__name__)
+        self.finished.emit(result)
+
+
+class JobWorker(QObject):
+    """Call ``job(on_line)``, which returns a TaskResult, or None if it just worked."""
+
+    line = Signal(str)
+    finished = Signal(object)  # TaskResult
+
+    def __init__(self, job: Callable):
+        super().__init__()
+        self._job = job
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result = self._job(self.line.emit) or TaskResult(True, 1)
+        except ReadCancelled:
+            result = TaskResult(False, 0, status="cancelled")
         except Exception as exc:  # the page stays locked unless this finishes
             result = TaskResult(False, 0, str(exc) or type(exc).__name__)
         self.finished.emit(result)

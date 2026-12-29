@@ -15,7 +15,6 @@ MTK_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER)
 SERIAL_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER,
                 DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL,
                 DeviceMode.SAMSUNG_DOWNLOAD)
-BRANDS = ("Samsung", "Tecno", "Infinix")  # the phones this version is for
 # Audio, HID, printer, storage, hub, smart card, video, wireless: never a phone
 # we serve unless its ids or another interface say so.
 _PERIPHERAL_CLASSES = frozenset({0x01, 0x03, 0x07, 0x08, 0x09, 0x0B, 0x0E, 0xE0})
@@ -199,12 +198,6 @@ def port_lines(devices) -> list[tuple[bool, str]]:
     return lines
 
 
-def brand_of(info: DeviceInfo) -> str | None:
-    """Which of ``BRANDS`` made the phone, or None."""
-    text = f"{info.brand or ''} {info.model or ''}".lower()
-    return next((brand for brand in BRANDS if brand.lower() in text), None)
-
-
 def info_lines(info: DeviceInfo, seen: DeviceMode | None = None) -> list[str]:
     """The lines to show for ``info``; only fields its mode can expose.
 
@@ -227,7 +220,8 @@ def info_lines(info: DeviceInfo, seen: DeviceMode | None = None) -> list[str]:
 
 
 def _read_title(mode: DeviceMode) -> str:
-    kind = {DeviceMode.ADB: "ADB", DeviceMode.MTP: "MTP"}.get(mode, "MTK")
+    kind = {DeviceMode.ADB: "ADB", DeviceMode.MTP: "MTP",
+            DeviceMode.SPD_DOWNLOAD: "SPD"}.get(mode, "MTK")
     return f"{tr('read_title')} [{kind}]"
 
 
@@ -237,6 +231,11 @@ def _fields(info: DeviceInfo) -> list[str]:
     if info.mode is DeviceMode.MTP:
         fields = [("brand", info.brand), ("model", info.model), ("usb", info.extra.get("usb"))]
         return [f"{tr(key)}: {value or '—'}" for key, value in fields]
+    if info.mode is DeviceMode.SPD_DOWNLOAD:
+        fields = [("storage", info.storage), *(
+            (f"spd_{key}", info.extra.get(key))
+            for key in ("boot_rom", "slot", "part_count", "part_names"))]
+        return [f"{tr(key)}: {value}" for key, value in fields if value]
     lines = [f"{tr('chipset')}: {info.chipset or '—'}",
              f"{tr('storage')}: {info.storage or '—'}"]
     labels = {key: tr(key) for key in ("hwcode", "loader_files", "loader_error")}
@@ -342,6 +341,8 @@ def key_lines(info: DeviceInfo) -> list[str]:
                  ("serial", details.get("serial")), ("imei", info.imei)]
     elif info.mode is DeviceMode.MTP:
         pairs = [("brand", info.brand), ("usb", info.extra.get("usb"))]
+    elif info.mode is DeviceMode.SPD_DOWNLOAD:
+        pairs = [("storage", info.storage), ("spd_boot_rom", info.extra.get("boot_rom"))]
     else:
         pairs = [("chipset", info.chipset), ("storage", info.storage)]
     return [f"{tr(key)}: {value}" for key, value in pairs if value]
@@ -380,6 +381,11 @@ def why_locked(engine) -> str:
     if engine is None:
         return tr("flash_no_engine")
     return "" if getattr(engine, "writing_enabled", True) else tr("writing_locked")
+
+
+def lock_mark(text: str, locked: bool) -> str:
+    """A name with a lock on it: the operation is there, but not open yet."""
+    return f"{text} 🔒" if locked else text
 
 
 def is_selectable(partition: Partition) -> bool:
