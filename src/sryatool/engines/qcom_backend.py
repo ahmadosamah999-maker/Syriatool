@@ -1,5 +1,10 @@
 """Qualcomm EDL 9008 (Sahara + Firehose) backend over the ``edl`` CLI.
 
+!!! UNTESTED AGAINST HARDWARE. IT HAS NEVER RUN AGAINST a real EDL 9008 device. !!!
+Validate on a non-critical device first, read-only operations (``read_info``,
+backup) before any write or erase. Writing stays disabled unless ``allow_write``
+is set.
+
 Supports:
 * Sahara device identification (HWID / MSM_ID, PK_HASH, Serial, SoC name);
 * Automatic Firehose programmer matching by (HWID, PK_HASH) from
@@ -151,6 +156,24 @@ def parse_edl_gpt(stdout: str) -> tuple[dict[str, tuple[int, int]], dict[str, in
     return partitions, luns
 
 
+def _parse_start_sector(raw: str) -> int:
+    """Start sector as an int, or ``-1`` when it cannot be resolved here.
+
+    Qualcomm ``rawprogram*.xml`` writes decimals with a trailing dot ("262144.")
+    and sometimes disk-relative formulas ("NUM_DISK_SECTORS-33."). Those formulas
+    need the device's disk size and cannot be evaluated at parse time, so this
+    returns ``-1`` (a value a raw-sector writer must reject) rather than silently
+    falling back to ``0`` -- sector 0 is the primary GPT, so a wrong ``0`` here
+    would overwrite the partition table. Decimal and ``0x`` hex parse normally.
+    """
+    token = raw.strip().rstrip(".").strip()
+    try:
+        value = int(token, 0)
+    except ValueError:
+        return -1
+    return value if value >= 0 else -1
+
+
 def parse_rawprogram_xml(xml_text: str) -> list[RawProgramItem]:
     """Parse a Qualcomm ``rawprogram*.xml`` file into downloadable partition entries."""
     try:
@@ -170,8 +193,7 @@ def parse_rawprogram_xml(xml_text: str) -> list[RawProgramItem]:
         try:
             sector_size = int(elem.attrib.get("SECTOR_SIZE_IN_BYTES") or "512", 0)
             num_sectors = int(elem.attrib.get("num_partition_sectors") or "0", 0)
-            raw_start = (elem.attrib.get("start_sector") or "0").strip()
-            start_sector = int(raw_start, 0) if raw_start.isdigit() or raw_start.startswith("0x") else 0
+            start_sector = _parse_start_sector(elem.attrib.get("start_sector") or "0")
             lun = int(elem.attrib.get("physical_partition_number") or "0", 0)
         except ValueError:
             continue
