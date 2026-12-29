@@ -734,6 +734,18 @@ def test_every_section_offers_only_its_own_operations(tools_window):
     assert offered["mtk"] == {tr("wait_mtk")} and offered["spd"] == set()
 
 
+def test_no_section_has_a_gap_above_its_buttons(qapp, tools_window):
+    w, page, _engines = tools_window
+    w.show()
+    for section in ("adb", "fastboot", "mtk"):
+        w.open_section(section)
+        qapp.processEvents()
+        first = next(b for b in page._tools if b.isVisible())
+        assert first.y() <= 2, section
+        assert page.height() <= page.sizeHint().height() + 2, section
+    w.close()
+
+
 def test_connecting_a_phone_opens_its_section(tools_window):
     w, _page, _engines = tools_window
     w.chips["mtk"].click()

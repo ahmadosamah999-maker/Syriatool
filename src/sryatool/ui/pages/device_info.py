@@ -81,8 +81,7 @@ class DeviceInfoPage(QWidget):
         self._section = "adb"
         self._tools = (self.read_button, self.mtp_button, self.battery_button,
                        self.wait_button, self.reboot_button, self.recovery_button)
-        for number, button in enumerate(self._tools):
-            grid.addWidget(button, number // 2, number % 2)
+        self._grid = grid
 
         layout = QVBoxLayout(self)
         layout.addLayout(grid)
@@ -162,15 +161,21 @@ class DeviceInfoPage(QWidget):
         """Offer only what works for a phone in this state."""
         self._section = section
         shown = {
-            "adb": (self.read_button, self.mtp_button, self.battery_button,
-                    self.reboot_button, self.recovery_button),
+            "adb": (self.read_button, self.mtp_button, self.reboot_button,
+                    self.recovery_button, self.battery_button),
             "fastboot": (self.reboot_button, self.recovery_button),
             "mtk": (self.wait_button,)}.get(section, ())
         for button in self._tools:
+            self._grid.removeWidget(button)
             button.setVisible(button in shown)
+        for number, button in enumerate(shown):  # a hidden row would leave a gap
+            alone = number == len(shown) - 1 and number % 2 == 0
+            self._grid.addWidget(button, number // 2, number % 2, 1, 2 if alone else 1)
         for button in (self.copy_button, self.save_button):
             button.setVisible(section in ("adb", "mtk"))
         self.setVisible(bool(shown))
+        self.layout().activate()
+        self.updateGeometry()
 
     def _toggle_wait(self) -> None:
         if self.waiting:
