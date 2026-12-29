@@ -54,7 +54,7 @@ QLabel, QCheckBox {{ background: transparent; }}
     margin: 0 8px; }}
 #Device {{ background: #ffffff; border: 1px solid {_FIELD_LINE}; border-radius: 5px;
     padding: 6px; font-weight: 600; }}
-#DeviceBox {{ padding: 6px 8px; font-weight: 600; }}
+#DeviceBox {{ padding: 6px 6px; font-size: 13px; font-weight: 600; }}
 #DeviceBox:disabled {{ background: #e3e9f3; color: {_MUTED}; font-weight: 400; }}
 #WorkIdle {{ background: transparent; }}
 #ConnectTitle {{ font-size: 23px; font-weight: 600; color: #0b7a16; }}

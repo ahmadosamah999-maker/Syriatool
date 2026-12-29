@@ -767,6 +767,9 @@ def test_scan_adb_lists_the_phone_in_its_box_and_chooses_it(qapp, fake_monitor, 
     run_until(lambda: box.count() == 1)
     assert box.currentText() == "SM-A125F[a12nnxx]:RZ8X" and adb.chosen == "RZ8X"
     assert adb.reads == 0  # reading is another button
+    w.show()
+    qapp.processEvents()
+    assert box.fontMetrics().horizontalAdvance(box.currentText()) < box.width() - 40
     assert "RZ8X" not in w.page("logs").view.toPlainText()
 
 

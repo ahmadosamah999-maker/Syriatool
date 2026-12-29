@@ -64,8 +64,10 @@ class WorkView(QStackedWidget):
             name, colon, value = line.partition(": ")
             if colon and value and len(name) < 32:
                 self.view.appendHtml(
-                    f'<span style="color:#5b6c88">{escape(name)}:</span> '
-                    f'<b style="color:#0660bf">{escape(value)}</b>')
+                    # The mark after the colon keeps 2024-05-01 and 84% in order.
+                    f'<p dir="ltr" style="margin:0"><span style="color:#5b6c88">'
+                    f'{escape(name)}:\u200e</span> '
+                    f'<b style="color:#0660bf">{escape(value)}</b></p>')
             elif line.endswith("]") and not colon:  # the title of a read
                 self.view.appendHtml(
                     f'<b style="color:#0a4ba0; font-size:17px">{escape(line)}</b>')
