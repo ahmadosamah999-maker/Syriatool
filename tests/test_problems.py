@@ -25,6 +25,7 @@ PS = "Command '['powershell', '-NoProfile', '-Command', '\\n$ErrorAction = 1']' 
     ("boot: missing image file boot.img", "E424"),
     ("Expecting ',' delimiter: line 7 column 3 (char 90)", "E504"),
     (PS, "E106"),
+    ("mtk gpt exited with 1\\nInit EXT RAM failed. bootloader file does not match (431)", "E415"),
     ("anything else", "E999"),
 ])
 def test_a_failure_becomes_a_code_and_what_to_do(raw, code):

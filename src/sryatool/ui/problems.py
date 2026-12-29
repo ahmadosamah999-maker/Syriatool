@@ -18,6 +18,7 @@ _RULES = [(re.compile(pattern, re.IGNORECASE), key) for pattern, key in (
     (r"WinError 2\b|No such file or directory", "err_tool_missing"),
     (r"WinError (?:5|32)\b|Permission denied|Access is denied", "err_access"),
     (r"DAA_SIG_VERIFY|SLA_\w*(?:FAIL|ERROR)", "err_mtk_protected"),
+    (r"bootloader file does not match|Init EXT RAM failed|\(431\)", "err_da_mismatch"),
     (r"no backend available", "err_mtk_usb"),
     (r"^mtk \w+ did not finish", "err_mtk_wait"),
     (r"^mtk \w+ exited with", "err_mtk_lost"),
