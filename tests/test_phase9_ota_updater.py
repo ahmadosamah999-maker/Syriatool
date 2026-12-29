@@ -41,11 +41,11 @@ def test_repo_ota_manifest_matches_actual_models_db_and_spd_profiles() -> None:
     assert manifest.schema_version == 1
     assert manifest.models_db is not None and manifest.spd_profiles is not None
 
-    models_bytes = (ROOT / "config" / "models_db.json").read_bytes()
+    models_bytes = (ROOT / "config" / "models_db.json").read_bytes().replace(b"\r\n", b"\n")
     assert manifest.models_db.sha256 == sha256_bytes(models_bytes)
     assert manifest.models_db.size == len(models_bytes)
 
-    spd_bytes = (ROOT / "loaders" / "spd_profiles.json").read_bytes()
+    spd_bytes = (ROOT / "loaders" / "spd_profiles.json").read_bytes().replace(b"\r\n", b"\n")
     assert manifest.spd_profiles.sha256 == sha256_bytes(spd_bytes)
     assert manifest.spd_profiles.size == len(spd_bytes)
 

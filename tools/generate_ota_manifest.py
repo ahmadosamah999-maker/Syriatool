@@ -18,7 +18,7 @@ DEFAULT_BASE_RAW_URL = (
 
 
 def _file_meta(path: Path, raw_url: str, version: str) -> dict:
-    data = path.read_bytes()
+    data = path.read_bytes().replace(b"\r\n", b"\n")
     return {
         "version": version,
         "url": raw_url,
