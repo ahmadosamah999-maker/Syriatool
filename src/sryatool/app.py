@@ -48,6 +48,7 @@ BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
 
 
 PROFILES_PATH = os.path.join(BUNDLE_DIR, "config", "maintenance_profiles.json")
+MODELS_DB_PATH = os.path.join(BUNDLE_DIR, "config", "models_db.json")
 
 
 def _tool_path(name: str) -> str:
@@ -235,6 +236,7 @@ def main() -> int:
         make_report=lambda: support_report(session_log.tail(), _setup_facts(engines, settings)),
         settings=settings, on_settings=apply_settings, devices=devices)
     window.page("system_maintenance").load(PROFILES_PATH)
+    window.page("models").load(MODELS_DB_PATH, BUNDLE_DIR)
     window.page("settings").loaders_dir = LOADERS_DIR
     window.page("settings").drivers_dir = DRIVERS_DIR
     window.page("settings").load_spd_presets(LOADERS_DIR, BUNDLE_DIR)

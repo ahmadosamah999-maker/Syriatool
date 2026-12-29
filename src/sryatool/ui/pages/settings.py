@@ -265,6 +265,26 @@ class SettingsPage(QWidget):
         self.spd_preset.setCurrentIndex(0)
         self.spd_preset.blockSignals(False)
 
+    def apply_spd_model_config(self, chip: str, fdl1_addr: str, fdl2_addr: str) -> None:
+        """Auto-apply SPD FDL load addresses and local FDL binaries for a chosen model."""
+        updates: dict[str, str] = {
+            "spd_fdl1_addr": fdl1_addr,
+            "spd_fdl2_addr": fdl2_addr,
+        }
+        self.fdl1_addr.blockSignals(True)
+        self.fdl1_addr.setText(fdl1_addr)
+        self.fdl1_addr.blockSignals(False)
+        self.fdl2_addr.blockSignals(True)
+        self.fdl2_addr.setText(fdl2_addr)
+        self.fdl2_addr.blockSignals(False)
+        f1, f2 = find_local_spd_fdls(self.loaders_dir, chip)
+        if f1 and f2:
+            self.fdl1._show(f1)
+            self.fdl2._show(f2)
+            updates["spd_fdl1_file"] = f1
+            updates["spd_fdl2_file"] = f2
+        self.change(**updates)
+
     def _on_spd_preset_changed(self, _index: int) -> None:
         preset = self.spd_preset.currentData()
         if not isinstance(preset, dict):

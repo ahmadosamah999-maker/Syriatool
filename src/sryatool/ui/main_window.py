@@ -25,6 +25,7 @@ from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
 from sryatool.ui.pages.logs import LogsPage
+from sryatool.ui.pages.models import ModelsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
 from sryatool.ui.pages.settings import SettingsPage
 from sryatool.ui.pages.system_maintenance import SystemMaintenancePage
@@ -42,6 +43,7 @@ from sryatool.ui.strings import is_rtl, tr
 
 _TABS = {
     "device_info": DeviceInfoPage,
+    "models": ModelsPage,
     "backup": BackupPage,
     "mtk_flash": MtkFlashPage,
     "system_maintenance": SystemMaintenancePage,
@@ -228,6 +230,11 @@ class MainWindow(QMainWindow):
         tools.ask.connect(self.console.ask)
         tools.advanced.connect(self.connection.progress.setValue)
         tools.run_profile.connect(self._run_quick_profile)
+        models_page = self.page("models")
+        models_page.model_selected.connect(self._apply_model_profile)
+        models_page.run_profile.connect(self._run_quick_profile)
+        models_page.open_page.connect(self.goto)
+        models_page.read_device.connect(self._read_device_for_platform)
         for name in ("backup", "system_maintenance", "mtk_flash"):
             self.page(name).progress.valueChanged.connect(self.connection.progress.setValue)
         self.console.clear_button.clicked.connect(self._clear)
@@ -266,6 +273,7 @@ class MainWindow(QMainWindow):
             self.connection.progress.setValue(0)
         self.connection.cancel_button.setEnabled(busy)
         self.connection.adb_button.setEnabled(not busy)
+        self.page("models").set_device_busy(busy)
         self._show_ready()
 
     def _show_ready(self) -> None:
@@ -291,6 +299,10 @@ class MainWindow(QMainWindow):
                 set_model(info.model)
         elif info.mode in MTK_MODES:
             self.page("mtk_flash").set_chip(info.extra.get("hwcode"))
+        report = self.page("models").update_live_security(info)
+        lang = "ar" if is_rtl() else "en"
+        kind = "OK" if report.level == "safe" else "WARN"
+        self.console.say(report.summary(lang), kind)
 
     def handle_event(self, event) -> None:
         """Pass a monitor event to every page that follows the device."""
@@ -349,17 +361,43 @@ class MainWindow(QMainWindow):
         self.goto("system_maintenance")
         self.page("system_maintenance").start_by_id(profile_id)
 
+    def _apply_model_profile(self, model) -> None:
+        """Configure platform tab, MTK model hint and SPD FDL addresses for ``model``."""
+        if model.brand in self.brands:
+            self.brands[model.brand].setChecked(True)
+        self.choose_chip(model.platform)
+        if model.platform == "mtk":
+            set_model = getattr(self.engines.mtk, "set_model", None)
+            if set_model is not None:
+                set_model(model.model)
+        elif model.platform == "spd":
+            a1 = model.loader.get("fdl1_addr", "0x5000")
+            a2 = model.loader.get("fdl2_addr", "0x9efffe00")
+            self.page("settings").apply_spd_model_config(model.soc, a1, a2)
+
+    def _read_device_for_platform(self, platform: str) -> None:
+        tools = self.page("device_info")
+        if platform == "mtk":
+            tools._toggle_wait()
+        elif platform == "spd":
+            tools._toggle_wait_spd()
+        else:
+            tools.read()
+
     def refresh_write_state(self) -> None:
         """Update tabs and controls after enabling or locking write operations."""
         chip = "mtk" if self.chips["mtk"].isChecked() else "spd"
         self.choose_chip(chip)
         self.page("device_info")._update_buttons()
+        self.page("models")._update_op_states()
         self.page("mtk_flash")._reset_banner()
         self.page("mtk_flash")._update_controls()
         self.page("system_maintenance").refresh_locks()
 
     def choose_brand(self, brand: str) -> None:
-        self.brands[brand].setChecked(True)
+        if brand in self.brands:
+            self.brands[brand].setChecked(True)
+        self.page("models").filter_brand(brand)
 
     def choose_chip(self, chip: str) -> None:
         """Offer only what works for this chip and in this build."""

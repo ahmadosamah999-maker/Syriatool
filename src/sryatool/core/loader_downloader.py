@@ -38,7 +38,7 @@ class DownloadResult:
 def _default_fetch(url: str, timeout: float) -> bytes:
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "SryaTool/0.2.3"},
+        headers={"User-Agent": "SryaTool/0.3.0"},
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         data = response.read(_MAX_ZIP_BYTES + 1)

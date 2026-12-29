@@ -32,6 +32,7 @@ import zlib
 from dataclasses import dataclass
 
 from sryatool.core.chips import platforms_of
+from sryatool.core.security_inspector import parse_mtk_security_flags
 from sryatool.core.sparse_image import (
     SparseImageError,
     is_sparse_file,
@@ -183,6 +184,9 @@ class MtkBackend:
         files = _FILES.search(log)
         if files:
             info["loader_files"] = files.group(1).strip()
+        sec_flags = parse_mtk_security_flags(log)
+        if sec_flags:
+            info["security_flags"] = sec_flags
         return info
 
     def _session_state(self) -> dict:
