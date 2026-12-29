@@ -288,6 +288,24 @@ def is_nv_identity(name: str, platform: str = "mtk") -> bool:
     return any(tok in base for tok in tokens)
 
 
+_NV_TOKENS = {
+    "mtk": ("nvram", "nvdata", "protect", "nvcfg", "proinfo", "seccfg"),
+    "spd": ("fixnv", "runtimenv", "prodnv"),
+    "qcom": ("modemst", "fsg", "fsc", "persist", "efs"),
+}
+
+
+def is_nv_identity(name: str, platform: str = "mtk") -> bool:
+    """True for critical network/IMEI/calibration partitions worth one-click safety backup."""
+    base = name.strip().lower()
+    for suffix in ("_a", "_b", "_c"):
+        if base.endswith(suffix):
+            base = base[:-2]
+            break
+    tokens = _NV_TOKENS.get(platform, _NV_TOKENS["mtk"])
+    return any(tok in base for tok in tokens)
+
+
 def size_text(size: int) -> str:
     if size >= 1024 ** 3:
         return f"{size / 1024 ** 3:.1f} GB"

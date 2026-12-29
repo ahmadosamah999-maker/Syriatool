@@ -261,7 +261,8 @@ class MtkBackend:
 
         if not is_mtk_command_allowed(tuple(args)):
             raise MtkError("MTK command not allowed: " + " ".join(args))
-        self._require_writing()
+        if tuple(args) != ("reset",):
+            self._require_writing()
         with self._cancellable():
             return self._mtk(args, INFO_TIMEOUT)
 

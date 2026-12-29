@@ -42,7 +42,7 @@ DEFAULT_OTA_MANIFEST_URL = (
 # Once set, every manifest must carry a valid Ed25519 signature.
 OTA_PUBLIC_KEY_HEX = ""
 
-_USER_AGENT = "SryaTool/0.4.2"
+_USER_AGENT = "SryaTool/0.4.3"
 _MAX_MANIFEST_BYTES = 1 * 1024 * 1024
 _MAX_JSON_BYTES = 5 * 1024 * 1024
 _MAX_LOADER_BYTES = 64 * 1024 * 1024

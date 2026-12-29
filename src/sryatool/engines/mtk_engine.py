@@ -27,6 +27,7 @@ QCOM_SAFE_WIPE_PARTITIONS = ("cache", "userdata", "metadata", "frp", "config", "
 MTK_ALLOWED_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("da", "seccfg", "unlock"),
     ("da", "seccfg", "lock"),
+    ("reset",),
 )
 
 
@@ -154,6 +155,36 @@ class MtkEngine:
         set_model = getattr(self._backend, "set_model", None)
         if set_model is not None:
             set_model(model)
+
+    def set_transport(self, transport: str) -> None:
+        """Switch MTK transport mode (auto / serial / usb) for BROM vs Preloader sections."""
+        setter = getattr(self._backend, "set_transport", None)
+        if setter is not None:
+            setter(transport)
+
+    def reboot_normal(self, on_line: Callable[[str], None] = lambda _s: None):
+        """Exit BROM/Preloader/DA and reboot the phone into normal Android OS."""
+        from sryatool.engines.service_tools import ServiceToolResult
+        run_cmd = getattr(self._backend, "run_service_command", None)
+        if run_cmd is None:
+            msg = "محرك MTK لا يدعم أمر إعادة التشغيل."
+            on_line(msg)
+            return ServiceToolResult(False, msg)
+        try:
+            on_line("جارٍ إرسال أمر الخروج وإعادة التشغيل (mtk reset)…")
+            out = run_cmd(["reset"])
+            for line in (out or "").splitlines():
+                if line.strip():
+                    on_line(line.rstrip())
+            msg = "✔ تم إرسال أمر إعادة التشغيل العادي بنجاح."
+            on_line(msg)
+            return ServiceToolResult(True, msg)
+        except ReadCancelled:
+            return ServiceToolResult(False, tr("status_cancelled"))
+        except Exception as exc:
+            msg = f"✖ فشل إعادة التشغيل: {_describe(exc)}"
+            on_line(msg)
+            return ServiceToolResult(False, msg)
 
     def list_partitions(self) -> list[Partition]:
         """The phone's own partitions, to pass to ``backup``; raises on failure.

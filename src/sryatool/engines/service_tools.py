@@ -31,12 +31,30 @@ SAMSUNG_TESTMODE_AT_COMMANDS: tuple[str, ...] = (
     "AT+DEBUGLVC=0,5",
 )
 
-# MediaTek / Infinix / Tecno Meta Mode AT sequence to enable ADB debugging
+# MediaTek / Infinix / Tecno / Itel Meta Mode AT sequences
+MTK_META_INFO_COMMANDS: tuple[str, ...] = (
+    "AT",
+    "AT+CGMI",
+    "AT+CGMM",
+    "AT+CGMR",
+    "AT+DEVCONINFO",
+)
 MTK_META_ADB_COMMANDS: tuple[str, ...] = (
     "AT",
     "AT+EADB=1",
     "AT+EMETACFG=1",
     "AT+ESUO=4",
+    "AT+EMETA=1",
+)
+MTK_META_FACTORY_RESET_COMMANDS: tuple[str, ...] = (
+    "AT",
+    "AT+EMETAFACTORY=1",
+    "AT+EFACTORY=1",
+)
+MTK_META_REBOOT_COMMANDS: tuple[str, ...] = (
+    "AT",
+    "AT+CFUN=1,1",
+    "AT+EMETAREBOOT=1",
 )
 
 _SAMSUNG_VIDS = frozenset({0x04E8})
@@ -214,6 +232,105 @@ def mtk_meta_enable_adb(
     )
     emit(ok_msg)
     return ServiceToolResult(True, ok_msg, lines, port=target_port)
+
+
+def _run_mtk_meta_sequence(
+    commands: tuple[str, ...],
+    success_msg: str,
+    on_line: Callable[[str], None] = lambda _s: None,
+    port: str | None = None,
+    list_ports_fn: Callable | None = None,
+    open_serial_fn: Callable | None = None,
+    wait_s: float = 0.25,
+) -> ServiceToolResult:
+    lines: list[str] = []
+
+    def emit(msg: str) -> None:
+        lines.append(msg)
+        on_line(msg)
+
+    try:
+        target_port = port or find_mtk_meta_port(list_ports_fn)
+    except Exception as exc:
+        err = f"تعذّر فحص منافذ MediaTek Meta: {exc}"
+        emit(err)
+        return ServiceToolResult(False, err, lines)
+
+    if not target_port:
+        err = (
+            "لم يُعثر على منفذ MediaTek / Infinix / Tecno Meta VCOM. "
+            "أدخل الهاتف في وضع Meta Mode وتأكد من تعريف MediaTek USB VCOM."
+        )
+        emit(err)
+        return ServiceToolResult(False, err, lines)
+
+    emit(f"تم اكتشاف منفذ Meta Mode: {target_port}")
+    opener = open_serial_fn or _open_serial
+    responded = False
+    try:
+        with opener(target_port, 115200, 2.0) as ser:
+            for cmd in commands:
+                resp = _send_at(ser, cmd, wait_s=wait_s)
+                if resp:
+                    responded = True
+                emit(f">>> {cmd}  |  <<< {resp or '(no reply)'}")
+    except Exception as exc:
+        err = f"فشل الاتصال بمنفذ {target_port}: {exc}"
+        emit(err)
+        return ServiceToolResult(False, err, lines, port=target_port)
+
+    if not responded:
+        err = f"المنفذ {target_port} لم يستجب لأوامر Meta AT. أعد إدخال الهاتف في وضع Meta Mode."
+        emit(err)
+        return ServiceToolResult(False, err, lines, port=target_port)
+
+    emit(success_msg)
+    return ServiceToolResult(True, success_msg, lines, port=target_port)
+
+
+def mtk_meta_read_info(
+    on_line: Callable[[str], None] = lambda _s: None,
+    port: str | None = None,
+    list_ports_fn: Callable | None = None,
+    open_serial_fn: Callable | None = None,
+    wait_s: float = 0.25,
+) -> ServiceToolResult:
+    """Read device model and firmware version over MediaTek Meta VCOM AT."""
+    return _run_mtk_meta_sequence(
+        MTK_META_INFO_COMMANDS,
+        "✔ تمت قراءة معلومات الجهاز في وضع Meta Mode بنجاح.",
+        on_line, port, list_ports_fn, open_serial_fn, wait_s,
+    )
+
+
+def mtk_meta_factory_reset(
+    on_line: Callable[[str], None] = lambda _s: None,
+    port: str | None = None,
+    list_ports_fn: Callable | None = None,
+    open_serial_fn: Callable | None = None,
+    wait_s: float = 0.25,
+) -> ServiceToolResult:
+    """Perform factory reset over MediaTek / Infinix / Tecno / Itel Meta Mode."""
+    return _run_mtk_meta_sequence(
+        MTK_META_FACTORY_RESET_COMMANDS,
+        "✔ تم إرسال أمر ضبط المصنع (Factory Reset) في وضع Meta Mode بنجاح.",
+        on_line, port, list_ports_fn, open_serial_fn, wait_s,
+    )
+
+
+def mtk_meta_reboot_normal(
+    on_line: Callable[[str], None] = lambda _s: None,
+    port: str | None = None,
+    list_ports_fn: Callable | None = None,
+    open_serial_fn: Callable | None = None,
+    wait_s: float = 0.25,
+) -> ServiceToolResult:
+    """Exit Meta Mode and reboot the phone into normal Android OS."""
+    return _run_mtk_meta_sequence(
+        MTK_META_REBOOT_COMMANDS,
+        "✔ تم الخروج من وضع Meta Mode وإعادة تشغيل الهاتف بنجاح.",
+        on_line, port, list_ports_fn, open_serial_fn, wait_s,
+    )
 
 
 def build_mtp_open_session_packet(session_id: int = 1, tx_id: int = 0) -> bytes:

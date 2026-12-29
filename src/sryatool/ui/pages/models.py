@@ -291,7 +291,11 @@ class ModelsPage(QWidget):
         if profile.platform == "mtk":
             da_mode = profile.loader.get("da_mode", "v5").upper()
             pre = profile.loader.get("preloader_hint") or "—"
-            self.loader_label.setText(f"DA: {da_mode}  |  Preloader: {pre}")
+            sec_mode = (
+                "BROM Mode" if profile.security.brom_status == "open"
+                else "Preloader / DA V6"
+            )
+            self.loader_label.setText(f"Mode: {sec_mode}  |  DA: {da_mode}  |  Preloader: {pre}")
         elif profile.platform == "qcom":
             fh = profile.loader.get("firehose_hint") or "Auto (HWID / PK_HASH)"
             mem = profile.loader.get("memory", "auto").upper()

@@ -40,6 +40,7 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"shell am start -c android\.intent\.category\.HOME -a android\.intent\.action\.MAIN",
     r"shell am start -a android\.intent\.action\.VIEW -d https://www\.(youtube|google)\.com",
     r"shell am start -a android\.settings\.SETTINGS",
+    r"shell am start -a android\.settings\.SETTINGS",
 ))
 
 
@@ -54,6 +55,9 @@ class AdbTask:
 READ_BATTERY = ("shell", "dumpsys", "battery")
 REBOOT_SYSTEM = ("reboot",)  # fastboot accepts both reboots too
 REBOOT_RECOVERY = ("reboot", "recovery")
+REBOOT_EDL = ("reboot", "edl")
+REBOOT_DOWNLOAD = ("reboot", "download")
+OPEN_SETTINGS = ("shell", "am", "start", "-a", "android.settings.SETTINGS")
 REBOOT_EDL = ("reboot", "edl")
 REBOOT_DOWNLOAD = ("reboot", "download")
 OPEN_SETTINGS = ("shell", "am", "start", "-a", "android.settings.SETTINGS")
