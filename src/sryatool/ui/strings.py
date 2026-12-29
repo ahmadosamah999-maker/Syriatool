@@ -184,8 +184,18 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "extract_pac_failed": ("تعذّر استخراج FDL من ملف .pac", "Failed to extract FDL from .pac"),
     "extract_pac_missing": ("لم يُعثر على FDL1/FDL2 داخل ملف .pac", "No FDL1/FDL2 found inside the .pac file"),
     "write_mode": ("عمليات الكتابة والصيانة", "Write & Service Operations"),
-    "enable_write": ("تفعيل التفليش وعمليات FRP والمسح (أزل التحديد لوضع القراءة فقط)",
-                     "Enable flashing, FRP reset and erase operations (uncheck for read-only mode)"),
+    "enable_write": ("تفعيل التفليش وعمليات FRP والمسح (وضع القراءة فقط افتراضيًا)",
+                     "Enable flashing, FRP reset and erase operations (read-only by default)"),
+    "enable_write_confirm_title": ("تفعيل وضع الكتابة والتفليش", "Enable Write & Flash Mode"),
+    "enable_write_confirm_text": (
+        "تنبيه أمان: سيؤدي هذا إلى فتح عمليات التفليش ومسح الأقسام وFRP على الهاتف المتصل.\n"
+        "تأكد من أخذ نسخة احتياطية كاملة للأقسام الحساسة قبل أي كتابة. الأقسام المحمية (preloader/nvram/fixnv) تبقى مقفلة دائمًا.\n\n"
+        "هل تريد تفعيل وضع الكتابة الآن؟",
+        "Security warning: this enables flashing, partition erase, and FRP operations on connected devices.\n"
+        "Always back up critical partitions first. Identity/boot partitions (preloader/nvram/fixnv) remain strictly protected.\n\n"
+        "Enable write mode now?",
+    ),
+    "enable_write_confirm_action": ("تفعيل الكتابة", "Enable Writing"),
     "write_mode_hint": ("الأقسام الحساسة (preloader و nvram و proinfo) تبقى محمية دائمًا ولا تُمسح أبدًا.",
                         "Identity and boot partitions (preloader, nvram, proinfo) always stay strictly protected."),
     "command_confirm_title": ("تأكيد تنفيذ العملية", "Confirm Operation"),

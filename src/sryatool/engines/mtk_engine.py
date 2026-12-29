@@ -158,7 +158,7 @@ class MtkEngine:
 
     @property
     def writing_enabled(self) -> bool:
-        return getattr(self._backend, "writing_enabled", True)
+        return bool(getattr(self._backend, "writing_enabled", False))
 
     def plan_flash(self, partitions: list[Partition],
                    selected_names: list[str]) -> list[Partition]:

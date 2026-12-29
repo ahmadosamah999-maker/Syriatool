@@ -252,7 +252,7 @@ def why_locked(engine) -> str:
     """Why this phone engine can't write, for the pages that do; "" if it can."""
     if engine is None:
         return tr("flash_no_engine")
-    return "" if getattr(engine, "writing_enabled", True) else tr("writing_locked")
+    return "" if getattr(engine, "writing_enabled", False) else tr("writing_locked")
 
 
 def is_selectable(partition: Partition) -> bool:

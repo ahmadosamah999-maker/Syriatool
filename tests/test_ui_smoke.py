@@ -156,6 +156,8 @@ def test_flash_worker_delivers_result_off_the_ui_thread(qapp):
 class WaitingMtk:
     """Like mtk with no phone yet: read_info blocks until told to go on."""
 
+    writing_enabled = True
+
     def __init__(self):
         self.go = threading.Event()
         self.cancelled = False
@@ -932,7 +934,7 @@ def test_phase4_pro_ui_controls_and_spd_tab_wiring(qapp, fake_monitor, logbus):
     assert not w._tabs["backup"].isHidden()
     assert tools.spd_info_button.isEnabled() and tools.spd_frp_button.isEnabled()
     settings_page = w.page("settings")
-    assert settings_page.enable_write.isChecked()
+    assert not settings_page.enable_write.isChecked()
     assert settings_page.fdl1_addr.text() == "0x5000"
     assert settings_page.install_drivers_button.isEnabled()
     assert settings_page.download_loaders_button.isEnabled()

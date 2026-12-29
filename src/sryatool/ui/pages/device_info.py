@@ -225,7 +225,7 @@ class DeviceInfoPage(QWidget):
             button.setEnabled(idle)
         self.mtp_button.setEnabled(idle and getattr(self.engines, "mtp", None) is not None)
         mtk_ok = idle and self.engines.mtk is not None
-        mtk_write = mtk_ok and getattr(self.engines.mtk, "writing_enabled", True)
+        mtk_write = mtk_ok and getattr(self.engines.mtk, "writing_enabled", False)
         self.wait_button.setEnabled(self.waiting or mtk_ok)
         self.wait_button.setText(tr("cancel" if self.waiting else "wait_mtk"))
         self.mtk_frp_button.setEnabled(mtk_write)

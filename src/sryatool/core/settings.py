@@ -14,7 +14,7 @@ class Settings:
     da_file: str = ""  # the technician's own DA and preloader; none are shipped
     preloader_file: str = ""
     auto_connect: bool = False  # read a phone as soon as it is plugged in
-    enable_write: bool = True  # allow flashing, FRP reset and wipe operations
+    enable_write: bool = False  # read-only by default until explicitly enabled
     spd_fdl1_file: str = ""  # Unisoc/SPD FDL1 binary
     spd_fdl1_addr: str = "0x5000"
     spd_fdl2_file: str = ""  # Unisoc/SPD FDL2 binary

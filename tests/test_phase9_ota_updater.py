@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from sryatool.core.models_db import load_models_db
+from sryatool.core.ed25519_pure import generate_keypair
 from sryatool.core.ota_updater import (
     DEFAULT_OTA_MANIFEST_URL,
     OtaError,
@@ -21,6 +22,7 @@ from sryatool.core.ota_updater import (
     resolve_models_db_path,
     run_ota_update,
     sha256_bytes,
+    sign_manifest_dict,
 )
 
 ROOT = Path(__file__).parents[1]
@@ -112,7 +114,9 @@ def test_ota_updater_downloads_verifies_sha256_and_skips_when_up_to_date(tmp_pat
             },
         ],
     }
-    manifest_bytes = json.dumps(manifest_obj).encode("utf-8")
+    seed, pub = generate_keypair()
+    signed_manifest = sign_manifest_dict(manifest_obj, seed.hex())
+    manifest_bytes = json.dumps(signed_manifest).encode("utf-8")
 
     blobs = {
         "https://cdn.example.com/ota_manifest.json": manifest_bytes,
@@ -131,11 +135,13 @@ def test_ota_updater_downloads_verifies_sha256_and_skips_when_up_to_date(tmp_pat
     cfg_dir = tmp_path / "user_config"
     ldr_dir = tmp_path / "user_loaders"
 
-    # First run: downloads and verifies everything
+    # First run: downloads and verifies everything (Ed25519 + SHA-256)
     res1 = run_ota_update(
         str(cfg_dir), str(ldr_dir),
         manifest_url="https://cdn.example.com/ota_manifest.json",
         fetch=fake_fetch,
+        include_loaders=True,
+        public_key_hex=pub.hex(),
     )
     assert res1.ok, res1.error
     assert res1.models_updated is True
@@ -153,6 +159,8 @@ def test_ota_updater_downloads_verifies_sha256_and_skips_when_up_to_date(tmp_pat
         str(cfg_dir), str(ldr_dir),
         manifest_url="https://cdn.example.com/ota_manifest.json",
         fetch=fake_fetch,
+        include_loaders=True,
+        public_key_hex=pub.hex(),
     )
     assert res2.ok and res2.already_up_to_date is True
     assert res2.loaders_skipped == 3
@@ -218,9 +226,10 @@ def test_ota_updater_rejects_http_urls_path_traversal_and_pandora_fdl(tmp_path: 
     with pytest.raises(OtaError, match="unsafe filename"):
         parse_ota_manifest(bad_traversal)
 
-    # 3. Encrypted Pandora PND_SPRD archive refused even with valid SHA-256
+    # 3. Encrypted Pandora PND_SPRD archive refused even with valid Ed25519 + SHA-256
+    seed, pub = generate_keypair()
     pandora = b"HEADER" + b"PND_SPRD" + b"\x00" * 512
-    manifest = {
+    manifest = sign_manifest_dict({
         "schema_version": 1,
         "loaders": [{
             "id": "bad_fdl",
@@ -231,7 +240,7 @@ def test_ota_updater_rejects_http_urls_path_traversal_and_pandora_fdl(tmp_path: 
             "sha256": sha256_bytes(pandora),
             "size": len(pandora),
         }],
-    }
+    }, seed.hex())
     blobs = {
         "https://cdn.example.com/ota.json": json.dumps(manifest).encode("utf-8"),
         "https://cdn.example.com/fdl1.bin": pandora,
@@ -240,6 +249,8 @@ def test_ota_updater_rejects_http_urls_path_traversal_and_pandora_fdl(tmp_path: 
         str(tmp_path / "c2"), str(tmp_path / "l2"),
         manifest_url="https://cdn.example.com/ota.json",
         fetch=lambda u, t, m: blobs[u],
+        include_loaders=True,
+        public_key_hex=pub.hex(),
     )
     assert not res_pnd.ok and "Pandora" in (res_pnd.error or "")
 

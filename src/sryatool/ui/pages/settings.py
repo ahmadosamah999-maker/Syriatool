@@ -36,6 +36,7 @@ from sryatool.core.pac_extractor import (
     parse_pac_header,
 )
 from sryatool.core.settings import Settings
+from sryatool.ui.confirm import confirm
 from sryatool.ui.present import import_summary
 from sryatool.ui.strings import is_rtl, tr
 from sryatool.ui.workers import start_in_thread
@@ -294,7 +295,7 @@ class SettingsPage(QWidget):
             lambda: self.change(spd_fdl2_addr=self.fdl2_addr.text().strip() or "0x9efffe00"))
         self.ota_url.editingFinished.connect(
             lambda: self.change(ota_manifest_url=self.ota_url.text().strip()))
-        self.enable_write.toggled.connect(lambda on: self.change(enable_write=on))
+        self.enable_write.toggled.connect(self._on_enable_write_toggled)
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
 
@@ -405,6 +406,19 @@ class SettingsPage(QWidget):
         self.spd_pac_result.show()
         self.logbus.log(text)
         return True
+
+    def _on_enable_write_toggled(self, on: bool) -> None:
+        if on and not confirm(
+            self,
+            tr("enable_write_confirm_title"),
+            tr("enable_write_confirm_text"),
+            tr("enable_write_confirm_action"),
+        ):
+            self.enable_write.blockSignals(True)
+            self.enable_write.setChecked(False)
+            self.enable_write.blockSignals(False)
+            return
+        self.change(enable_write=on)
 
     def _install_drivers(self) -> None:
         result = install_inf_drivers(self.drivers_dir)

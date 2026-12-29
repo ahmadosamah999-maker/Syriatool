@@ -58,9 +58,15 @@ def run_backup(engine, partitions: list[Partition], selected_names: list[str],
     finished: set[str] = set()
 
     def overall(name: str, pct: int) -> None:
-        done = sum(sizes[n] for n in finished if n != name)
-        on_progress(name, int(100 * (done + sizes[name] * pct / 100) / total))
-        if pct >= 100:
+        clamped = max(0, min(100, pct))
+        if total <= 0:
+            done_count = len(finished - {name})
+            count = max(1, len(sizes))
+            on_progress(name, int(100 * (done_count + clamped / 100) / count))
+        else:
+            done = sum(sizes[n] for n in finished if n != name)
+            on_progress(name, int(100 * (done + sizes.get(name, 0) * clamped / 100) / total))
+        if clamped >= 100:
             finished.add(name)
 
     try:

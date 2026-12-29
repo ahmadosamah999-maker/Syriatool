@@ -23,7 +23,7 @@ def test_missing_or_damaged_settings_give_the_defaults(tmp_path, content):
         path.write_text(content, encoding="utf-8")
     assert load_settings(str(path)) == Settings()
     assert Settings().language == "ar"
-    assert Settings().enable_write is True
+    assert Settings().enable_write is False
 
 
 def test_a_failed_save_keeps_the_old_file(tmp_path, monkeypatch):

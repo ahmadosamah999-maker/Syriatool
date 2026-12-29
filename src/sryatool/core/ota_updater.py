@@ -1,9 +1,12 @@
-"""OTA Cloud Updater for models_db.json, spd_profiles.json, and curated loaders.
+"""OTA Cloud Updater for models_db.json, spd_profiles.json, and signed curated loaders.
 
-Pure Python (no Qt). Enforces strict integrity and safety checks before any
-file on disk is touched:
+Pure Python (no Qt). Enforces strict integrity and cryptographic trust checks
+before any file on disk is touched:
 * HTTPS-only URLs (rejects http://, file://, etc.);
 * bounded download sizes (manifest <= 1 MiB, JSON <= 5 MiB, loaders <= 64 MiB);
+* Ed25519 cryptographic signature verification (RFC 8032) over canonical manifest JSON;
+* binary loaders (mtk_da, mtk_preloader, spd_fdl) are NEVER installed unless the
+  manifest passes Ed25519 signature verification against a pinned public key;
 * mandatory 64-hex SHA-256 verification on every downloaded artifact;
 * schema & binary header validation BEFORE atomic os.replace() swap;
 * skips downloading files whose local SHA-256 already matches the manifest;
@@ -23,6 +26,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from sryatool.core.ed25519_pure import sign as ed25519_sign
+from sryatool.core.ed25519_pure import verify as ed25519_verify
 from sryatool.core.loaders import import_da_folder
 from sryatool.core.models_db import default_models_db_path, load_models_db
 from sryatool.core.pac_extractor import chip_folder_slug
@@ -32,12 +37,19 @@ DEFAULT_OTA_MANIFEST_URL = (
     "https://raw.githubusercontent.com/ahmadosamah999-maker/Syriatool/"
     "pro-engine/config/ota_manifest.json"
 )
-_USER_AGENT = "SryaTool/0.3.1"
+# Pinned 64-hex (32-byte) Ed25519 public key. Generate via:
+#   python3 tools/generate_ota_manifest.py --keygen
+# Once set, every manifest must carry a valid Ed25519 signature.
+OTA_PUBLIC_KEY_HEX = ""
+
+_USER_AGENT = "SryaTool/0.3.2"
 _MAX_MANIFEST_BYTES = 1 * 1024 * 1024
 _MAX_JSON_BYTES = 5 * 1024 * 1024
 _MAX_LOADER_BYTES = 64 * 1024 * 1024
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_ED25519_SIG_RE = re.compile(r"^[0-9a-f]{128}$")
+_ED25519_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
 _SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _VALID_LOADER_KINDS = frozenset({"mtk_da", "mtk_preloader", "spd_fdl"})
 _DA_MAGIC = b"MTK_DOWNLOAD_AGENT"
@@ -76,6 +88,7 @@ class OtaManifest:
     models_db: OtaArtifact | None
     spd_profiles: OtaArtifact | None
     loaders: tuple[OtaLoaderItem, ...] = ()
+    signature: str | None = None
 
 
 @dataclass
@@ -88,6 +101,7 @@ class OtaUpdateResult:
     loaders_added: list[str] = field(default_factory=list)
     loaders_skipped: int = 0
     already_up_to_date: bool = False
+    signature_verified: bool = False
     error: str | None = None
 
 
@@ -104,6 +118,46 @@ def sha256_file(path: str | Path) -> str | None:
         return h.hexdigest()
     except OSError:
         return None
+
+
+def canonical_manifest_bytes(data: dict) -> bytes:
+    """Deterministic UTF-8 JSON bytes of ``data`` excluding ``signature`` for Ed25519."""
+    body = {k: v for k, v in data.items() if k != "signature"}
+    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sign_manifest_dict(data: dict, private_seed_hex: str) -> dict:
+    """Return a copy of manifest ``data`` signed with a 64-hex Ed25519 private seed."""
+    seed_hex = (private_seed_hex or "").strip().lower()
+    if not _ED25519_KEY_RE.fullmatch(seed_hex):
+        raise OtaError("invalid Ed25519 private seed (expected 64 hex chars)")
+    payload = canonical_manifest_bytes(data)
+    sig_hex = ed25519_sign(payload, bytes.fromhex(seed_hex)).hex()
+    signed = {k: v for k, v in data.items() if k != "signature"}
+    signed["signature"] = sig_hex
+    return signed
+
+
+def verify_manifest_signature(raw: bytes | str, public_key_hex: str) -> bool:
+    """Verify the Ed25519 ``signature`` field of an OTA manifest against ``public_key_hex``."""
+    key_hex = (public_key_hex or "").strip().lower()
+    if not _ED25519_KEY_RE.fullmatch(key_hex):
+        return False
+    try:
+        text = raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw
+        data = json.loads(text)
+    except (UnicodeDecodeError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    sig_hex = str(data.get("signature") or "").strip().lower()
+    if not _ED25519_SIG_RE.fullmatch(sig_hex):
+        return False
+    return ed25519_verify(
+        canonical_manifest_bytes(data),
+        bytes.fromhex(sig_hex),
+        bytes.fromhex(key_hex),
+    )
 
 
 def validate_https_url(url: str) -> str:
@@ -152,6 +206,14 @@ def parse_ota_manifest(raw: bytes | str) -> OtaManifest:
     schema_version = data.get("schema_version")
     if schema_version != 1:
         raise OtaError(f"unsupported OTA manifest schema_version: {schema_version!r}")
+
+    sig_raw = data.get("signature")
+    signature: str | None = None
+    if sig_raw is not None and str(sig_raw).strip() != "":
+        sig_text = str(sig_raw).strip().lower()
+        if not _ED25519_SIG_RE.fullmatch(sig_text):
+            raise OtaError("invalid OTA manifest Ed25519 signature format (expected 128 hex chars)")
+        signature = sig_text
 
     models_db = _parse_artifact(data["models_db"], "models_db") if data.get("models_db") else None
     spd_profiles = (
@@ -204,6 +266,7 @@ def parse_ota_manifest(raw: bytes | str) -> OtaManifest:
         models_db=models_db,
         spd_profiles=spd_profiles,
         loaders=tuple(loaders),
+        signature=signature,
     )
 
 
@@ -285,16 +348,30 @@ def run_ota_update(
     manifest_url: str = "",
     fetch: Callable[[str, float, int], bytes] | None = None,
     timeout: float = 45.0,
-    include_loaders: bool = True,
+    include_loaders: bool = False,
+    public_key_hex: str | None = None,
+    require_signature: bool = False,
 ) -> OtaUpdateResult:
-    """Fetch OTA manifest, verify SHA-256 of updated assets, validate schemas & install atomically."""
+    """Fetch OTA manifest, verify Ed25519 signature & SHA-256 hashes, validate & install atomically.
+
+    Security invariant: binary loaders (DA / Preloader / FDL) are NEVER installed
+    unless the manifest carries a verified Ed25519 signature against a trusted public key.
+    """
     url = (manifest_url or "").strip() or DEFAULT_OTA_MANIFEST_URL
     downloader = fetch or _default_fetch
+    trusted_key = (OTA_PUBLIC_KEY_HEX if public_key_hex is None else public_key_hex).strip().lower()
+    signature_verified = False
 
     try:
         validate_https_url(url)
         raw_manifest = downloader(url, timeout, _MAX_MANIFEST_BYTES)
         manifest = parse_ota_manifest(raw_manifest)
+        if trusted_key:
+            if not verify_manifest_signature(raw_manifest, trusted_key):
+                raise OtaError("OTA manifest Ed25519 signature is missing or invalid")
+            signature_verified = True
+        elif require_signature:
+            raise OtaError("Ed25519 OTA signature required but no trusted public key is configured")
     except Exception as exc:
         return OtaUpdateResult(False, error=str(exc) or type(exc).__name__)
 
@@ -336,8 +413,13 @@ def run_ota_update(
                 _atomic_write_bytes(local_spd, payload)
                 spd_profiles_updated = True
 
-        # 3. Update curated SHA-256-verified loaders (if listed in manifest)
+        # 3. Binary loaders are ONLY installed from an Ed25519-signed manifest!
         if include_loaders and manifest.loaders:
+            if not signature_verified:
+                raise OtaError(
+                    "refused to install binary loaders from an unsigned OTA manifest "
+                    "(Ed25519 signature verification required)"
+                )
             with tempfile.TemporaryDirectory(dir=loaders_dir) as stage_root:
                 da_stage = os.path.join(stage_root, "da")
                 staged_da = False
@@ -401,6 +483,7 @@ def run_ota_update(
             spd_profiles_updated=spd_profiles_updated,
             loaders_added=loaders_added,
             loaders_skipped=loaders_skipped,
+            signature_verified=signature_verified,
             error=str(exc) or type(exc).__name__,
         )
 
@@ -414,6 +497,7 @@ def run_ota_update(
         loaders_added=loaders_added,
         loaders_skipped=loaders_skipped,
         already_up_to_date=up_to_date,
+        signature_verified=signature_verified,
     )
 
 
@@ -422,10 +506,11 @@ def ota_summary_text(result: OtaUpdateResult, lang: str = "ar") -> str:
     if not result.ok:
         prefix = "✖ فشل التحديث السحابي (OTA)" if lang == "ar" else "✖ OTA update failed"
         return f"{prefix}: {result.error}"
+    sig_tag = " [Ed25519 ✓]" if result.signature_verified else ""
     if result.already_up_to_date:
         if lang == "ar":
-            return f"✔ قاعدة الموديلات واللودرات محدّثة بالفعل ({result.models_count} موديل)"
-        return f"✔ Models DB & loaders are already up to date ({result.models_count} models)"
+            return f"✔ قاعدة الموديلات واللودرات محدّثة بالفعل ({result.models_count} موديل){sig_tag}"
+        return f"✔ Models DB & loaders are already up to date ({result.models_count} models){sig_tag}"
     parts: list[str] = []
     if result.models_updated:
         parts.append(
@@ -444,4 +529,4 @@ def ota_summary_text(result: OtaUpdateResult, lang: str = "ar") -> str:
             else f"New loaders: {len(result.loaders_added)}"
         )
     joined = " | ".join(parts)
-    return f"✔ {joined}"
+    return f"✔ {joined}{sig_tag}"

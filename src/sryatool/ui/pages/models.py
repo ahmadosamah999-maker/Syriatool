@@ -328,7 +328,7 @@ class ModelsPage(QWidget):
         idle = not self._device_busy
         mtk = getattr(self.engines, "mtk", None)
         spd = getattr(self.engines, "spd", None)
-        mtk_write = mtk is not None and getattr(mtk, "writing_enabled", True)
+        mtk_write = mtk is not None and getattr(mtk, "writing_enabled", False)
         spd_write = spd is not None and getattr(spd, "writing_enabled", False)
         for op_id, btn in self.op_buttons.items():
             if not idle:
