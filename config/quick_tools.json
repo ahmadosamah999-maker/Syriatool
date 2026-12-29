@@ -18,7 +18,7 @@
    "commands": ["adb shell dumpsys battery"]},
   {"tab": "adb", "label": "Storage", "type": "cmd",
    "commands": ["adb shell df -h"]},
-  {"tab": "adb", "label": "Read Property…", "type": "cmd", "needs_input": true,
+  {"tab": "adb", "label": "Read Property", "type": "cmd", "needs_input": true,
    "commands": ["adb shell getprop {INPUT}"]},
   {"tab": "adb", "label": "Reboot", "type": "cmd",
    "commands": ["adb reboot"]},

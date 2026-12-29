@@ -100,7 +100,6 @@ QListWidget, QTableWidget, QPlainTextEdit, QComboBox, QLineEdit {{
 }}
 QListWidget::item {{ padding: 5px; }}
 QListWidget::item:selected {{ background: #d3e5fa; color: {_NAVY}; }}
-QComboBox::drop-down {{ border: none; width: 24px; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 
 QGroupBox {{

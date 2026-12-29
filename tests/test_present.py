@@ -218,3 +218,10 @@ def test_no_text_is_defined_twice():
     tree = ast.parse(inspect.getsource(strings))
     keys = [k.value for node in ast.walk(tree) if isinstance(node, ast.Dict) for k in node.keys]
     assert sorted({k for k in keys if keys.count(k) > 1}) == []
+
+
+def test_arabic_titles_and_links_start_in_arabic():
+    """Text that starts with a Latin word is laid out from the left."""
+    from sryatool.ui.strings import _STRINGS
+    for key in ("system_maintenance", "driver_usbdk", "driver_google"):
+        assert "\u0600" <= _STRINGS[key][0][0] <= "\u06ff", key

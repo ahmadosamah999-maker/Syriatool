@@ -129,9 +129,9 @@ _STRINGS: dict[str, tuple[str, str]] = {
                      "إن ظهرت علامة تعجب في إدارة الأجهزة.",
                      "Get the drivers from their official sites. You also need the MediaTek "
                      "VCOM driver if Device Manager shows a warning sign."),
-    "driver_usbdk": ("UsbDk — لهواتف ميدياتك المطفأة (BROM)",
+    "driver_usbdk": ("تعريف UsbDk لهواتف ميدياتك المطفأة (BROM)",
                      "UsbDk — for powered-off MediaTek phones (BROM)"),
-    "driver_google": ("Google USB — لوضع ADB", "Google USB — for ADB mode"),
+    "driver_google": ("تعريف Google USB لوضع ADB", "Google USB — for ADB mode"),
     # Reports
     "save_support": ("حفظ تقرير للدعم الفني…", "Save a report for support…"),
     "support_hint": ("عند أي خطأ احفظ التقرير وأرسله للدعم. لا يحتوي IMEI ولا اسم المستخدم.",
@@ -278,7 +278,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "fastboot_file": ("برنامج fastboot", "fastboot program"),
     "tool_default": ("المرفق مع البرنامج", "The bundled one"),
     # System maintenance
-    "system_maintenance": ("Fastboot والصيانة", "Fastboot & Service"),
+    "system_maintenance": ("الصيانة و Fastboot", "Fastboot & Service"),
     "system_maintenance_hint": (
         "اختر المهمة ثم صِل الهاتف، والبرنامج ينتظره. المسح لأقسام البيانات فقط، ولا يمسّ "
         "أقسام الهوية والإقلاع ولا أقفال الحساب.",

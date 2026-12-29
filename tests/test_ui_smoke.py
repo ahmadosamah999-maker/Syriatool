@@ -1033,7 +1033,7 @@ def test_quick_service_input_reaches_the_command(quick_window, monkeypatch):
     _w, page, engines = quick_window
     engines.adb = ServiceTool()
     monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("ro.product.model", True))
-    quick_button(page, "adb", "Read Property…").click()
+    quick_button(page, "adb", "Read Property").click()
     run_until(lambda: not page.busy)
     assert engines.adb.ran == [((("shell", "getprop", "{input}"),), "ro.product.model")]
 

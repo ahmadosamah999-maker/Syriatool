@@ -123,10 +123,11 @@ class Console(QFrame):
 
     def say(self, text: str, kind: str = "INFO") -> None:
         mark, color = _KINDS[kind]
+        # Isolated, so Arabic text can't reorder the time and the mark before it.
         self.view.appendHtml(
             f'<span style="color:#3db2f2">[{datetime.now():%H:%M:%S}]</span> '
             f'<span style="color:{mark}">{kind}</span> '
-            f'<span style="color:{color}">: {escape(text)}</span>')
+            f'<span style="color:{color}">: \u2068{escape(text)}\u2069</span>')
 
     def ask(self, question: str, on_yes: Callable[[], None]) -> None:
         """Nothing happens to the phone unless Yes is clicked."""
