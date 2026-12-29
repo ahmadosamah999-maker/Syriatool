@@ -13,3 +13,5 @@ vendor/**/*.dll
 /loaders/*
 !/loaders/compatibility.json
 !/loaders/README.txt
+
+!loaders/spd_profiles.json

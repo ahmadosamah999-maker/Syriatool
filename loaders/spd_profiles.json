@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "note": "ضع ملفات FDL1 و FDL2 المناسبة لمعالجك داخل loaders/spd/<chip>/ ثم اخترها من الإعدادات أو أضفها هنا.",
+  "presets": [
+    {
+      "chip": "SC9863A",
+      "fdl1_addr": "0x5000",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Itel A70",
+        "Tecno Spark Go",
+        "Infinix Smart"
+      ]
+    },
+    {
+      "chip": "T606 / T612 / T616",
+      "fdl1_addr": "0x65000800",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Itel A70 (T603)",
+        "Realme C30/C31/C35",
+        "Nokia G21"
+      ]
+    },
+    {
+      "chip": "T603",
+      "fdl1_addr": "0x65000800",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Itel A70",
+        "Itel P55T",
+        "Tecno Pop 8"
+      ]
+    },
+    {
+      "chip": "T610 / T618",
+      "fdl1_addr": "0x5000",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Realme C21Y/C25Y",
+        "Samsung Tab A8"
+      ]
+    },
+    {
+      "chip": "SC9832E",
+      "fdl1_addr": "0x5000",
+      "fdl2_addr": "0x8f700000",
+      "models": [
+        "Samsung A01 Core",
+        "Nokia C1/C2"
+      ]
+    },
+    {
+      "chip": "SC7731E",
+      "fdl1_addr": "0x5000",
+      "fdl2_addr": "0x8f700000",
+      "models": [
+        "Itel A16/A17/A23",
+        "Tecno Pop 2"
+      ]
+    },
+    {
+      "chip": "T310",
+      "fdl1_addr": "0x5000",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Hisense",
+        "Blackview"
+      ]
+    },
+    {
+      "chip": "T700 / T760",
+      "fdl1_addr": "0x65000800",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Unisoc 5G Series"
+      ]
+    }
+  ]
+}
