@@ -142,13 +142,14 @@ def test_ui_brand_specialization_and_mode_isolation_in_main_window() -> None:
     assert tools.mtk_meta_box.isHidden()
     assert not w.chips["qcom"].isHidden()
 
-    # 2. Switch to Infinix -> Samsung box HIDDEN, QCOM chip tab HIDDEN, all 3 MTK sections VISIBLE!
+    # 2. Switch to Infinix -> Samsung box HIDDEN, QCOM chip tab HIDDEN, all 3 MTK sub-tabs VISIBLE!
     w.brands["Infinix"].click()
     assert tools.samsung_box.isHidden()
     assert w.chips["qcom"].isHidden()
-    assert not tools.mtk_brom_box.isHidden()
-    assert not tools.mtk_preloader_box.isHidden()
-    assert not tools.mtk_meta_box.isHidden()
+    assert not tools.mode_buttons["brom"].isHidden()
+    assert not tools.mode_buttons["preloader"].isHidden()
+    assert not tools.mode_buttons["meta"].isHidden()
+    assert tools.branch_stack.currentWidget() is tools.mtk_brom_box
 
     # 3. Mode isolation sub-tab: click "Meta Mode" -> ONLY Meta Mode active in stack!
     tools.mode_buttons["meta"].click()

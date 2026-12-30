@@ -62,6 +62,13 @@ def test_per_brand_loader_vault_isolates_and_validates_loaders(tmp_path: Path) -
     assert brand_loader_dir(str(loaders_dir), "Infinix") in f1
 
 
+def test_brand_profiles_define_default_branch_for_every_brand() -> None:
+    assert brand_profile("Samsung").default_branch == "samsung"
+    assert brand_profile("Infinix").default_branch == "brom"
+    assert brand_profile("Itel").default_branch == "spd"
+    assert brand_profile("Honor").default_branch == "preloader"
+
+
 def test_format_soc_display_adds_human_readable_chip_family() -> None:
     assert "Unisoc / SPD" in format_soc_display("ums9230")
     assert "MediaTek" in format_soc_display("mt6768")

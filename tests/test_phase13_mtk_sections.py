@@ -138,11 +138,16 @@ def test_ui_isolates_mediatek_into_three_distinct_sections() -> None:
     )
     tools = w.page("device_info")
 
-    # Select Infinix (Transsion) -> all 3 MTK sections visible; SPD & QCOM hidden!
+    # Select Infinix (Transsion) -> all 3 MTK sub-tabs available & isolated in stack; SPD & QCOM hidden!
     w.brands["Infinix"].click()
-    assert not tools.mtk_brom_box.isHidden()
-    assert not tools.mtk_preloader_box.isHidden()
-    assert not tools.mtk_meta_box.isHidden()
+    assert not tools.mode_buttons["brom"].isHidden()
+    assert not tools.mode_buttons["preloader"].isHidden()
+    assert not tools.mode_buttons["meta"].isHidden()
+    assert tools.branch_stack.currentWidget() is tools.mtk_brom_box
+    tools.mode_buttons["preloader"].click()
+    assert tools.branch_stack.currentWidget() is tools.mtk_preloader_box
+    tools.mode_buttons["meta"].click()
+    assert tools.branch_stack.currentWidget() is tools.mtk_meta_box
     assert tools.spd_box.isHidden() and tools.qcom_box.isHidden()
 
     # Clicking BROM vs Preloader buttons sets the right MTK transport!
