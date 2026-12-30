@@ -286,7 +286,38 @@ def main() -> int:
     workspace = None
     if os.environ.get("SRYATOOL_UI") == "workspace":
         from sryatool.ui.workspace import WorkspaceWindow
-        workspace = WorkspaceWindow(engines=engines, logbus=logbus)
+        from sryatool.ui.workspace_runner import WorkspaceRunner
+        from sryatool.ui.workers import MaintenanceWorker, start_in_thread
+        from sryatool.core.maintenance_service import MaintenanceService
+        from sryatool.core.maintenance_profiles import load_profiles as _load_profiles
+        try:
+            _ws_profiles = _load_profiles(PROFILES_PATH)
+        except (OSError, ValueError) as exc:
+            logbus.log(tr("loader_error") + f": {exc}")
+            _ws_profiles = []
+        _ws_service = MaintenanceService(engines)
+        _ws_runner = WorkspaceRunner(_ws_service, _ws_profiles)
+        workspace = WorkspaceWindow(engines=engines, logbus=logbus, runner=_ws_runner)
+
+        def _run_ws(key: str) -> None:
+            # The Security buttons carry real profile ids. The window only lets a
+            # confirm-gated operation be started after the ownership box is ticked,
+            # and MaintenanceService re-checks every partition before it acts.
+            profile = _ws_runner.by_id(key)
+            if profile is None:
+                workspace.console.say(f"{key}: not wired yet", "WARN")
+                return
+            worker = MaintenanceWorker(_ws_service, profile, "")
+            worker.line.connect(workspace.console.say)
+            worker.phase.connect(lambda p: workspace.console.say(f"phase: {p}"))
+            worker.finished.connect(
+                lambda res: workspace.console.say(
+                    "done" if getattr(res, "ok", False) else "failed",
+                    "OK" if getattr(res, "ok", False) else "WARN"))
+            workspace._ws_worker = worker  # keep a reference until the thread ends
+            workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+
+        workspace.run_operation.connect(_run_ws)
         window.hide()
         workspace.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows

@@ -40,6 +40,24 @@ Additive only — the shipping `MainWindow` and every existing test are untouche
 
 Try it: `SRYATOOL_UI=workspace QT_QPA_PLATFORM=offscreen PYTHONPATH=src python -m sryatool.app`
 
+## Security operations — wired now
+
+The Security category is wired to the real backend:
+
+- `src/sryatool/ui/workspace_runner.py` — `WorkspaceRunner` loads the real
+  `config/maintenance_profiles.json` and runs a profile through the existing
+  `MaintenanceService` (hardware-safety guards and post-op verification intact).
+  It enforces one rule of its own — a destructive/FRP/unlock profile raises
+  `ConfirmationRequired` unless `confirmed=True` — and is unit-tested against the
+  real profiles with a fake service.
+- The Workspace Security buttons are now the real profiles (ids such as
+  `mtk_erase_frp`, `qcom_reset_data`, `fastboot_unlock_bootloader`), filtered by
+  the connected platform. Confirm-gated profiles keep the ownership checkbox.
+- `app.py` dispatches a started operation through the existing `MaintenanceWorker`
+  + `start_in_thread`, so threading and cancellation are reused, not reinvented.
+
+Still to wire: the Info/Flash/Backup/Reboot builtins (below).
+
 ## Operation → engine mapping (next increment)
 
 Each catalogue `key` dispatches to an existing engine/worker. The window raises

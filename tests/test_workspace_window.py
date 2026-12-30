@@ -1,6 +1,7 @@
 """UI smoke tests for the additive Workspace window."""
 
 import os
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -74,3 +75,43 @@ def test_run_signal_fires(qapp):
     w._select("read_info")
     w._start()
     assert seen == ["read_info"]
+
+
+class _FakeRunner:
+    """Stands in for WorkspaceRunner with a couple of profiles."""
+
+    def __init__(self, profiles):
+        self._profiles = profiles
+
+    def profiles_for(self, platform):
+        return [p for p in self._profiles if p.platform == platform]
+
+    def needs_confirmation(self, profile):
+        return profile.action_type == "erase"
+
+    def by_id(self, pid):
+        return next((p for p in self._profiles if p.id == pid), None)
+
+
+def test_security_uses_real_profiles_when_runner_present(qapp):
+    profiles = [
+        SimpleNamespace(id="mtk_erase_frp", label="Reset FRP", description="erases frp",
+                        action_type="erase", platform="mtk"),
+        SimpleNamespace(id="mtk_lock_bootloader", label="Relock Bootloader",
+                        description="locks", action_type="commands", platform="mtk"),
+    ]
+    w = WorkspaceWindow(runner=_FakeRunner(profiles))
+    w.handle_event(Connected(DeviceMode.MTK_BROM, 0x0E8D, 0x0003))
+    w._choose_category(cat.SECURITY)
+    # The Security buttons are the real profile ids, not generic catalogue keys.
+    assert "mtk_erase_frp" in w._op_buttons
+    assert "remove_frp" not in w._op_buttons
+    # The erase profile is confirm-gated: Start is blocked until ownership is ticked.
+    w._select("mtk_erase_frp")
+    assert w._start_button.isEnabled() is False
+    w._confirm_box.setChecked(True)
+    assert w._start_button.isEnabled() is True
+    seen = []
+    w.run_operation.connect(seen.append)
+    w._start()
+    assert seen == ["mtk_erase_frp"]  # the real profile id is dispatched

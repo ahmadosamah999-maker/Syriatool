@@ -85,11 +85,13 @@ class WorkspaceWindow(QMainWindow):
     adb_scan = Signal()
     com_scan = Signal()
 
-    def __init__(self, engines=None, logbus=None, run=None, parent=None):
+    def __init__(self, engines=None, logbus=None, run=None, runner=None, parent=None):
         super().__init__(parent)
         self.engines = engines
         self.logbus = logbus
         self._run = run
+        self._runner = runner          # WorkspaceRunner: Security -> real profiles
+        self._dynamic: dict = {}        # op key -> Operation built from a profile
         self._theme = "Black"
         self._platform: str | None = None
         self._model_known = False
@@ -388,10 +390,35 @@ class WorkspaceWindow(QMainWindow):
         self._category = category
         self._rebuild_ops()
 
+    def _category_ops(self) -> tuple:
+        """Operations for the current category. Security is driven by the real
+        maintenance profiles when a runner is supplied; everything else, and any
+        platform with no profiles, uses the static catalogue."""
+        if self._category == cat.SECURITY and self._runner is not None:
+            built = []
+            for profile in self._runner.profiles_for(self._platform):
+                level = cat.CONFIRM if self._runner.needs_confirmation(profile) else cat.SAFE
+                op = cat.Operation(
+                    key=profile.id, label=profile.label, category=cat.SECURITY,
+                    platforms=frozenset({self._platform}), level=level,
+                    needs_model=False, note=getattr(profile, "description", ""))
+                self._dynamic[op.key] = op
+                built.append(op)
+            if built:
+                return tuple(built)
+        return cat.by_category(self._platform, self._category)
+
+    def _lookup(self, key):
+        """An Operation by key, dynamic (profile-built) first, then the catalogue."""
+        if not key:
+            return None
+        return self._dynamic.get(key) or cat.BY_KEY.get(key)
+
     def _rebuild_ops(self) -> None:
         _clear(self._ops_box)
         self._op_buttons: dict[str, QPushButton] = {}
-        ops = cat.by_category(self._platform, self._category)
+        self._dynamic = {}
+        ops = self._category_ops()
         if self._op_key not in {o.key for o in ops}:
             self._op_key = ops[0].key if ops else None
         for op in ops:
@@ -428,7 +455,7 @@ class WorkspaceWindow(QMainWindow):
             button.setProperty("selected", key == self._op_key)
             button.style().unpolish(button)
             button.style().polish(button)
-        op = cat.BY_KEY.get(self._op_key) if self._op_key else None
+        op = self._lookup(self._op_key)
         if op is None:
             self._sel_title.setText("—")
             self._sel_note.setText("")
@@ -442,7 +469,7 @@ class WorkspaceWindow(QMainWindow):
         self._refresh_start()
 
     def _refresh_start(self) -> None:
-        op = cat.BY_KEY.get(self._op_key) if self._op_key else None
+        op = self._lookup(self._op_key)
         if op is None:
             self._start_button.setEnabled(False)
             return
@@ -458,7 +485,9 @@ class WorkspaceWindow(QMainWindow):
     def _start(self) -> None:
         if self._op_key is None or not self._start_button.isEnabled():
             return
-        op = cat.BY_KEY[self._op_key]
+        op = self._lookup(self._op_key)
+        if op is None:
+            return
         self.console.say(f"{op.label}: requested")
         self.run_operation.emit(op.key)
         if callable(self._run):
