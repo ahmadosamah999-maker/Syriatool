@@ -101,10 +101,18 @@ Deno.serve(async (req: Request) => {
   const canonical = ["1", license, machine, device, op, String(issued), String(expires), nonce].join(SEP);
   const sig = await signVoucher(canonical);
 
-  await db.from("sryatool_operations").insert({
+  const { error: auditError } = await db.from("sryatool_operations").insert({
     license_id: license, machine, device, op, cost: verdict.cost,
     nonce, expires_at: new Date(expires * 1000).toISOString(), ok: true,
   });
+  // The credit was already debited atomically by sryatool_authorize_debit, so a
+  // failed audit insert must NOT deny a paid-for voucher. Surface it in the logs
+  // instead of swallowing it, so the gap is visible and the row can be recovered.
+  if (auditError) {
+    console.error("sryatool_operations insert failed", {
+      license, machine, op, nonce, detail: auditError.message,
+    });
+  }
 
   return json(200, {
     v: 1, license, machine, device, op, issued, expires, nonce, sig,
