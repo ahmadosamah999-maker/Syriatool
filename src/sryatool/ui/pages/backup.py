@@ -189,7 +189,12 @@ class BackupPage(QWidget):
             return
         self._reset_banner()
         self.log_view.clear()
-        worker = BackupWorker(engine, self._partitions, names, self._folder)
+        worker = BackupWorker(
+            engine, self._partitions, names, self._folder,
+            lock_manager=getattr(self.engines, "locks", None),
+            report_store=getattr(self.engines, "report_store", None),
+            platform=self._platform,
+        )
         # Bound @Slot methods of widgets, so these are queued to the UI thread.
         worker.progress.connect(self._on_progress)
         worker.line.connect(self._on_line)

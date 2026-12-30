@@ -4,10 +4,20 @@ The engines keep their own guards; this adds finding or waiting for the phone, t
 check against its partition table, and a cancel that can never interrupt a write.
 """
 
+from collections.abc import Callable
+from contextlib import nullcontext
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import threading
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, field
+import uuid
+
+from sryatool.core.job_manager import (
+    DeviceBusyError,
+    DeviceLockManager,
+    VerificationReport,
+    VerificationReportStore,
+)
 
 from sryatool.core.maintenance_profiles import PLATFORMS, Profile
 from sryatool.core.types import DeviceMode
@@ -63,11 +73,17 @@ class CancelToken:
 class MaintenanceService:
     """``engines`` has an attribute per platform; a missing one or None is allowed."""
 
-    def __init__(self, engines, poll_interval: float = 1.0):
+    def __init__(
+        self, engines, poll_interval: float = 1.0,
+        lock_manager: DeviceLockManager | None = None,
+        report_store: VerificationReportStore | None = None,
+    ):
         self._engines = engines
         self._poll_interval = poll_interval
         self._lock = threading.Lock()
         self._usb: dict[tuple[int, int], str] = {}
+        self._lock_manager = lock_manager if lock_manager is not None else getattr(engines, 'locks', None)
+        self._report_store = report_store if report_store is not None else getattr(engines, 'report_store', None)
 
     def on_event(self, event: Event) -> None:
         """Follow the USB monitor; call it for every event."""
@@ -160,17 +176,47 @@ class MaintenanceService:
             on_line(line)
             return MaintenanceResult(False, [line])
 
+        job_id = f"MNT-{uuid.uuid4().hex[:8].upper()}"
+        started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        t0 = time.monotonic()
+        device_key = f"{profile.platform}:default"
         steps = self._erase if profile.action_type == "erase" else self._commands
+        guard = self._lock_manager.lock(device_key, job_id) if self._lock_manager is not None else nullcontext()
         try:
             locked = self.why_locked(profile.platform)
             if locked:
-                return failed(locked)
-            return steps(profile, value, token, on_line, on_progress, on_phase,
-                         wait_timeout, failed)
+                res = failed(locked)
+            else:
+                with guard:
+                    res = steps(profile, value, token, on_line, on_progress, on_phase,
+                                wait_timeout, failed)
+        except DeviceBusyError as exc:
+            res = failed(str(exc))
         except ReadCancelled:
-            return failed(tr("status_cancelled"))
+            res = failed(tr("status_cancelled"))
         except Exception as exc:
-            return failed(str(exc) or type(exc).__name__)
+            res = failed(str(exc) or type(exc).__name__)
+        if self._report_store is not None:
+            method = "blank_check" if profile.action_type == "erase" else "command_exit_code"
+            evidence = " | ".join(res.lines[:3]) if res.ok else ""
+            self._report_store.save(
+                VerificationReport(
+                    job_id=job_id,
+                    operation=profile.label,
+                    platform=profile.platform,
+                    device_key=device_key,
+                    connection_mode=profile.platform.upper(),
+                    started_at=started_at,
+                    finished_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    duration_s=round(max(0.0, time.monotonic() - t0), 3),
+                    ok=res.ok,
+                    verified=bool(res.ok and evidence),
+                    verification_method=method,
+                    verification_evidence=evidence,
+                    error=None if res.ok else (" | ".join(res.lines) or tr("task_failed")),
+                )
+            )
+        return res
 
     def _wait(self, platform, token, on_line, on_phase, wait_timeout) -> str | None:
         """None once the phone is ready, else why there is none."""

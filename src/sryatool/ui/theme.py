@@ -74,7 +74,20 @@ QPushButton:hover {{ border-color: {_BLUE}; }}
 QPushButton:focus {{ border: 1px solid #ffb000; }}
 QPushButton:disabled {{ color: {_MUTED}; background: #dde5f0; border-color: #bccadd; }}
 QPushButton#Filter:checked {{ background: {_NAVY_SOFT}; color: #ffffff; font-weight: 600; }}
-#BrandCard {{ background: #e3ecf9; border: 1px solid {_LINE}; border-radius: 7px; }}
+#BrandCard {{ background: {_down('#eaf1fc', '#dce7f8')}; border: 1px solid {_LINE}; border-radius: 8px; }}
+#PipelineBar {{ background: #0f2442; border: 1px solid #2b4d7c; border-radius: 7px; }}
+QLabel#StagePill {{
+    background: #1b3559; color: #c9dbf2; border: 1px solid #355885;
+    border-radius: 5px; padding: 4px 6px; font-size: 12px; font-weight: 600;
+}}
+QLabel#StagePill[stage="active"] {{ background: #0a6bd0; color: #ffffff; border-color: #60b8ff; }}
+QLabel#StagePill[stage="done"] {{ background: #1c7a43; color: #ffffff; border-color: #5ce08e; }}
+QLabel#StagePill[stage="error"] {{ background: #b91c1c; color: #ffffff; border-color: #f87171; }}
+#PreflightCard {{
+    background: #e6f2ff; color: #0c2c56; border: 1px solid #7ab2ec;
+    border-radius: 6px; padding: 7px 10px; font-weight: 600;
+}}
+QLabel#SectionSubTitle {{ font-size: 15px; font-weight: 700; color: {_NAVY}; }}
 QPushButton#SubTab {{
     background: #dce6f5; color: {_NAVY}; border: 1px solid {_FIELD_LINE};
     border-radius: 6px; padding: 6px 10px; font-size: 13px; font-weight: 600;

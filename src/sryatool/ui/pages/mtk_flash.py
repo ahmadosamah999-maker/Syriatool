@@ -21,7 +21,9 @@ from sryatool.core.backup_worker import BACKUP_DIR
 from sryatool.core.flash_worker import FlashParams, FlashWorker
 from sryatool.engines.mtk_engine import chip_problem
 from sryatool.scatter.parser import is_protected, parse_platform, parse_scatter
+from sryatool.ui.confirm import confirm
 from sryatool.ui.present import (
+    size_text,
     describe_event,
     is_selectable,
     result_lines,
@@ -62,9 +64,12 @@ class MtkFlashPage(QWidget):
         self.none_button.clicked.connect(self.select_none)
         self.backup = QCheckBox(f"{tr('backup_first')} ({BACKUP_DIR})")
         self.backup.setChecked(True)
+        self.preflight_label = QLabel(tr("preflight_idle"))
+        self.preflight_label.setObjectName("PreflightCard")
+        self.preflight_label.setWordWrap(True)
         self.flash_button = QPushButton(tr("flash_selected"))
         self.flash_button.setObjectName("Danger")
-        self.flash_button.clicked.connect(self.start_flash)
+        self.flash_button.clicked.connect(self._confirm_and_start_flash)
         self.cancel_button = QPushButton(tr("cancel"))
         self.cancel_button.clicked.connect(self.cancel_wait)
         self.cancel_button.hide()
@@ -94,6 +99,7 @@ class MtkFlashPage(QWidget):
         layout.addWidget(self.list, 2)
         layout.addLayout(selection)
         layout.addWidget(self.backup)
+        layout.addWidget(self.preflight_label)
         layout.addWidget(self.flash_button)
         layout.addWidget(self.current)
         layout.addWidget(self.cancel_button)
@@ -210,10 +216,45 @@ class MtkFlashPage(QWidget):
         for widget in (self.pick_button, self.list, self.all_button,
                        self.none_button, self.backup):
             widget.setEnabled(idle)
+        selected = self.selected_names()
         self.flash_button.setEnabled(
             idle and not self._device_busy and not why_locked(self.engines.mtk)
             and not self._firmware_problem()
-            and bool(self.selected_names()))
+            and bool(selected))
+        self._refresh_preflight(selected)
+
+    def _refresh_preflight(self, selected: list[str]) -> None:
+        if not self._partitions:
+            self.preflight_label.setText(tr("preflight_idle"))
+            return
+        sel_parts = [p for p in self._partitions if p.name in selected]
+        prot = [p.name for p in self._partitions if is_protected(p.name, "mtk")]
+        total_sz = size_text(sum(p.size for p in sel_parts))
+        bkp = tr("preflight_backup_on" if self.backup.isChecked() else "preflight_backup_off")
+        self.preflight_label.setText(
+            f"{tr('preflight_summary')}: {len(sel_parts)} ({total_sz})  |  "
+            f"{tr('preflight_protected')}: {len(prot)}  |  {bkp}"
+        )
+
+    def _confirm_and_start_flash(self) -> None:
+        names = self.selected_names()
+        if self.busy or self._device_busy or why_locked(self.engines.mtk) or not names:
+            return
+        if self._firmware_problem():
+            return
+        prot = [p.name for p in self._partitions if is_protected(p.name, "mtk")]
+        total_sz = size_text(sum(p.size for p in self._partitions if p.name in names))
+        preview = ", ".join(names[:10]) + (f" (+{len(names) - 10})" if len(names) > 10 else "")
+        body = (
+            f"{tr('flash_confirm_intro')}\n"
+            f"• {tr('firmware_platform')}: {self._platform or '—'}\n"
+            f"• {tr('preflight_summary')}: {len(names)} ({total_sz}) -> {preview}\n"
+            f"• {tr('preflight_protected')}: {', '.join(prot[:6]) or '—'}\n"
+            f"• {tr('preflight_verify_note')}"
+        )
+        if not confirm(self, tr("flash_confirm_title"), body, tr("flash_selected")):
+            return
+        self.start_flash()
 
     def start_flash(self) -> None:
         names = self.selected_names()
@@ -227,6 +268,8 @@ class MtkFlashPage(QWidget):
             firmware_dir=self._firmware_dir,
             platform=self._platform,
             backup_dir=BACKUP_DIR if self.backup.isChecked() else None,
+            lock_manager=getattr(self.engines, "locks", None),
+            report_store=getattr(self.engines, "report_store", None),
         )
         self._result = None
         self._reset_banner()

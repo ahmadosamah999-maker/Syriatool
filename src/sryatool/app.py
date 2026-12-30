@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 import sryatool
 from sryatool.core.brand_loaders import ensure_brand_loader_dirs
+from sryatool.core.job_manager import DeviceLockManager, VerificationReportStore
 from sryatool.core.loaders import INDEX_NAME, ensure_folder
 from sryatool.core.ota_updater import resolve_models_db_path
 from sryatool.core.logbus import LogBus
@@ -31,7 +32,7 @@ from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.engines.mtp_engine import MtpEngine
 from sryatool.engines.qcom_backend import QcomBackend, default_qcom_command
 from sryatool.engines.qcom_engine import QcomEngine
-from sryatool.engines.samsung_engine import SamsungEngine
+from sryatool.engines.samsung_engine import SamsungDownloadBackend, SamsungEngine, default_heimdall_command
 from sryatool.engines.spd_backend import SpdBackend, default_spd_command
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
@@ -44,6 +45,7 @@ SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
 LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
+REPORTS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "reports", "operations.jsonl")
 USER_CONFIG_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "config")
 LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
 DRIVERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "drivers")
@@ -233,7 +235,9 @@ def main() -> int:
         mtp=None if devices is None else MtpEngine(devices),
         spd=None if spd is None else SpdEngine(spd),
         qcom=None if qcom is None else QcomEngine(qcom),
-        samsung=SamsungEngine())
+        samsung=SamsungEngine(SamsungDownloadBackend(heimdall_cmd=default_heimdall_command(BUNDLE_DIR))),
+        locks=DeviceLockManager(),
+        report_store=VerificationReportStore(REPORTS_PATH))
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings

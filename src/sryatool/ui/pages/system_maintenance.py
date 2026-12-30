@@ -190,7 +190,12 @@ class SystemMaintenancePage(QWidget):
                 return
         if profile.action_type == "erase":
             names = profile.target_partitions
-            text = tr("wipe_confirm") + "\n" + ", ".join(names)
+            text = (
+                f"{tr('wipe_confirm')}\n"
+                f"• {tr('audit_col_platform')}: {profile.platform.upper()}\n"
+                f"• {', '.join(names)}\n"
+                f"• {tr('preflight_verify_note')}"
+            )
             if "userdata" in names:
                 text += "\n\n" + tr("wipe_confirm_data")
             if not confirm(self, tr("wipe_confirm_title"), text, tr("wipe_start")):

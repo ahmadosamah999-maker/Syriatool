@@ -92,6 +92,45 @@ class _WindowsScan(QObject):
             pass  # the window is gone
 
 
+class _PipelineBar(QFrame):
+    """Graphical 5-stage live servicing pipeline: Detect -> Identify -> Validate -> Execute -> Verify."""
+
+    _STAGES = (
+        ("detect", "stage_detect"),
+        ("identify", "stage_identify"),
+        ("validate", "stage_validate"),
+        ("execute", "stage_execute"),
+        ("verify", "stage_verify"),
+    )
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("PipelineBar")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(6, 4, 6, 4)
+        row.setSpacing(6)
+        self.steps: dict[str, QLabel] = {}
+        for idx, (key, tr_key) in enumerate(self._STAGES, start=1):
+            lbl = QLabel(f"{idx}. {tr(tr_key)}")
+            lbl.setObjectName("StagePill")
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setProperty("stage", "idle")
+            row.addWidget(lbl, 1)
+            self.steps[key] = lbl
+
+    def set_stage(self, key: str, state: str) -> None:
+        lbl = self.steps.get(key)
+        if lbl is None:
+            return
+        lbl.setProperty("stage", state)
+        lbl.style().unpolish(lbl)
+        lbl.style().polish(lbl)
+
+    def reset(self) -> None:
+        for key in self.steps:
+            self.set_stage(key, "idle")
+
+
 class MainWindow(QMainWindow):
     """Application shell; everything it needs is passed in."""
 
@@ -136,6 +175,9 @@ class MainWindow(QMainWindow):
         column = QVBoxLayout(right)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
+        self.pipeline = _PipelineBar()
+        column.addWidget(self.pipeline)
+        column.addSpacing(5)
         column.addLayout(self._row("ChipTab", self.chips, _CHIPS, self.choose_chip))
         column.addSpacing(6)
         column.addLayout(tab_row)
@@ -291,6 +333,12 @@ class MainWindow(QMainWindow):
         self.connection.cancel_button.setEnabled(busy)
         self.connection.adb_button.setEnabled(not busy)
         self.page("models").set_device_busy(busy)
+        if busy:
+            self.pipeline.set_stage("execute", "active")
+        else:
+            self.pipeline.set_stage("execute", "done")
+            self.pipeline.set_stage("verify", "done")
+            self.page("logs").refresh_audit_reports()
         self._show_ready()
 
     def _show_ready(self) -> None:
@@ -325,6 +373,9 @@ class MainWindow(QMainWindow):
         lang = "ar" if is_rtl() else "en"
         kind = "OK" if report.level == "safe" else "WARN"
         self.console.say(report.summary(lang), kind)
+        self.pipeline.set_stage("detect", "done")
+        self.pipeline.set_stage("identify", "done")
+        self.pipeline.set_stage("validate", "done" if report.level == "safe" else "active")
 
     def handle_event(self, event) -> None:
         """Pass a monitor event to every page that follows the device."""
@@ -332,6 +383,7 @@ class MainWindow(QMainWindow):
         text = describe_event(event)
         if isinstance(event, Connected):
             self._usb[key] = event
+            self.pipeline.set_stage("detect", "done")
             self.console.say(text, "OK")
             if self._scan is not None:
                 self._scan.drivers(*key)

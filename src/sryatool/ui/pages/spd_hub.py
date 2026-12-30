@@ -32,6 +32,7 @@ from sryatool.core.pac_extractor import (
     load_spd_profiles,
 )
 from sryatool.core.types import DeviceMode
+from sryatool.firmware.validator import validate_spd_pac
 from sryatool.ui.icons import icon
 from sryatool.ui.present import info_lines
 from sryatool.ui.strings import is_rtl, tr
@@ -89,9 +90,12 @@ class SpdHubPage(QWidget):
         self.extract_pac_button = QPushButton(icon("usb"), tr("extract_pac_fdl"))
         self.extract_pac_button.setObjectName("Primary")
         self.extract_pac_button.clicked.connect(self._extract_from_pac)
+        self.validate_pac_button = QPushButton(icon("info"), tr("spd_validate_pac"))
+        self.validate_pac_button.clicked.connect(self._validate_pac)
         self.settings_button = QPushButton(icon("gear"), tr("spd_hub_open_settings"))
         self.settings_button.clicked.connect(self.open_settings.emit)
         btn_row.addWidget(self.extract_pac_button)
+        btn_row.addWidget(self.validate_pac_button)
         btn_row.addWidget(self.settings_button)
         btn_row.addStretch()
         loader_layout.addLayout(btn_row)
@@ -210,6 +214,23 @@ class SpdHubPage(QWidget):
         else:
             self.fdl_status.setText(f"⚠ {tr('spd_hub_fdl_missing')}")
 
+    def _validate_pac(self) -> None:
+        pac_path, _ = QFileDialog.getOpenFileName(
+            self, tr("spd_validate_pac"), "", "Unisoc Firmware (*.pac);;All Files (*)"
+        )
+        if not pac_path:
+            return
+        rep = validate_spd_pac(pac_path)
+        lines = [f"━━━ {tr('spd_validate_pac')} ━━━", rep.summary]
+        if rep.excluded_protected:
+            lines.append(f"أقسام محمية مستبعدة: {', '.join(rep.excluded_protected)}")
+        for err in rep.errors:
+            lines.append(f"✖ {err}")
+        for line in lines:
+            self.logbus.log(line)
+        self.fdl_status.setText(rep.summary)
+        self.notice.emit("\n".join(lines))
+
     def _extract_from_pac(self) -> None:
         pac_path, _ = QFileDialog.getOpenFileName(
             self, tr("extract_pac_fdl"), "", "Unisoc Firmware (*.pac);;All Files (*)"
@@ -289,6 +310,7 @@ class SpdHubPage(QWidget):
         self.format_button.setEnabled(can_write)
         self.nv_backup_button.setEnabled(idle and has_spd)
         self.extract_pac_button.setEnabled(idle)
+        self.validate_pac_button.setEnabled(idle)
 
         if not has_spd:
             self.engine_status.setText(f"⚠ {tr('spd_no_engine')}")

@@ -217,17 +217,22 @@ class ModelsPage(QWidget):
         return False
 
     def update_live_security(self, info: DeviceInfo) -> SecurityReport:
-        """Match connected device info, auto-select unique model, and refresh security card."""
+        """Strictly match connected device info (never conflating models by SoC alone)."""
         self._last_info = info
-        matches = self.catalog.match_device(info)
+        res = self.catalog.strict_match_device(info)
+        matches = list(res.matches)
         matched = matches[0] if len(matches) == 1 else (
             self._current if self._current in matches else (matches[0] if matches else None)
         )
-        if len(matches) == 1:
+        if len(matches) == 1 and res.confidence in ("exact_model", "partial_model"):
             self.select_model(matches[0].id)
         report = inspect_security(info=info, model=matched or self._current)
         if self._current is not None:
             self._render_security(report)
+            if res.confidence == "soc_candidates_only" and res.requires_confirmation:
+                prev = self.security_details.text()
+                warn = f"⚠ {tr('soc_only_match_warn')}"
+                self.security_details.setText(f"{warn}\n{prev}" if prev else warn)
         return report
 
     def _find_list_row(self, model_id: str) -> int:
