@@ -514,13 +514,16 @@ class DeviceInfoPage(QWidget):
         mode = self.presence.mode
         if info.extra.get("status") == "none" and mode is DeviceMode.UNKNOWN:
             lines = [mode_text(mode)] + lines
-        text = "\n".join(lines)
-        self.details.setText(text)
-        self.notice.emit(text)
+        elif not info.extra.get("status"):
+            # The detected mode: the MTK engine always reports BROM.
+            known = mode not in (None, DeviceMode.UNKNOWN) and info.mode is not DeviceMode.MTP
+            shown = mode if known else info.mode
+            lines = [f"{tr('detected_mode')}: {mode_text(shown)}"] + lines
+        self.details.setText("\n".join(lines))
         if not info.extra.get("status"):
             self._set_report((info, lines))
             self.info_read.emit(info)
-        self.logbus.log(f"{tr('read_info')}: {' | '.join(lines)}")
+        self.logbus.log(" | ".join(lines))
 
     def _set_report(self, report) -> None:
         self._report = report
