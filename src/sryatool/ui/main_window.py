@@ -35,6 +35,9 @@ from sryatool.ui.present import (
     MTK_MODES,
     SERIAL_MODES,
     brand_of,
+    brand_profile,
+    format_work_line,
+    platform_from_adb_info,
     describe_event,
     driver_lines,
     port_lines,
@@ -103,7 +106,8 @@ class MainWindow(QMainWindow):
                      else Qt.LayoutDirection.LeftToRight)
         self.setWindowTitle("SryaTool")
         self.setLayoutDirection(direction)
-        self.resize(1180, 780)
+        self.resize(1140, 680)
+        self.setMinimumSize(940, 580)
 
         self.connection = ConnectPage(engines, logbus)
         self._pages: dict[str, QWidget] = {"connect": self.connection}
@@ -289,7 +293,9 @@ class MainWindow(QMainWindow):
             self.console.say(message, "OK" if message.startswith("✔") else "WARN")
         # The Connection box sends its own reads there itself.
         if self._busy() and not self.connection.busy:
-            self.connection.work.append(message)
+            clean = format_work_line(message)
+            if clean:
+                self.connection.work.append(clean)
 
     def _on_info(self, info) -> None:
         """Share what was read: the chip with the flash page, the model with mtk."""
@@ -300,6 +306,9 @@ class MainWindow(QMainWindow):
             set_model = getattr(self.engines.mtk, "set_model", None)
             if set_model is not None:
                 set_model(info.model)
+            inferred = platform_from_adb_info(info)
+            if inferred in self.chips:
+                self.choose_chip(inferred)
         elif info.mode in MTK_MODES:
             self.page("mtk_flash").set_chip(info.extra.get("hwcode"))
         report = self.page("models").update_live_security(info)
@@ -388,7 +397,7 @@ class MainWindow(QMainWindow):
     def _apply_model_profile(self, model) -> None:
         """Configure platform tab, MTK model hint and SPD FDL addresses for ``model``."""
         if model.brand in self.brands:
-            self.brands[model.brand].setChecked(True)
+            self.choose_brand(model.brand)
         self.choose_chip(model.platform)
         if model.platform == "mtk":
             set_model = getattr(self.engines.mtk, "set_model", None)
@@ -425,7 +434,14 @@ class MainWindow(QMainWindow):
     def choose_brand(self, brand: str) -> None:
         if brand in self.brands:
             self.brands[brand].setChecked(True)
+        prof = brand_profile(brand)
+        for chip_key, btn in self.chips.items():
+            btn.setVisible(chip_key in prof.chips)
+        self.page("device_info").set_brand(brand)
         self.page("models").filter_brand(brand)
+        current_chip = next((k for k, b in self.chips.items() if b.isChecked()), "mtk")
+        if current_chip not in prof.chips:
+            self.choose_chip(prof.default_chip)
 
     def choose_chip(self, chip: str) -> None:
         """Offer only what works for this chip and in this build."""

@@ -35,9 +35,9 @@ QLabel, QCheckBox {{ background: transparent; }}
 /* Tabs: brands, chips and operations */
 #BrandTab, #ChipTab, #OperationTab {{
     background: {_DARK_TAB}; color: #ffffff; border: 1px solid #3a5278;
-    border-radius: 6px; padding: 8px 10px; font-weight: 600;
+    border-radius: 6px; padding: 6px 7px; font-size: 13px; font-weight: 600;
 }}
-#BrandTab {{ font-size: 16px; padding: 9px; }}
+#BrandTab {{ font-size: 13px; padding: 6px 4px; }}
 #OperationTab {{ border-bottom-left-radius: 0; border-bottom-right-radius: 0; }}
 #BrandTab:hover, #ChipTab:hover, #OperationTab:hover {{ border-color: #4ba8ff; }}
 #BrandTab:checked, #ChipTab:checked, #OperationTab:checked {{

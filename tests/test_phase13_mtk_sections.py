@@ -138,7 +138,8 @@ def test_ui_isolates_mediatek_into_three_distinct_sections() -> None:
     )
     tools = w.page("device_info")
 
-    # On MediaTek tab: all 3 MTK sections visible; SPD & QCOM hidden!
+    # Select Infinix (Transsion) -> all 3 MTK sections visible; SPD & QCOM hidden!
+    w.brands["Infinix"].click()
     assert not tools.mtk_brom_box.isHidden()
     assert not tools.mtk_preloader_box.isHidden()
     assert not tools.mtk_meta_box.isHidden()
@@ -158,7 +159,8 @@ def test_ui_isolates_mediatek_into_three_distinct_sections() -> None:
     assert tools.wait_button.isHidden()
     assert not tools.spd_box.isHidden()
 
-    # Switch to Qualcomm -> QCOM visible, MTK & SPD hidden!
+    # Switch to Samsung (supports Qualcomm) -> QCOM visible, MTK & SPD hidden!
+    w.brands["Samsung"].click()
     w.chips["qcom"].click()
     assert not tools.qcom_box.isHidden()
     assert tools.spd_box.isHidden() and tools.mtk_brom_box.isHidden()

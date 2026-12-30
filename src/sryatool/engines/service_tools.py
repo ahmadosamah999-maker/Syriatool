@@ -347,13 +347,168 @@ def build_mtp_browser_url_payload(url: str) -> bytes:
     return struct.pack("<IHHI", 12 + len(body), 2, 0x100C, 1) + body
 
 
+def _send_mtp_url_windows_wpd(
+    url: str,
+    emit: Callable[[str], None] = lambda _s: None,
+) -> tuple[bool, str]:
+    """Send MTP Browser URL through Windows native WPD (PortableDeviceApi) COM.
+
+    Works directly over the active Windows MTP driver without needing WinUSB/UsbDk.
+    Returns ``(ok, detail)`` where detail is device name or ``rejected:<name>`` or ``none``.
+    """
+    import subprocess
+    import sys
+
+    if sys.platform != "win32":
+        return False, "not_win32"
+
+    safe_url = url.replace("'", "").replace('"', "").strip()
+    ps_script = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$wpd = @(Get-PnpDevice -PresentOnly -Class 'WPD' -Status 'OK' | Where-Object { $_.InstanceId -like 'USB\VID_*' })
+if ($wpd.Count -eq 0) {
+    Write-Output 'WPD_NONE'
+    exit 0
+}
+$devName = [string]$wpd[0].FriendlyName
+$code = @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class WpdMtpPush {
+    [ComImport, Guid("a1567595-4c2f-4574-a6fa-ecef917b9a40"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPortableDeviceManager {
+        void GetDevices([In, Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] ids, ref uint count);
+        void RefreshDeviceList();
+    }
+    [ComImport, Guid("0af10cec-2ecd-4b92-9581-34f6ae0637f3")]
+    class PortableDeviceManager {}
+
+    [ComImport, Guid("625e2df8-6392-4cf0-9ad1-3cfa5f17775c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPortableDevice {
+        void Open([MarshalAs(UnmanagedType.LPWStr)] string deviceId, IPortableDeviceValues clientInfo);
+        void SendCommand(uint flags, IPortableDeviceValues parameters, out IPortableDeviceValues results);
+    }
+    [ComImport, Guid("f7c0039a-4762-488a-b4b3-760ef9a1ba9b")]
+    class PortableDevice {}
+
+    [ComImport, Guid("6848f6f2-3155-4f86-b6f5-263eeeab3143"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPortableDeviceValues {
+        void GetCount(ref uint count);
+        void GetAt(uint index, ref PropertyKey key, IntPtr value);
+        void SetValue(ref PropertyKey key, IntPtr value);
+        void GetValue(ref PropertyKey key, IntPtr value);
+        void SetStringValue(ref PropertyKey key, [MarshalAs(UnmanagedType.LPWStr)] string val);
+        void GetStringValue(ref PropertyKey key, [MarshalAs(UnmanagedType.LPWStr)] out string val);
+        void SetUnsignedIntegerValue(ref PropertyKey key, uint val);
+        void GetUnsignedIntegerValue(ref PropertyKey key, out uint val);
+        void SetSignedIntegerValue(ref PropertyKey key, int val);
+        void GetSignedIntegerValue(ref PropertyKey key, out int val);
+        void SetUnsignedLargeIntegerValue(ref PropertyKey key, ulong val);
+        void GetUnsignedLargeIntegerValue(ref PropertyKey key, out ulong val);
+        void SetSignedLargeIntegerValue(ref PropertyKey key, long val);
+        void GetSignedLargeIntegerValue(ref PropertyKey key, out long val);
+        void SetFloatValue(ref PropertyKey key, float val);
+        void GetFloatValue(ref PropertyKey key, out float val);
+        void SetErrorValue(ref PropertyKey key, int val);
+        void GetErrorValue(ref PropertyKey key, out int val);
+        void SetKeyValue(ref PropertyKey key, ref PropertyKey val);
+        void GetKeyValue(ref PropertyKey key, out PropertyKey val);
+        void SetBoolValue(ref PropertyKey key, int val);
+        void GetBoolValue(ref PropertyKey key, out int val);
+        void SetIUnknownValue(ref PropertyKey key, [MarshalAs(UnmanagedType.IUnknown)] object val);
+        void GetIUnknownValue(ref PropertyKey key, [MarshalAs(UnmanagedType.IUnknown)] out object val);
+        void SetGuidValue(ref PropertyKey key, ref Guid val);
+        void GetGuidValue(ref PropertyKey key, out Guid val);
+        void SetBufferValue(ref PropertyKey key, [MarshalAs(UnmanagedType.LPArray)] byte[] val, uint cb);
+    }
+    [ComImport, Guid("0c15d503-d017-47ce-9016-7b3f978721cc")]
+    class PortableDeviceValues {}
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PropertyKey { public Guid fmtid; public uint pid; }
+
+    public static string TryPushUrl(string url) {
+        var mgr = (IPortableDeviceManager)new PortableDeviceManager();
+        uint count = 0;
+        mgr.GetDevices(null, ref count);
+        if (count == 0) return "NO_WPD_COM";
+        var ids = new string[count];
+        mgr.GetDevices(ids, ref count);
+        var dev = (IPortableDevice)new PortableDevice();
+        var clientInfo = (IPortableDeviceValues)new PortableDeviceValues();
+        dev.Open(ids[0], clientInfo);
+
+        // Standard WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_WRITE
+        var cmdParams = (IPortableDeviceValues)new PortableDeviceValues();
+        var catKey = new PropertyKey { fmtid = new Guid("2d8a6512-a74c-448e-ba8a-f4ac07c49399"), pid = 2 };
+        var idKey  = new PropertyKey { fmtid = new Guid("2d8a6512-a74c-448e-ba8a-f4ac07c49399"), pid = 3 };
+        var mtpCat = new Guid("4d545058-1a2e-4106-a357-771e0819fc56");
+        cmdParams.SetGuidValue(ref catKey, ref mtpCat);
+        cmdParams.SetUnsignedIntegerValue(ref idKey, 13);
+
+        var opKey = new PropertyKey { fmtid = new Guid("4d545058-1a2e-4106-a357-771e0819fc56"), pid = 1001 };
+        var dataKey = new PropertyKey { fmtid = new Guid("4d545058-1a2e-4106-a357-771e0819fc56"), pid = 1004 };
+        byte[] payload = Encoding.Unicode.GetBytes(url + "\0");
+        cmdParams.SetUnsignedIntegerValue(ref opKey, 0x9805);
+        cmdParams.SetBufferValue(ref dataKey, payload, (uint)payload.Length);
+
+        IPortableDeviceValues res;
+        dev.SendCommand(0, cmdParams, out res);
+        int hr = 0;
+        var resKey = new PropertyKey { fmtid = new Guid("2d8a6512-a74c-448e-ba8a-f4ac07c49399"), pid = 5 };
+        try { res.GetErrorValue(ref resKey, out hr); } catch { hr = -1; }
+        return hr >= 0 ? "OK" : ("REJECTED:" + hr.ToString("X"));
+    }
+}
+"@
+Add-Type -TypeDefinition $code -Language CSharp | Out-Null
+$status = [WpdMtpPush]::TryPushUrl('__URL__')
+Write-Output ("WPD_DEV=" + $devName)
+Write-Output ("WPD_STATUS=" + $status)
+""".replace("__URL__", safe_url)
+
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception as exc:
+        return False, f"error:{exc}"
+
+    out = (proc.stdout or "").strip()
+    if "WPD_NONE" in out:
+        return False, "none"
+    dev_name = ""
+    status = ""
+    for line in out.splitlines():
+        if line.startswith("WPD_DEV="):
+            dev_name = line.partition("=")[2].strip()
+        elif line.startswith("WPD_STATUS="):
+            status = line.partition("=")[2].strip()
+    if dev_name:
+        emit(f"تم اكتشاف هاتف بوضع MTP (Windows WPD): {dev_name}")
+    if status == "OK":
+        return True, dev_name or "MTP"
+    if dev_name:
+        return False, f"rejected:{dev_name}"
+    return False, "none"
+
+
 def open_youtube_or_chrome(
     url: str = YOUTUBE_URL,
     adb_engine: AdbEngine | None = None,
     on_line: Callable[[str], None] = lambda _s: None,
     mtp_send_fn: Callable[[str], bool] | None = None,
+    wpd_send_fn: Callable[[str, Callable[[str], None]], tuple[bool, str]] | None = None,
 ) -> ServiceToolResult:
-    """Open YouTube or Chrome on the connected phone via ADB (if active) or USB MTP."""
+    """Open YouTube or Chrome via ADB (if active), Windows WPD MTP, or pyusb MTP."""
     lines: list[str] = []
 
     def emit(msg: str) -> None:
@@ -367,7 +522,7 @@ def open_youtube_or_chrome(
     if adb_engine is not None:
         try:
             if adb_engine.status() == "device":
-                emit(f"جارٍ فتح {label} عبر ADB ({target_url})…")
+                emit(f"جارٍ فتح {label} عبر ADB…")
                 task = AdbTask(
                     f"Open {label}",
                     target_url,
@@ -375,33 +530,54 @@ def open_youtube_or_chrome(
                 )
                 res = adb_engine.run_task(task, emit)
                 if res.ok:
-                    msg = f"✔ تم فتح {label} على الهاتف عبر ADB."
+                    msg = f"✔ تم فتح {label} على الهاتف عبر ADB بنجاح."
                     emit(msg)
                     return ServiceToolResult(True, msg, lines)
         except Exception as exc:
             emit(f"تنبيه ADB: {exc}")
 
-    # 2. MTP USB path (when USB debugging is off)
+    # 2. Windows Native WPD MTP path (works without replacing Windows MTP driver!)
+    rejected_device = ""
+    wpd_fn = wpd_send_fn or _send_mtp_url_windows_wpd
+    if mtp_send_fn is None or wpd_send_fn is not None:
+        try:
+            emit(f"جارٍ فحص الهاتف في وضع MTP (WPD) لفتح {label}…")
+            wpd_ok, detail = wpd_fn(target_url, emit)
+            if wpd_ok:
+                msg = f"✔ تم إرسال رابط {label} عبر MTP ({detail}). اضغط «عرض / View» على شاشة الهاتف."
+                emit(msg)
+                return ServiceToolResult(True, msg, lines)
+            if detail.startswith("rejected:"):
+                rejected_device = detail.partition(":")[2]
+        except Exception as exc:
+            emit(f"تنبيه WPD: {exc}")
+
+    # 3. Raw USB MTP fallback (libusb / UsbDk)
     sender = mtp_send_fn or _send_mtp_url_usb
     try:
-        emit(f"جارٍ إرسال رابط {label} عبر وضع MTP ({target_url})…")
         sent = sender(target_url)
-    except Exception as exc:
-        err = f"تعذّر فتح {label} عبر MTP: {exc}"
-        emit(err)
-        return ServiceToolResult(False, err, lines)
+    except Exception:
+        sent = False
 
-    if not sent:
+    if sent:
+        msg = f"✔ تم إرسال أمر فتح {label} عبر MTP بنجاح. اضغط «عرض / View» على شاشة الهاتف."
+        emit(msg)
+        return ServiceToolResult(True, msg, lines)
+
+    if rejected_device:
         err = (
-            f"لم يُعثر على هاتف في وضع MTP أو ADB لفتح {label}. "
-            "صِل الهاتف بوضع نقل الملفات (MTP) أو فعّل تصحيح USB."
+            f"✖ الهاتف ({rejected_device}) متصل بوضع MTP لكن حماية النظام ترفض فتح المتصفح عبر MTP. "
+            "لأجهزة سامسونج استخدم «تفعيل ADB (*#0*#)»، ولأجهزة Infinix/Tecno/Itel استخدم وضع SPD أو MTK / Meta Mode."
         )
         emit(err)
         return ServiceToolResult(False, err, lines)
 
-    msg = f"✔ تم إرسال أمر فتح {label} عبر MTP بنجاح. اضغط «عرض / View» على شاشة الهاتف."
-    emit(msg)
-    return ServiceToolResult(True, msg, lines)
+    err = (
+        f"✖ لم يُعثر على هاتف في وضع MTP أو ADB لفتح {label}. "
+        "صِل الهاتف بوضع نقل الملفات (MTP) أو فعّل تصحيح USB."
+    )
+    emit(err)
+    return ServiceToolResult(False, err, lines)
 
 
 def _send_mtp_url_usb(url: str) -> bool:

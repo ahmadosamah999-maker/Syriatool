@@ -155,6 +155,7 @@ class ConnectPage(QWidget):
         self.details.setText(text)
         self.notice.emit(text)
         if not info.extra.get("status"):
+            self.progress.setValue(100)
             self.info_read.emit(info)
 
     @Slot()

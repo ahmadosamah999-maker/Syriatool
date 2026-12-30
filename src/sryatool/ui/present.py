@@ -3,6 +3,7 @@
 import os
 import re
 import time
+from dataclasses import dataclass
 from datetime import datetime
 
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
@@ -15,6 +16,137 @@ SERIAL_MODES = (DeviceMode.MTK_BROM, DeviceMode.MTK_PRELOADER,
                 DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL,
                 DeviceMode.SAMSUNG_DOWNLOAD)
 BRANDS = ("Samsung", "Xiaomi", "OPPO", "Vivo", "Honor", "Tecno", "Infinix", "Itel", "Realme", "Motorola")
+
+
+@dataclass(frozen=True)
+class BrandProfile:
+    name: str
+    chips: tuple[str, ...]
+    default_chip: str
+    samsung_mode: bool = False
+    meta_mode: bool = False
+    summary_ar: str = ""
+    summary_en: str = ""
+
+    def summary(self) -> str:
+        from sryatool.ui.strings import is_rtl
+        return self.summary_ar if is_rtl() else self.summary_en
+
+
+BRAND_PROFILES: dict[str, BrandProfile] = {
+    "Samsung": BrandProfile(
+        "Samsung", ("mtk", "qcom", "spd"), "mtk", samsung_mode=True, meta_mode=False,
+        summary_ar="وضعيات سامسونج: *#0*# / Download Mode + MTK + Qualcomm EDL + SPD",
+        summary_en="Samsung Modes: *#0*# / Download Mode + MTK + Qualcomm EDL + SPD",
+    ),
+    "Infinix": BrandProfile(
+        "Infinix", ("mtk", "spd"), "mtk", samsung_mode=False, meta_mode=True,
+        summary_ar="وضعيات Infinix: أقسام MTK الثلاثة (BROM / Preloader-V6 / Meta) + SPD Unisoc",
+        summary_en="Infinix Modes: 3 MTK Sections (BROM / Preloader-V6 / Meta) + SPD Unisoc",
+    ),
+    "Tecno": BrandProfile(
+        "Tecno", ("mtk", "spd"), "mtk", samsung_mode=False, meta_mode=True,
+        summary_ar="وضعيات Tecno: أقسام MTK الثلاثة (BROM / Preloader-V6 / Meta) + SPD Unisoc",
+        summary_en="Tecno Modes: 3 MTK Sections (BROM / Preloader-V6 / Meta) + SPD Unisoc",
+    ),
+    "Itel": BrandProfile(
+        "Itel", ("spd", "mtk"), "spd", samsung_mode=False, meta_mode=True,
+        summary_ar="وضعيات Itel: وضع SPD / Unisoc (الأساسي) + أقسام MTK الثلاثة (BROM / Preloader / Meta)",
+        summary_en="Itel Modes: SPD / Unisoc (Primary) + 3 MTK Sections (BROM / Preloader / Meta)",
+    ),
+    "Xiaomi": BrandProfile(
+        "Xiaomi", ("mtk", "qcom", "spd"), "mtk", samsung_mode=False, meta_mode=False,
+        summary_ar="وضعيات Xiaomi / Redmi / Poco: MTK (BROM/HyperOS V6) + Qualcomm EDL + Fastboot + SPD",
+        summary_en="Xiaomi / Redmi / Poco Modes: MTK (BROM/HyperOS V6) + Qualcomm EDL + Fastboot + SPD",
+    ),
+    "Honor": BrandProfile(
+        "Honor", ("mtk", "qcom"), "mtk", samsung_mode=False, meta_mode=False,
+        summary_ar="وضعيات Honor: MTK (BROM/Preloader-V6) + Qualcomm EDL + Fastboot / ADB",
+        summary_en="Honor Modes: MTK (BROM/Preloader-V6) + Qualcomm EDL + Fastboot / ADB",
+    ),
+    "OPPO": BrandProfile(
+        "OPPO", ("mtk", "qcom"), "mtk", samsung_mode=False, meta_mode=False,
+        summary_ar="وضعيات OPPO: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
+        summary_en="OPPO Modes: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
+    ),
+    "Vivo": BrandProfile(
+        "Vivo", ("mtk", "qcom"), "mtk", samsung_mode=False, meta_mode=False,
+        summary_ar="وضعيات Vivo: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
+        summary_en="Vivo Modes: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
+    ),
+    "Realme": BrandProfile(
+        "Realme", ("spd", "mtk", "qcom"), "spd", samsung_mode=False, meta_mode=False,
+        summary_ar="وضعيات Realme: SPD Unisoc (سلسلة C/Note) + MTK + Qualcomm EDL",
+        summary_en="Realme Modes: SPD Unisoc (C/Note Series) + MTK + Qualcomm EDL",
+    ),
+    "Motorola": BrandProfile(
+        "Motorola", ("spd", "mtk"), "spd", samsung_mode=False, meta_mode=False,
+        summary_ar="وضعيات Motorola: SPD Unisoc (Moto E) + MTK (Moto G) + Fastboot (Config/FRP)",
+        summary_en="Motorola Modes: SPD Unisoc (Moto E) + MTK (Moto G) + Fastboot (Config/FRP)",
+    ),
+}
+
+
+def brand_profile(brand: str) -> BrandProfile:
+    return BRAND_PROFILES.get(brand, BRAND_PROFILES["Samsung"])
+
+
+def platform_from_adb_info(info: DeviceInfo) -> str | None:
+    """Infer chip platform (mtk / spd / qcom) from ADB getprop SoC string."""
+    raw = f"{info.extra.get('soc_platform', '')} {info.chipset or ''}".lower()
+    if any(tok in raw for tok in ("ums", "sp98", "sc98", "sc77", "ud710", "sprd", "unisoc", "tiger", "t603", "t606", "t612")):
+        return "spd"
+    if any(tok in raw for tok in ("mt6", "mt8", "helio", "dimensity", "mediatek")):
+        return "mtk"
+    if any(tok in raw for tok in ("qcom", "msm", "sdm", "sm6", "sm7", "sm8", "sm4", "bengal", "trinket", "holi", "lahaina", "taro", "kalama", "kona")):
+        return "qcom"
+    return None
+
+
+def format_work_line(line: str) -> str | None:
+    """Translate noisy raw CLI lines into clean technician-friendly output for Connection box."""
+    text = (line or "").strip()
+    if not text:
+        return None
+    low = text.lower()
+    if low.startswith("starting: intent"):
+        if "youtube" in low:
+            return "• جارٍ تشغيل YouTube على شاشة الهاتف…"
+        if "google.com" in low:
+            return "• جارٍ تشغيل Chrome على شاشة الهاتف…"
+        if "settings" in low:
+            return "• جارٍ فتح إعدادات الهاتف…"
+        return None
+    if "warning: activity not started" in low:
+        return "• الشاشة الرئيسية مفتوحة بالفعل على الهاتف."
+    m = re.match(r"^(\[\d+/\d+\])\s+adb\s+(.+)$", text)
+    if m:
+        step, cmd = m.group(1), m.group(2)
+        if "setup_wizard_has_run" in cmd:
+            return f"• {step} تفعيل حالة إكمال معالج الإعداد الأولي…"
+        if "content insert" in cmd and "user_setup_complete" in cmd:
+            return f"• {step} تثبيت حالة اكتمال الإعداد في النظام…"
+        if "user_setup_complete" in cmd:
+            return f"• {step} تفعيل اكتمال إعداد المستخدم…"
+        if "device_provisioned" in cmd:
+            return f"• {step} تفعيل تهيئة الجهاز (Device Provisioned)…"
+        if "android.intent.category.HOME" in cmd:
+            return f"• {step} فتح الشاشة الرئيسية للهاتف…"
+        if "youtube.com" in cmd:
+            return f"• {step} إرسال أمر فتح YouTube…"
+        if "google.com" in cmd:
+            return f"• {step} إرسال أمر فتح Chrome…"
+        if cmd == "reboot":
+            return f"• {step} إعادة تشغيل النظام…"
+        if cmd == "reboot recovery":
+            return f"• {step} إعادة التشغيل إلى وضع Recovery…"
+        if cmd == "reboot edl":
+            return f"• {step} إعادة التشغيل إلى وضع Qualcomm EDL 9008…"
+        if cmd == "reboot download":
+            return f"• {step} إعادة التشغيل إلى وضع Samsung Download…"
+        if cmd == "shell dumpsys battery":
+            return f"• {step} قراءة حالة البطارية…"
+    return line
 # Audio, HID, printer, storage, hub, smart card, video, wireless: never a phone
 # we serve unless its ids or another interface say so.
 _PERIPHERAL_CLASSES = frozenset({0x01, 0x03, 0x07, 0x08, 0x09, 0x0B, 0x0E, 0xE0})
@@ -213,7 +345,15 @@ def info_lines(info: DeviceInfo) -> list[str]:
             ("security_patch", info.security_patch), ("battery", battery),
             ("imei", info.imei),
         ]
-        return [f"{tr(key)}: {value or '—'}" for key, value in fields]
+        lines = [f"{tr(key)}: {value or '—'}" for key, value in fields]
+        if info.extra.get("soc_platform"):
+            lines.append(f"{tr('soc_platform')}: {info.extra['soc_platform']}")
+        if info.extra.get("serial_no"):
+            lines.append(f"{tr('serial_no')}: {info.extra['serial_no']}")
+        if info.extra.get("bootloader_state"):
+            bl = tr("bl_locked" if info.extra["bootloader_state"] == "locked" else "bl_unlocked")
+            lines.append(f"{tr('bootloader_state')}: {bl}")
+        return lines
     if info.mode is DeviceMode.MTP:
         fields = [("brand", info.brand), ("model", info.model), ("usb", info.extra.get("usb"))]
         return [f"{tr(key)}: {value or '—'}" for key, value in fields]

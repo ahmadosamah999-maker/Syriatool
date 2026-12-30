@@ -1,5 +1,12 @@
-"""Tools tab: isolated 3-section MediaTek hub (BROM / Preloader-V6 / Meta Mode),
-SPD/Unisoc, Qualcomm EDL 9008, and ADB/MTP/Samsung quick service tools.
+"""Tools tab: brand-specialized, mode-isolated service workspace.
+
+Each brand exposes ONLY its real hardware modes and operations:
+- Samsung: Samsung Mode (*#0*# ADB, MTP/ADB YouTube & Chrome, Download Mode),
+  MTK (BROM + Preloader/V6), Qualcomm EDL 9008, SPD/Unisoc, ADB/MTP.
+- Infinix / Tecno / Itel (Transsion): 3 Isolated MTK sections (BROM / Preloader-V6 /
+  Meta Mode), SPD/Unisoc, ADB/MTP (no Samsung *#0*# or Download Mode).
+- Xiaomi / Honor / OPPO / Vivo / Realme / Motorola: strictly bound to their real
+  chipsets and modes with an interactive mode-filter strip.
 """
 
 from datetime import datetime
@@ -7,6 +14,7 @@ from datetime import datetime
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -41,6 +49,7 @@ from sryatool.engines.service_tools import (
 from sryatool.ui.icons import icon
 from sryatool.ui.present import (
     DevicePresence,
+    brand_profile,
     device_report,
     info_lines,
     mode_text,
@@ -66,7 +75,7 @@ class _ServiceToolWorker(QObject):
 
 
 class DeviceInfoPage(QWidget):
-    """Read details and execute mode-isolated service tools across MTK, SPD, QCOM and ADB."""
+    """Read details and execute brand-specialized, mode-isolated service tools."""
 
     busy_changed = Signal(bool)
     notice = Signal(str)  # what is going on, for the Connection box
@@ -87,40 +96,72 @@ class DeviceInfoPage(QWidget):
         self._waiting_engine = None
         self._changes = 0  # target changes; a read they overlap is stale
         self._changes_at_start = 0
+        self._brand = "Samsung"
+        self._platform = "mtk"
+        self._active_mode = "all"
 
         title = QLabel(tr("tools"))
         title.setObjectName("PageTitle")
-        hint = QLabel(tr("tools_hint"))
-        hint.setWordWrap(True)
+        self.brand_banner = QLabel(tr("tools_hint"))
+        self.brand_banner.setWordWrap(True)
 
-        # --- Common ADB / MTP / Samsung Quick Service Tools ---
+        # --- Interactive Mode Selector Strip ("كل عملية ملزمة بعملياتها") ---
+        self.mode_buttons: dict[str, QPushButton] = {}
+        mode_group = QButtonGroup(self)
+        mode_group.setExclusive(True)
+        mode_bar = QHBoxLayout()
+        mode_bar.setSpacing(4)
+        for key, label_key in (
+            ("all", "mode_filter_all"),
+            ("brom", "mode_pill_brom"),
+            ("preloader", "mode_pill_preloader"),
+            ("meta", "mode_pill_meta"),
+            ("spd", "mode_pill_spd"),
+            ("qcom", "mode_pill_qcom"),
+            ("samsung", "mode_pill_samsung"),
+            ("adb", "mode_pill_adb"),
+        ):
+            btn = QPushButton(tr(label_key))
+            btn.setObjectName("Filter")
+            btn.setCheckable(True)
+            btn.clicked.connect(lambda _c=False, k=key: self.select_mode(k))
+            mode_group.addButton(btn)
+            mode_bar.addWidget(btn)
+            self.mode_buttons[key] = btn
+        mode_bar.addStretch()
+        self.mode_buttons["all"].setChecked(True)
+
+        # --- Samsung Exclusive Section (*#0*# Test Mode / Download Mode) ---
+        self.samsung_adb_button = _tool("samsung_testmode_adb", "phone", lambda: self._run_service_tool(
+            tr("samsung_testmode_adb"), lambda cb: samsung_testmode_enable_adb(cb)))
+        self.reboot_download_button = _tool(
+            "reboot_download", "usb", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
+        self.samsung_box = _section_box(
+            tr("section_samsung_mode"),
+            (self.samsung_adb_button, self.reboot_download_button),
+            hint_text=tr("section_samsung_mode_hint"),
+        )
+
+        # --- General ADB & MTP Section (Mode-Bound Operations) ---
         self.read_button = _tool("read_info", "info", self.read)
         self.mtp_button = _tool("read_mtp", "phone", self.read_mtp)
         self.battery_button = _tool("battery_info", "battery", self.read_battery)
-        self.reboot_button = _tool("reboot_system", "power", self.reboot_system)
-        self.recovery_button = _tool("reboot_recovery", "restart", self.reboot_recovery)
-        self.reboot_edl_button = _tool(
-            "reboot_edl", "usb", lambda: self._run(tr("reboot_edl"), REBOOT_EDL))
-        self.reboot_download_button = _tool(
-            "reboot_download", "usb", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
         self.adb_frp_button = _tool("reset_frp_adb", "link", self.reset_frp_adb, danger=True)
         self.open_youtube_button = _tool("open_youtube", "link", lambda: self._run_service_tool(
             tr("open_youtube"), lambda cb: open_youtube_or_chrome(YOUTUBE_URL, self.engines.adb, cb)))
         self.open_chrome_button = _tool("open_chrome", "link", lambda: self._run_service_tool(
             tr("open_chrome"), lambda cb: open_youtube_or_chrome(CHROME_URL, self.engines.adb, cb)))
-        self.samsung_adb_button = _tool("samsung_testmode_adb", "phone", lambda: self._run_service_tool(
-            tr("samsung_testmode_adb"), lambda cb: samsung_testmode_enable_adb(cb)))
-
+        self.reboot_button = _tool("reboot_system", "power", self.reboot_system)
+        self.recovery_button = _tool("reboot_recovery", "restart", self.reboot_recovery)
         self.common_box = _section_box(
             tr("section_adb_general"),
             (
                 self.read_button, self.mtp_button,
-                self.battery_button, self.adb_frp_button,
+                self.adb_frp_button, self.battery_button,
                 self.open_youtube_button, self.open_chrome_button,
-                self.samsung_adb_button, self.reboot_button,
-                self.recovery_button, self.reboot_edl_button,
-                self.reboot_download_button,
+                self.reboot_button, self.recovery_button,
             ),
+            hint_text=tr("section_adb_general_hint"),
         )
 
         # --- MediaTek Section 1: BROM Mode (BootROM / SLA-DAA Bypass) ---
@@ -170,7 +211,7 @@ class DeviceInfoPage(QWidget):
             hint_text=tr("section_mtk_preloader_hint"),
         )
 
-        # --- MediaTek Section 3: Meta Mode (Infinix / Tecno / Itel / MTK AT Meta) ---
+        # --- MediaTek Section 3: Meta Mode (Transsion: Infinix / Tecno / Itel) ---
         self.mtk_meta_info_button = _tool("mtk_meta_info", "info", lambda: self._run_service_tool(
             tr("mtk_meta_info"), lambda cb: mtk_meta_read_info(cb)))
         self.mtk_meta_adb_button = _tool("mtk_meta_adb", "chip", lambda: self._run_service_tool(
@@ -198,18 +239,25 @@ class DeviceInfoPage(QWidget):
         self.spd_box = _section_box(
             tr("platform_spd"),
             (self.spd_info_button, self.spd_frp_button, self.spd_format_button),
+            hint_text=tr("section_spd_hint"),
         )
 
-        # --- Qualcomm EDL 9008 Section ---
+        # --- Qualcomm EDL 9008 Section (including Reboot EDL 9008) ---
         self.qcom_info_button = _tool("wait_qcom", "chip", self._toggle_wait_qcom)
         self.qcom_frp_button = _tool(
             "reset_frp_qcom", "link", lambda: self.run_profile.emit("qcom_erase_frp"), danger=True)
         self.qcom_format_button = _tool(
             "format_data_qcom", "trash", lambda: self.run_profile.emit("qcom_reset_data"),
             danger=True)
+        self.reboot_edl_button = _tool(
+            "reboot_edl", "usb", lambda: self._run(tr("reboot_edl"), REBOOT_EDL))
         self.qcom_box = _section_box(
             tr("platform_qcom"),
-            (self.qcom_info_button, self.qcom_frp_button, self.qcom_format_button),
+            (
+                self.qcom_info_button, self.qcom_frp_button,
+                self.qcom_format_button, self.reboot_edl_button,
+            ),
+            hint_text=tr("section_qcom_hint"),
         )
 
         self.details = QLabel(tr("device_info_hint"))
@@ -231,6 +279,7 @@ class DeviceInfoPage(QWidget):
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(10)
         for section in (
+            self.samsung_box,
             self.mtk_brom_box,
             self.mtk_preloader_box,
             self.mtk_meta_box,
@@ -249,14 +298,121 @@ class DeviceInfoPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(title)
-        layout.addWidget(hint)
+        layout.addWidget(self.brand_banner)
+        layout.addLayout(mode_bar)
         layout.addWidget(scroll, 1)
 
-        self.show_platform("mtk")
+        self._apply_visibility()
 
     @property
     def busy(self) -> bool:
         return self._thread is not None
+
+    def set_brand(self, brand: str) -> None:
+        """Specialize visible modes and tools for ``brand``."""
+        self._brand = brand
+        self._active_mode = "all"
+        self.mode_buttons["all"].setChecked(True)
+        self._apply_visibility()
+
+    def show_platform(self, platform: str) -> None:
+        self._platform = platform
+        self._active_mode = "all"
+        self.mode_buttons["all"].setChecked(True)
+        self._apply_visibility()
+
+    def show_mediatek(self, shown: bool) -> None:
+        self.show_platform("mtk" if shown else "spd")
+
+    def select_mode(self, mode_key: str) -> None:
+        """Isolate the workspace to a single mode (or 'all' valid modes for this brand/chip)."""
+        if mode_key in self.mode_buttons:
+            self._active_mode = mode_key
+            self.mode_buttons[mode_key].setChecked(True)
+            self._apply_visibility()
+
+    def _apply_visibility(self) -> None:
+        prof = brand_profile(self._brand)
+        is_mtk = self._platform == "mtk"
+        is_spd = self._platform == "spd"
+        is_qcom = self._platform == "qcom"
+
+        avail = {
+            "brom": is_mtk,
+            "preloader": is_mtk,
+            "meta": is_mtk and prof.meta_mode,
+            "spd": is_spd,
+            "qcom": is_qcom,
+            "samsung": prof.samsung_mode,
+            "adb": True,
+        }
+
+        # Update mode pills: show only modes valid for this Brand + Chip
+        for key, btn in self.mode_buttons.items():
+            btn.setVisible(key == "all" or avail.get(key, False))
+
+        if self._active_mode != "all" and not avail.get(self._active_mode, False):
+            self._active_mode = "all"
+            self.mode_buttons["all"].setChecked(True)
+
+        def show_sec(key: str) -> bool:
+            return avail[key] and self._active_mode in ("all", key)
+
+        vis_brom = show_sec("brom")
+        vis_pl = show_sec("preloader")
+        vis_meta = show_sec("meta")
+        vis_spd = show_sec("spd")
+        vis_qcom = show_sec("qcom")
+        vis_sam = show_sec("samsung")
+        vis_adb = show_sec("adb")
+
+        self.mtk_brom_box.setVisible(vis_brom)
+        for btn in (
+            self.wait_button, self.mtk_frp_button, self.mtk_format_button,
+            self.mtk_brom_cache_button, self.mtk_brom_unlock_button, self.mtk_brom_lock_button,
+        ):
+            btn.setVisible(vis_brom)
+
+        self.mtk_preloader_box.setVisible(vis_pl)
+        for btn in (
+            self.mtk_pl_info_button, self.mtk_pl_frp_button, self.mtk_pl_format_button,
+            self.mtk_pl_unlock_button, self.mtk_pl_reboot_button,
+        ):
+            btn.setVisible(vis_pl)
+
+        self.mtk_meta_box.setVisible(vis_meta)
+        for btn in (
+            self.mtk_meta_info_button, self.mtk_meta_adb_button,
+            self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
+        ):
+            btn.setVisible(vis_meta)
+
+        self.spd_box.setVisible(vis_spd)
+        for btn in (self.spd_info_button, self.spd_frp_button, self.spd_format_button):
+            btn.setVisible(vis_spd)
+
+        self.qcom_box.setVisible(vis_qcom)
+        for btn in (
+            self.qcom_info_button, self.qcom_frp_button,
+            self.qcom_format_button, self.reboot_edl_button,
+        ):
+            btn.setVisible(vis_qcom)
+
+        self.samsung_box.setVisible(vis_sam)
+        for btn in (self.samsung_adb_button, self.reboot_download_button):
+            btn.setVisible(vis_sam)
+
+        self.common_box.setVisible(vis_adb)
+        for btn in (
+            self.read_button, self.mtp_button, self.adb_frp_button, self.battery_button,
+            self.open_youtube_button, self.open_chrome_button,
+            self.reboot_button, self.recovery_button,
+        ):
+            btn.setVisible(vis_adb)
+
+        chip_label = tr(f"platform_{self._platform}") if self._platform in ("mtk", "spd", "qcom") else self._platform
+        self.brand_banner.setText(f"{self._brand}  —  {chip_label}  |  {prof.summary()}")
+        self._update_buttons()
 
     def on_event(self, event) -> None:
         if not self.presence.update(event):
@@ -365,42 +521,17 @@ class DeviceInfoPage(QWidget):
 
     @Slot(object)
     def _on_service_tool(self, result) -> None:
-        summary = getattr(result, "summary", None) or task_result_text(result)
-        self.notice.emit(summary)
+        if getattr(result, "ok", False):
+            self.advanced.emit(100)
+        if not getattr(result, "lines", None):
+            summary = getattr(result, "summary", None) or task_result_text(result)
+            self.logbus.log(summary)
 
     @Slot(object)
     def _on_task(self, result: TaskResult) -> None:
+        if result.ok:
+            self.advanced.emit(100)
         self.logbus.log(task_result_text(result))
-
-    def show_platform(self, platform: str) -> None:
-        is_mtk = platform == "mtk"
-        is_spd = platform == "spd"
-        is_qcom = platform == "qcom"
-
-        for box in (self.mtk_brom_box, self.mtk_preloader_box, self.mtk_meta_box):
-            box.setVisible(is_mtk)
-        for btn in (
-            self.wait_button, self.mtk_frp_button, self.mtk_format_button,
-            self.mtk_brom_cache_button, self.mtk_brom_unlock_button, self.mtk_brom_lock_button,
-            self.mtk_pl_info_button, self.mtk_pl_frp_button, self.mtk_pl_format_button,
-            self.mtk_pl_unlock_button, self.mtk_pl_reboot_button,
-            self.mtk_meta_info_button, self.mtk_meta_adb_button,
-            self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
-        ):
-            btn.setVisible(is_mtk)
-
-        self.spd_box.setVisible(is_spd)
-        for btn in (self.spd_info_button, self.spd_frp_button, self.spd_format_button):
-            btn.setVisible(is_spd)
-
-        self.qcom_box.setVisible(is_qcom)
-        for btn in (self.qcom_info_button, self.qcom_frp_button, self.qcom_format_button):
-            btn.setVisible(is_qcom)
-
-        self._update_buttons()
-
-    def show_mediatek(self, shown: bool) -> None:
-        self.show_platform("mtk" if shown else "spd")
 
     def _toggle_wait(self) -> None:
         if self.waiting:
@@ -519,11 +650,15 @@ class DeviceInfoPage(QWidget):
             known = mode not in (None, DeviceMode.UNKNOWN) and info.mode is not DeviceMode.MTP
             shown = mode if known else info.mode
             lines = [f"{tr('detected_mode')}: {mode_text(shown)}"] + lines
-        self.details.setText("\n".join(lines))
+        text = "\n".join(lines)
+        self.details.setText(text)
         if not info.extra.get("status"):
             self._set_report((info, lines))
-            self.info_read.emit(info)
+            self.advanced.emit(100)
         self.logbus.log(" | ".join(lines))
+        if not info.extra.get("status"):
+            self.logbus.log(tr("read_done"))
+            self.info_read.emit(info)
 
     def _set_report(self, report) -> None:
         self._report = report
