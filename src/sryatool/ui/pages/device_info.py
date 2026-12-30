@@ -552,7 +552,9 @@ class DeviceInfoPage(QWidget):
         self.quick_model_combo.clear()
         self.quick_model_combo.addItem(tr("quick_model_auto"), None)
         for m in models:
-            self.quick_model_combo.addItem(f"{m.model}  [{m.soc}]", m)
+            # Show the friendly name (e.g. "Itel A70 (Unisoc T603)") and the model
+            # code, so a technician recognises the device and search matches both.
+            self.quick_model_combo.addItem(f"{m.name}  ·  {m.model}  [{m.soc}]", m)
         self.quick_model_combo.blockSignals(False)
 
     def _on_quick_model_changed(self, _idx: int) -> None:
