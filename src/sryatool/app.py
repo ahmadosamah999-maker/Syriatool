@@ -282,6 +282,13 @@ def main() -> int:
     window.page("readiness").configure(LOADERS_DIR, DRIVERS_DIR, BUNDLE_DIR, settings)
     window.page("spd_hub").load_presets(LOADERS_DIR, BUNDLE_DIR)
     window.show()
+    # Optional preview of the new Workspace UI; the shipping window is untouched.
+    workspace = None
+    if os.environ.get("SRYATOOL_UI") == "workspace":
+        from sryatool.ui.workspace import WorkspaceWindow
+        workspace = WorkspaceWindow(engines=engines, logbus=logbus)
+        window.hide()
+        workspace.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 
     visible = EventFilter()
@@ -304,6 +311,8 @@ def main() -> int:
         for event in visible(events):
             logbus.log(describe_event(event))
             window.handle_event(event)
+            if workspace is not None:
+                workspace.handle_event(event)
 
     poll()
     timer = QTimer(window)
