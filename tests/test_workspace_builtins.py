@@ -17,9 +17,23 @@ def test_reboot_uses_reboot_normal_on_mtk_and_samsung():
     assert resolve_builtin("reboot_system", cat.SAMSUNG) == BuiltinAction("reboot", engine_attr="samsung")
 
 
-def test_reboot_on_other_platforms_is_unavailable_not_wrong():
-    for p in (cat.QCOM, cat.SPD, cat.ADB, cat.FASTBOOT):
+def test_reboot_system_via_adb_on_adb_fastboot():
+    for p in (cat.ADB, cat.FASTBOOT):
         a = resolve_builtin("reboot_system", p)
+        assert a.kind == "adb_reboot" and a.args == ("reboot",)
+
+
+def test_reboot_submodes_are_adb_commands():
+    assert resolve_builtin("reboot_recovery", cat.ADB).args == ("reboot", "recovery")
+    assert resolve_builtin("reboot_edl", cat.ADB).args == ("reboot", "edl")
+    assert resolve_builtin("reboot_download", cat.ADB).args == ("reboot", "download")
+    assert resolve_builtin("reboot_fastboot", cat.ADB).args == ("reboot", "bootloader")
+
+
+def test_reboot_on_brom_platforms_is_unavailable_not_wrong():
+    # SPD/QCOM in BROM/download can't take adb reboots -> honest unavailable
+    for p in (cat.QCOM, cat.SPD):
+        a = resolve_builtin("reboot_recovery", p)
         assert a.kind == "unavailable" and a.reason == "reboot_mode"
 
 
