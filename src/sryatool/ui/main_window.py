@@ -1,9 +1,11 @@
 """Main window: brands on top, the Connection box, the tools beside it, the console below."""
 
+from datetime import datetime
+import os
 import threading
 from itertools import permutations
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -11,6 +13,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -21,7 +24,7 @@ from sryatool.core.ota_updater import ota_summary_text, resolve_models_db_path
 from sryatool.core.types import DeviceMode
 from sryatool.detect.monitor import Connected
 from sryatool.ui.console import Console
-from sryatool.ui.icons import icon, logo
+from sryatool.ui.icons import brand_icon, icon, logo
 from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
@@ -60,6 +63,17 @@ _TABS = {
 _DEVICE_PAGES = ("connect", "device_info", "spd_hub", "backup", "system_maintenance", "mtk_flash")
 _MEDIATEK_TABS = ("backup", "mtk_flash")
 _CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc", "qcom": "Qualcomm EDL"}
+_TAB_ICONS = {
+    "device_info": "chip",
+    "spd_hub": "usb",
+    "models": "models",
+    "backup": "backup",
+    "mtk_flash": "flash",
+    "system_maintenance": "shield",
+    "logs": "logs",
+    "settings": "gear",
+}
+_CHIP_ICONS = {"mtk": "chip", "spd": "usb", "qcom": "flash"}
 
 
 class _WindowsScan(QObject):
@@ -107,8 +121,8 @@ class _PipelineBar(QFrame):
         super().__init__(parent)
         self.setObjectName("PipelineBar")
         row = QHBoxLayout(self)
-        row.setContentsMargins(6, 4, 6, 4)
-        row.setSpacing(6)
+        row.setContentsMargins(4, 3, 4, 3)
+        row.setSpacing(4)
         self.steps: dict[str, QLabel] = {}
         for idx, (key, tr_key) in enumerate(self._STAGES, start=1):
             lbl = QLabel(f"{idx}. {tr(tr_key)}")
@@ -147,8 +161,8 @@ class MainWindow(QMainWindow):
                      else Qt.LayoutDirection.LeftToRight)
         self.setWindowTitle("SryaTool")
         self.setLayoutDirection(direction)
-        self.resize(1140, 680)
-        self.setMinimumSize(940, 580)
+        self.resize(1240, 740)
+        self.setMinimumSize(960, 620)
 
         self.connection = ConnectPage(engines, logbus)
         self._pages: dict[str, QWidget] = {"connect": self.connection}
@@ -161,10 +175,15 @@ class MainWindow(QMainWindow):
         tab_row = self._row("OperationTab", self._tabs, {name: tr(name) for name in _TABS},
                             self.goto)
         self._tabs["device_info"].setText(tr("tools"))
+        for tab_name, tab_btn in self._tabs.items():
+            tab_btn.setIcon(icon(_TAB_ICONS.get(tab_name, "info")))
+            tab_btn.setIconSize(QSize(15, 15))
+        # Settings already has a dedicated top-header button; hiding it here eliminates tab crowding!
+        self._tabs["settings"].hide()
         for name, page_class in _TABS.items():
             page = page_class(engines, logbus)
-            page.layout().setContentsMargins(14, 10, 14, 10)
-            page.layout().setSpacing(8)
+            page.layout().setContentsMargins(8, 6, 8, 6)
+            page.layout().setSpacing(6)
             for repeated in ("progress", "log_view"):  # the Connection box shows both
                 if hasattr(page, repeated):
                     getattr(page, repeated).hide()
@@ -177,28 +196,37 @@ class MainWindow(QMainWindow):
         column.setSpacing(0)
         self.pipeline = _PipelineBar()
         column.addWidget(self.pipeline)
-        column.addSpacing(5)
-        column.addLayout(self._row("ChipTab", self.chips, _CHIPS, self.choose_chip))
-        column.addSpacing(6)
+        column.addSpacing(4)
+        chip_row = self._row("ChipTab", self.chips, _CHIPS, self.choose_chip)
+        for ck, cb in self.chips.items():
+            cb.setIcon(icon(_CHIP_ICONS.get(ck, "chip")))
+            cb.setIconSize(QSize(15, 15))
+        column.addLayout(chip_row)
+        column.addSpacing(4)
         column.addLayout(tab_row)
         self._stack.setObjectName("Panel")
         column.addWidget(self._stack, 1)
-        column.addSpacing(8)
-        self.console.setFixedHeight(190)  # a question must not resize the window
+        column.addSpacing(5)
+        self.console.setFixedHeight(140)  # compact so workspace never crowds or overlaps
         column.addWidget(self.console)
 
-        # The Connection box is on the left in both languages.
+        # Resizable DFT Pro Split Workspace: Connection Dock | Operations Panel
         body = QWidget()
         body.setObjectName("Body")
         body.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.connection.setObjectName("Connection")
         self.connection.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        halves = QHBoxLayout(body)
-        halves.setContentsMargins(9, 9, 9, 9)
-        halves.setSpacing(9)
-        for half, stretch in ((self.connection, 9), (right, 11)):
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setHandleWidth(2)
+        for idx, (half, stretch) in enumerate(((self.connection, 7), (right, 13))):
             half.setLayoutDirection(direction)
-            halves.addWidget(half, stretch)
+            splitter.addWidget(half)
+            splitter.setStretchFactor(idx, stretch)
+        splitter.setSizes([410, 810])
+        halves = QHBoxLayout(body)
+        halves.setContentsMargins(4, 4, 4, 4)
+        halves.setSpacing(0)
+        halves.addWidget(splitter, 1)
 
         central = QWidget()
         layout = QVBoxLayout(central)
@@ -208,8 +236,11 @@ class MainWindow(QMainWindow):
         brands = QFrame()
         brands.setObjectName("Brands")
         brand_row = self._row("BrandTab", self.brands, {b: b for b in BRANDS}, self.choose_brand)
-        brand_row.setContentsMargins(9, 7, 9, 7)
-        brand_row.setSpacing(7)
+        for b_name, b_btn in self.brands.items():
+            b_btn.setIcon(brand_icon(b_name, 16))
+            b_btn.setIconSize(QSize(16, 16))
+        brand_row.setContentsMargins(6, 5, 6, 5)
+        brand_row.setSpacing(4)
         brands.setLayout(brand_row)
         layout.addWidget(brands)
         layout.addWidget(body, 1)
@@ -226,25 +257,42 @@ class MainWindow(QMainWindow):
     def _header(self) -> QFrame:
         header = QFrame()
         header.setObjectName("Header")
+        header.setFixedHeight(44)
         picture = QLabel()
         picture.setPixmap(logo())
         name = QLabel("SryaTool")
         name.setObjectName("AppName")
+        ver = QLabel(f"v{sryatool.__version__}")
+        ver.setObjectName("VersionPill")
+        self.screenshot_button = QPushButton(icon("phone"), tr("take_screenshot"))
+        self.screenshot_button.setIconSize(QSize(14, 14))
+        self.screenshot_button.setObjectName("Quiet")
+        self.screenshot_button.clicked.connect(self._take_screenshot)
         self._ready = QLabel()
         self._ready.setObjectName("Ready")
         settings = QPushButton(icon("gear"), tr("settings"))
+        settings.setIconSize(QSize(14, 14))
         settings.setObjectName("Quiet")
         settings.clicked.connect(lambda: self.goto("settings"))
         row = QHBoxLayout(header)
-        row.setContentsMargins(14, 6, 14, 6)
-        row.setSpacing(12)
+        row.setContentsMargins(10, 0, 10, 0)
+        row.setSpacing(8)
         row.addWidget(picture)
         row.addWidget(name)
-        row.addWidget(QLabel(f"–  {tr('app_subtitle')}"))
+        row.addWidget(ver)
+        row.addSpacing(8)
+        row.addWidget(self.screenshot_button)
         row.addStretch()
         row.addWidget(self._ready)
         row.addWidget(settings)
         return header
+
+    def _take_screenshot(self) -> None:
+        out_dir = os.path.join(os.path.expanduser("~"), "SryaTool", "screenshots")
+        os.makedirs(out_dir, exist_ok=True)
+        out_file = os.path.join(out_dir, f"sryatool_{datetime.now():%Y%m%d_%H%M%S}.png")
+        self.grab().save(out_file)
+        self.console.say(f"{tr('screenshot_saved')}: {out_file}", "OK")
 
     def _row(self, style: str, buttons: dict, labels: dict[str, str], action) -> QHBoxLayout:
         """Tab buttons of which one is always chosen."""
@@ -342,7 +390,11 @@ class MainWindow(QMainWindow):
         self._show_ready()
 
     def _show_ready(self) -> None:
-        self._ready.setText(f"● {tr('working' if self._busy() else 'ready')}")
+        busy = self._busy()
+        self._ready.setText(f"● {tr('working' if busy else 'ready')}")
+        self._ready.setProperty("busy", "true" if busy else "false")
+        self._ready.style().unpolish(self._ready)
+        self._ready.style().polish(self._ready)
 
     @Slot(str)
     def _on_message(self, message: str) -> None:
@@ -514,6 +566,10 @@ class MainWindow(QMainWindow):
         prof = brand_profile(brand)
         for chip_key, btn in self.chips.items():
             btn.setVisible(chip_key in prof.chips)
+        has_spd = "spd" in prof.chips
+        self._tabs["spd_hub"].setVisible(has_spd)
+        if not has_spd and self.current_page_name() == "spd_hub" and not self._busy():
+            self.goto("device_info")
         self.page("device_info").set_brand(brand)
         self.page("spd_hub").set_brand(brand)
         self.page("models").filter_brand(brand)

@@ -11,7 +11,7 @@ Each brand also shows its own dedicated Brand Loader Vault status & one-click im
 import os
 from datetime import datetime
 
-from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtCore import QObject, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -50,7 +51,7 @@ from sryatool.engines.service_tools import (
     open_youtube_or_chrome,
     samsung_testmode_enable_adb,
 )
-from sryatool.ui.icons import icon
+from sryatool.ui.icons import brand_badge, icon
 from sryatool.ui.present import (
     DevicePresence,
     brand_profile,
@@ -110,21 +111,30 @@ class DeviceInfoPage(QWidget):
         self.brand_header_card = QFrame()
         self.brand_header_card.setObjectName("BrandCard")
         hdr = QHBoxLayout(self.brand_header_card)
-        hdr.setContentsMargins(10, 8, 10, 8)
+        hdr.setContentsMargins(8, 6, 8, 6)
         hdr.setSpacing(8)
+        self.brand_badge_label = QLabel()
+        self.brand_badge_label.setFixedSize(34, 34)
+        self.brand_badge_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hdr_text = QVBoxLayout()
+        hdr_text.setContentsMargins(0, 0, 0, 0)
         hdr_text.setSpacing(2)
         self.brand_title = QLabel(tr("tools"))
         self.brand_title.setObjectName("PageTitle")
         self.brand_banner = QLabel(tr("tools_hint"))
+        self.brand_banner.setObjectName("MutedHint")
         self.brand_banner.setWordWrap(True)
+        self.brand_banner.hide()  # DFT Pro clean look: no unnecessary verbose subtitle
         self.brand_loader_status = QLabel()
+        self.brand_loader_status.setObjectName("MutedHint")
         self.brand_loader_status.setWordWrap(True)
         hdr_text.addWidget(self.brand_title)
         hdr_text.addWidget(self.brand_banner)
         hdr_text.addWidget(self.brand_loader_status)
-        self.brand_loader_button = QPushButton(icon("gear"), tr("import_brand_loaders"))
+        self.brand_loader_button = QPushButton(icon("folder", "#7dd3fc"), tr("import_brand_loaders"))
+        self.brand_loader_button.setIconSize(QSize(16, 16))
         self.brand_loader_button.clicked.connect(self._import_brand_loaders)
+        hdr.addWidget(self.brand_badge_label)
         hdr.addLayout(hdr_text, 1)
         hdr.addWidget(self.brand_loader_button)
 
@@ -132,19 +142,23 @@ class DeviceInfoPage(QWidget):
         self.mode_buttons: dict[str, QPushButton] = {}
         mode_group = QButtonGroup(self)
         mode_group.setExclusive(True)
-        mode_bar = QHBoxLayout()
+        self.mode_bar_frame = QFrame()
+        self.mode_bar_frame.setObjectName("SubTabBar")
+        mode_bar = QHBoxLayout(self.mode_bar_frame)
+        mode_bar.setContentsMargins(4, 4, 4, 4)
         mode_bar.setSpacing(4)
-        for key, label_key in (
-            ("samsung", "mode_pill_samsung"),
-            ("samsung_dl", "mode_pill_samsung_dl"),
-            ("brom", "mode_pill_brom"),
-            ("preloader", "mode_pill_preloader"),
-            ("meta", "mode_pill_meta"),
-            ("spd", "mode_pill_spd"),
-            ("qcom", "mode_pill_qcom"),
-            ("adb", "mode_pill_adb"),
+        for key, label_key, ic_name in (
+            ("samsung", "mode_pill_samsung", "phone"),
+            ("samsung_dl", "mode_pill_samsung_dl", "download"),
+            ("brom", "mode_pill_brom", "chip"),
+            ("preloader", "mode_pill_preloader", "flash"),
+            ("meta", "mode_pill_meta", "usb"),
+            ("spd", "mode_pill_spd", "usb"),
+            ("qcom", "mode_pill_qcom", "chip"),
+            ("adb", "mode_pill_adb", "info"),
         ):
-            btn = QPushButton(tr(label_key))
+            btn = QPushButton(icon(ic_name, "#7dd3fc"), tr(label_key))
+            btn.setIconSize(QSize(15, 15))
             btn.setObjectName("SubTab")
             btn.setCheckable(True)
             btn.clicked.connect(lambda _c=False, k=key: self.select_mode(k))
@@ -153,151 +167,133 @@ class DeviceInfoPage(QWidget):
             self.mode_buttons[key] = btn
         mode_bar.addStretch()
 
+        # --- DFT Pro Operation Registry: click tile to select, click ▶ Start to execute ---
+        self._op_actions: dict[QPushButton, object] = {}
+        self._branch_buttons: dict[str, tuple[QPushButton, ...]] = {}
+        self._branch_groups: dict[str, QButtonGroup] = {}
+        self._selected_op: QPushButton | None = None
+
+        def _op(key: str, picture: str, action, danger: bool = False) -> QPushButton:
+            btn = _tool(key, picture, lambda: None, danger=danger, selectable=True)
+            self._op_actions[btn] = action
+            btn.clicked.connect(lambda _c=False, b=btn: self._select_op(b))
+            return btn
+
         # --- Branch 1: Samsung Dedicated ADB & *#0*# Test Mode ---
-        self.samsung_adb_button = _tool("samsung_testmode_adb", "phone", lambda: self._run_service_tool(
+        self.samsung_adb_button = _op("samsung_testmode_adb", "phone", lambda: self._run_service_tool(
             tr("samsung_testmode_adb"), lambda cb: samsung_testmode_enable_adb(cb)))
-        self.samsung_read_adb_button = _tool("read_info", "info", self.read)
-        self.samsung_frp_adb_button = _tool("reset_frp_adb", "link", self.reset_frp_adb, danger=True)
-        self.open_youtube_button = _tool("open_youtube", "link", lambda: self._run_service_tool(
+        self.samsung_read_adb_button = _op("read_info", "info", self.read)
+        self.samsung_frp_adb_button = _op("reset_frp_adb", "shield", self.reset_frp_adb, danger=True)
+        self.open_youtube_button = _op("open_youtube", "link", lambda: self._run_service_tool(
             tr("open_youtube"), lambda cb: open_youtube_or_chrome(YOUTUBE_URL, self.engines.adb, cb)))
-        self.open_chrome_button = _tool("open_chrome", "link", lambda: self._run_service_tool(
+        self.open_chrome_button = _op("open_chrome", "link", lambda: self._run_service_tool(
             tr("open_chrome"), lambda cb: open_youtube_or_chrome(CHROME_URL, self.engines.adb, cb)))
-        self.samsung_box = _section_box(
-            tr("section_samsung_mode"),
-            (
-                self.samsung_adb_button, self.samsung_read_adb_button,
-                self.samsung_frp_adb_button, self.open_youtube_button,
-                self.open_chrome_button,
-            ),
-            hint_text=tr("section_samsung_mode_hint"),
+        self._branch_buttons["samsung"] = (
+            self.samsung_adb_button, self.samsung_read_adb_button,
+            self.samsung_frp_adb_button, self.open_youtube_button, self.open_chrome_button,
         )
+        self.samsung_box = _section_box(tr("section_samsung_mode"), self._branch_buttons["samsung"])
 
         # --- Branch 2: Samsung Download Mode ---
-        self.reboot_download_button = _tool(
-            "reboot_download", "usb", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
-        self.samsung_inspect_fw_button = _tool(
-            "samsung_inspect_fw", "info", self._inspect_samsung_firmware)
-        self.samsung_dl_box = _section_box(
-            tr("section_samsung_dl"),
-            (self.reboot_download_button, self.samsung_inspect_fw_button),
-            hint_text=tr("section_samsung_dl_hint"),
-        )
+        self.reboot_download_button = _op(
+            "reboot_download", "download", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
+        self.samsung_inspect_fw_button = _op(
+            "samsung_inspect_fw", "check", self._inspect_samsung_firmware)
+        self._branch_buttons["samsung_dl"] = (self.reboot_download_button, self.samsung_inspect_fw_button)
+        self.samsung_dl_box = _section_box(tr("section_samsung_dl"), self._branch_buttons["samsung_dl"])
 
         # --- Branch 3: MediaTek — BROM Mode ---
-        self.wait_button = _tool("wait_mtk", "chip", self._toggle_wait)
-        self.mtk_frp_button = _tool(
-            "reset_frp_mtk", "link", lambda: self._run_mtk_profile("usb", "mtk_erase_frp"), danger=True)
-        self.mtk_format_button = _tool(
-            "format_data_mtk", "trash", lambda: self._run_mtk_profile("usb", "mtk_fix_logo_hang"),
-            danger=True)
-        self.mtk_brom_cache_button = _tool(
+        self.wait_button = _op("wait_mtk", "chip", self._toggle_wait)
+        self.mtk_frp_button = _op(
+            "reset_frp_mtk", "shield", lambda: self._run_mtk_profile("usb", "mtk_erase_frp"), danger=True)
+        self.mtk_format_button = _op(
+            "format_data_mtk", "trash", lambda: self._run_mtk_profile("usb", "mtk_fix_logo_hang"), danger=True)
+        self.mtk_brom_cache_button = _op(
             "mtk_brom_cache", "trash", lambda: self._run_mtk_profile("usb", "mtk_clear_cache"))
-        self.mtk_brom_unlock_button = _tool(
-            "mtk_brom_unlock", "power", lambda: self._run_mtk_profile("usb", "mtk_unlock_bootloader"),
-            danger=True)
-        self.mtk_brom_lock_button = _tool(
-            "mtk_brom_lock", "power", lambda: self._run_mtk_profile("usb", "mtk_lock_bootloader"),
-            danger=True)
-        self.mtk_brom_box = _section_box(
-            tr("section_mtk_brom"),
-            (
-                self.wait_button, self.mtk_frp_button,
-                self.mtk_format_button, self.mtk_brom_cache_button,
-                self.mtk_brom_unlock_button, self.mtk_brom_lock_button,
-            ),
-            hint_text=tr("section_mtk_brom_hint"),
+        self.mtk_brom_unlock_button = _op(
+            "mtk_brom_unlock", "unlock", lambda: self._run_mtk_profile("usb", "mtk_unlock_bootloader"), danger=True)
+        self.mtk_brom_lock_button = _op(
+            "mtk_brom_lock", "shield", lambda: self._run_mtk_profile("usb", "mtk_lock_bootloader"), danger=True)
+        self._branch_buttons["brom"] = (
+            self.wait_button, self.mtk_frp_button, self.mtk_format_button,
+            self.mtk_brom_cache_button, self.mtk_brom_unlock_button, self.mtk_brom_lock_button,
         )
+        self.mtk_brom_box = _section_box(tr("section_mtk_brom"), self._branch_buttons["brom"])
 
-        # --- Branch 4: MediaTek — Preloader / DA V6 (Infinix / Tecno / Itel / Modern MTK) ---
-        self.mtk_pl_info_button = _tool("mtk_pl_info", "chip", self._toggle_wait_preloader)
-        self.mtk_pl_frp_button = _tool(
-            "mtk_pl_frp", "link", lambda: self._run_mtk_profile("serial", "mtk_erase_frp"), danger=True)
-        self.mtk_pl_format_button = _tool(
-            "mtk_pl_format", "trash", lambda: self._run_mtk_profile("serial", "mtk_fix_logo_hang"),
-            danger=True)
-        self.mtk_pl_unlock_button = _tool(
-            "mtk_pl_unlock", "power", lambda: self._run_mtk_profile("serial", "mtk_unlock_bootloader"),
-            danger=True)
-        self.mtk_pl_reboot_button = _tool("mtk_pl_reboot", "restart", self._mtk_reboot_normal)
-        self.mtk_preloader_box = _section_box(
-            tr("section_mtk_preloader"),
-            (
-                self.mtk_pl_info_button, self.mtk_pl_frp_button,
-                self.mtk_pl_format_button, self.mtk_pl_unlock_button,
-                self.mtk_pl_reboot_button,
-            ),
-            hint_text=tr("section_mtk_preloader_hint"),
+        # --- Branch 4: MediaTek — Preloader / DA V6 ---
+        self.mtk_pl_info_button = _op("mtk_pl_info", "flash", self._toggle_wait_preloader)
+        self.mtk_pl_frp_button = _op(
+            "mtk_pl_frp", "shield", lambda: self._run_mtk_profile("serial", "mtk_erase_frp"), danger=True)
+        self.mtk_pl_format_button = _op(
+            "mtk_pl_format", "trash", lambda: self._run_mtk_profile("serial", "mtk_fix_logo_hang"), danger=True)
+        self.mtk_pl_unlock_button = _op(
+            "mtk_pl_unlock", "unlock", lambda: self._run_mtk_profile("serial", "mtk_unlock_bootloader"), danger=True)
+        self.mtk_pl_reboot_button = _op("mtk_pl_reboot", "restart", self._mtk_reboot_normal)
+        self._branch_buttons["preloader"] = (
+            self.mtk_pl_info_button, self.mtk_pl_frp_button,
+            self.mtk_pl_format_button, self.mtk_pl_unlock_button, self.mtk_pl_reboot_button,
         )
+        self.mtk_preloader_box = _section_box(tr("section_mtk_preloader"), self._branch_buttons["preloader"])
 
-        # --- Branch 5: MediaTek — Meta Mode (Transsion: Infinix / Tecno / Itel) ---
-        self.mtk_meta_info_button = _tool("mtk_meta_info", "info", lambda: self._run_service_tool(
+        # --- Branch 5: MediaTek — Meta Mode ---
+        self.mtk_meta_info_button = _op("mtk_meta_info", "info", lambda: self._run_service_tool(
             tr("mtk_meta_info"), lambda cb: mtk_meta_read_info(cb)))
-        self.mtk_meta_adb_button = _tool("mtk_meta_adb", "chip", lambda: self._run_service_tool(
+        self.mtk_meta_adb_button = _op("mtk_meta_adb", "chip", lambda: self._run_service_tool(
             tr("mtk_meta_adb"), lambda cb: mtk_meta_enable_adb(cb)))
-        self.mtk_meta_reset_button = _tool(
+        self.mtk_meta_reset_button = _op(
             "mtk_meta_reset", "trash", self._confirm_meta_factory_reset, danger=True)
-        self.mtk_meta_reboot_button = _tool("mtk_meta_reboot", "power", lambda: self._run_service_tool(
+        self.mtk_meta_reboot_button = _op("mtk_meta_reboot", "power", lambda: self._run_service_tool(
             tr("mtk_meta_reboot"), lambda cb: mtk_meta_reboot_normal(cb)))
-        self.mtk_meta_box = _section_box(
-            tr("section_mtk_meta"),
-            (
-                self.mtk_meta_info_button, self.mtk_meta_adb_button,
-                self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
-            ),
-            hint_text=tr("section_mtk_meta_hint"),
+        self._branch_buttons["meta"] = (
+            self.mtk_meta_info_button, self.mtk_meta_adb_button,
+            self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
         )
+        self.mtk_meta_box = _section_box(tr("section_mtk_meta"), self._branch_buttons["meta"])
 
-        # --- Branch 6: SPD / Unisoc (Quick Controls + Direct Link to Universal SPD Hub) ---
-        self.spd_info_button = _tool("wait_spd", "chip", self._toggle_wait_spd)
-        self.spd_frp_button = _tool(
-            "reset_frp_spd", "link", lambda: self.run_profile.emit("spd_erase_frp"), danger=True)
-        self.spd_format_button = _tool(
-            "format_data_spd", "trash", lambda: self.run_profile.emit("spd_reset_data"),
-            danger=True)
-        self.open_spd_hub_button = _tool("open_spd_hub", "usb", self.open_spd_hub.emit)
-        self.spd_box = _section_box(
-            tr("platform_spd"),
-            (
-                self.spd_info_button, self.spd_frp_button,
-                self.spd_format_button, self.open_spd_hub_button,
-            ),
-            hint_text=tr("section_spd_hint"),
+        # --- Branch 6: SPD / Unisoc ---
+        self.spd_info_button = _op("wait_spd", "chip", self._toggle_wait_spd)
+        self.spd_frp_button = _op(
+            "reset_frp_spd", "shield", lambda: self.run_profile.emit("spd_erase_frp"), danger=True)
+        self.spd_format_button = _op(
+            "format_data_spd", "trash", lambda: self.run_profile.emit("spd_reset_data"), danger=True)
+        self.open_spd_hub_button = _op("open_spd_hub", "usb", self.open_spd_hub.emit)
+        self._branch_buttons["spd"] = (
+            self.spd_info_button, self.spd_frp_button, self.spd_format_button, self.open_spd_hub_button,
         )
+        self.spd_box = _section_box(tr("platform_spd"), self._branch_buttons["spd"])
 
         # --- Branch 7: Qualcomm EDL 9008 ---
-        self.qcom_info_button = _tool("wait_qcom", "chip", self._toggle_wait_qcom)
-        self.qcom_frp_button = _tool(
-            "reset_frp_qcom", "link", lambda: self.run_profile.emit("qcom_erase_frp"), danger=True)
-        self.qcom_format_button = _tool(
-            "format_data_qcom", "trash", lambda: self.run_profile.emit("qcom_reset_data"),
-            danger=True)
-        self.reboot_edl_button = _tool(
+        self.qcom_info_button = _op("wait_qcom", "chip", self._toggle_wait_qcom)
+        self.qcom_frp_button = _op(
+            "reset_frp_qcom", "shield", lambda: self.run_profile.emit("qcom_erase_frp"), danger=True)
+        self.qcom_format_button = _op(
+            "format_data_qcom", "trash", lambda: self.run_profile.emit("qcom_reset_data"), danger=True)
+        self.reboot_edl_button = _op(
             "reboot_edl", "usb", lambda: self._run(tr("reboot_edl"), REBOOT_EDL))
-        self.qcom_box = _section_box(
-            tr("platform_qcom"),
-            (
-                self.qcom_info_button, self.qcom_frp_button,
-                self.qcom_format_button, self.reboot_edl_button,
-            ),
-            hint_text=tr("section_qcom_hint"),
+        self._branch_buttons["qcom"] = (
+            self.qcom_info_button, self.qcom_frp_button, self.qcom_format_button, self.reboot_edl_button,
         )
+        self.qcom_box = _section_box(tr("platform_qcom"), self._branch_buttons["qcom"])
 
-        # --- Branch 8: Compact ADB / MTP (Strictly Trimmed Essentials) ---
-        self.read_button = _tool("read_info", "info", self.read)
-        self.mtp_button = _tool("read_mtp", "phone", self.read_mtp)
-        self.adb_frp_button = _tool("reset_frp_adb", "link", self.reset_frp_adb, danger=True)
-        self.battery_button = _tool("battery_info", "battery", self.read_battery)
-        self.reboot_button = _tool("reboot_system", "power", self.reboot_system)
-        self.recovery_button = _tool("reboot_recovery", "restart", self.reboot_recovery)
-        self.common_box = _section_box(
-            tr("section_adb_general"),
-            (
-                self.read_button, self.mtp_button,
-                self.adb_frp_button, self.battery_button,
-                self.reboot_button, self.recovery_button,
-            ),
-            hint_text=tr("section_adb_general_hint"),
+        # --- Branch 8: Compact ADB / MTP ---
+        self.read_button = _op("read_info", "info", self.read)
+        self.mtp_button = _op("read_mtp", "phone", self.read_mtp)
+        self.adb_frp_button = _op("reset_frp_adb", "shield", self.reset_frp_adb, danger=True)
+        self.battery_button = _op("battery_info", "battery", self.read_battery)
+        self.reboot_button = _op("reboot_system", "power", self.reboot_system)
+        self.recovery_button = _op("reboot_recovery", "restart", self.reboot_recovery)
+        self._branch_buttons["adb"] = (
+            self.read_button, self.mtp_button, self.adb_frp_button,
+            self.battery_button, self.reboot_button, self.recovery_button,
         )
+        self.common_box = _section_box(tr("section_adb_general"), self._branch_buttons["adb"])
+
+        for br_key, br_btns in self._branch_buttons.items():
+            grp = QButtonGroup(self)
+            grp.setExclusive(True)
+            for b in br_btns:
+                grp.addButton(b)
+            self._branch_groups[br_key] = grp
 
         self._branch_widgets: dict[str, QGroupBox] = {
             "samsung": self.samsung_box,
@@ -319,22 +315,34 @@ class DeviceInfoPage(QWidget):
         self.details.setWordWrap(True)
         self.details.hide()
 
+        # --- DFT Pro Action Bar: Selected Operation Indicator + Green ▶ Start Button ---
+        self.start_bar = QFrame()
+        self.start_bar.setObjectName("StartBar")
+        sbar = QHBoxLayout(self.start_bar)
+        sbar.setContentsMargins(8, 6, 8, 6)
+        sbar.setSpacing(6)
+        self.selected_op_label = QLabel(tr("selected_op_none"))
+        self.selected_op_label.setObjectName("SelectedOpBadge")
         self.copy_button = QPushButton(tr("copy_report"))
         self.copy_button.clicked.connect(self._copy)
         self.save_button = QPushButton(tr("save_report"))
         self.save_button.clicked.connect(self._save)
+        self.start_button = QPushButton(f"▶  {tr('start_operation')}")
+        self.start_button.setObjectName("StartBtn")
+        self.start_button.setMinimumHeight(36)
+        self.start_button.clicked.connect(self.start_selected)
         self._set_report(None)
-        report_buttons = QHBoxLayout()
-        report_buttons.addWidget(self.copy_button)
-        report_buttons.addWidget(self.save_button)
-        report_buttons.addStretch()
+        sbar.addWidget(self.selected_op_label, 1)
+        sbar.addWidget(self.copy_button)
+        sbar.addWidget(self.save_button)
+        sbar.addWidget(self.start_button)
 
         layout = QVBoxLayout(self)
-        layout.setSpacing(8)
+        layout.setSpacing(5)
         layout.addWidget(self.brand_header_card)
-        layout.addLayout(mode_bar)
+        layout.addWidget(self.mode_bar_frame)
         layout.addWidget(self.branch_stack, 1)
-        layout.addLayout(report_buttons)
+        layout.addWidget(self.start_bar)
         layout.addWidget(self.details)
 
         self._apply_visibility()
@@ -345,6 +353,54 @@ class DeviceInfoPage(QWidget):
 
     def active_branch(self) -> str:
         return self._active_branch
+
+    def selected_operation(self) -> QPushButton | None:
+        return self._selected_op
+
+    def _select_op(self, btn: QPushButton) -> None:
+        if btn not in self._op_actions:
+            return
+        btn.setChecked(True)
+        self._selected_op = btn
+        self._sync_start_bar()
+
+    def _ensure_branch_selection(self) -> None:
+        btns = self._branch_buttons.get(self._active_branch, ())
+        if self._selected_op in btns and self._selected_op.isEnabled():
+            self._selected_op.setChecked(True)
+        else:
+            pick = next((b for b in btns if b.isEnabled()), btns[0] if btns else None)
+            self._selected_op = pick
+            if pick is not None:
+                pick.setChecked(True)
+        self._sync_start_bar()
+
+    def _sync_start_bar(self) -> None:
+        if self.waiting:
+            self.start_button.setEnabled(True)
+            self.start_button.setText(f"✖  {tr('cancel')}")
+            return
+        op = self._selected_op
+        if op is None:
+            self.selected_op_label.setText(tr("selected_op_none"))
+            self.start_button.setEnabled(False)
+            self.start_button.setText(f"▶  {tr('start_operation')}")
+            return
+        self.selected_op_label.setText(f"◉  {op.text()}")
+        self.start_button.setEnabled(op.isEnabled())
+        self.start_button.setText(f"▶  {tr('start_operation')}")
+
+    def start_selected(self) -> None:
+        """Execute the currently selected isolated operation (DFT Pro ▶ Start button)."""
+        if self.waiting:
+            self.cancel_wait()
+            return
+        op = self._selected_op
+        if op is None or not op.isEnabled():
+            return
+        action = self._op_actions.get(op)
+        if callable(action):
+            action()
 
     def set_loaders_dir(self, loaders_dir: str) -> None:
         self.loaders_dir = loaders_dir
@@ -498,6 +554,9 @@ class DeviceInfoPage(QWidget):
         self.branch_stack.setCurrentWidget(self._branch_widgets[self._active_branch])
 
         chip_label = tr(f"platform_{self._platform}") if self._platform in ("mtk", "spd", "qcom") else self._platform
+        self.brand_badge_label.setPixmap(brand_badge(self._brand, 32))
+        edge = "border-right" if is_rtl() else "border-left"
+        self.brand_header_card.setStyleSheet(f"#BrandCard {{ {edge}: 5px solid {prof.accent}; }}")
         self.brand_title.setText(f"{self._brand}  —  {chip_label}")
         self.brand_banner.setText(prof.summary())
         self._refresh_brand_loaders()
@@ -711,6 +770,7 @@ class DeviceInfoPage(QWidget):
             tr("cancel" if (self.waiting and self._waiting_engine is qcom) else "wait_qcom"))
         self.qcom_frp_button.setEnabled(qcom_write)
         self.qcom_format_button.setEnabled(qcom_write)
+        self._ensure_branch_selection()
 
     def _start(self, engine, mode: DeviceMode, message: str) -> None:
         self._changes_at_start = self._changes
@@ -774,23 +834,39 @@ class DeviceInfoPage(QWidget):
         self.busy_changed.emit(False)
 
 
-def _tool(key: str, picture: str, action, danger: bool = False) -> QPushButton:
+def _tool(
+    key: str, picture: str, action, danger: bool = False, selectable: bool = False,
+) -> QPushButton:
     button = QPushButton(icon(picture), tr(key))
+    button.setIconSize(QSize(16, 16))
+    button.setMinimumHeight(34)
+    button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     button.setObjectName("Danger" if danger else "Primary")
-    button.clicked.connect(lambda _checked=False: action())
+    if selectable:
+        button.setCheckable(True)
+        button.setProperty("opTile", "true")
+        if danger:
+            button.setProperty("opDanger", "true")
+    else:
+        button.clicked.connect(lambda _checked=False: action())
     return button
 
 
 def _section_box(title: str, buttons: tuple[QPushButton, ...], hint_text: str = "") -> QGroupBox:
     box = QGroupBox(title)
     outer = QVBoxLayout(box)
-    outer.setSpacing(8)
+    outer.setContentsMargins(8, 10, 8, 8)
+    outer.setSpacing(6)
     if hint_text:
         lbl = QLabel(hint_text)
+        lbl.setObjectName("MutedHint")
         lbl.setWordWrap(True)
         outer.addWidget(lbl)
     grid = QGridLayout()
-    grid.setSpacing(8)
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setSpacing(6)
+    grid.setColumnStretch(0, 1)
+    grid.setColumnStretch(1, 1)
     for idx, btn in enumerate(buttons):
         grid.addWidget(btn, idx // 2, idx % 2)
     outer.addLayout(grid)

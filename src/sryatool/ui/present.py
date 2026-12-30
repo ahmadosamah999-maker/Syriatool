@@ -26,6 +26,7 @@ class BrandProfile:
     default_branch: str = "brom"
     samsung_mode: bool = False
     meta_mode: bool = False
+    accent: str = "#0660bf"
     summary_ar: str = ""
     summary_en: str = ""
 
@@ -36,52 +37,52 @@ class BrandProfile:
 
 BRAND_PROFILES: dict[str, BrandProfile] = {
     "Samsung": BrandProfile(
-        "Samsung", ("mtk", "qcom", "spd"), "mtk", default_branch="samsung", samsung_mode=True, meta_mode=False,
+        "Samsung", ("mtk", "qcom", "spd"), "mtk", default_branch="samsung", samsung_mode=True, meta_mode=False, accent="#1428A0",
         summary_ar="وضعيات سامسونج: *#0*# / Download Mode + MTK + Qualcomm EDL + SPD",
         summary_en="Samsung Modes: *#0*# / Download Mode + MTK + Qualcomm EDL + SPD",
     ),
     "Infinix": BrandProfile(
-        "Infinix", ("mtk", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=True,
+        "Infinix", ("mtk", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=True, accent="#00A859",
         summary_ar="وضعيات Infinix: أقسام MTK الثلاثة (BROM / Preloader-V6 / Meta) + SPD Unisoc",
         summary_en="Infinix Modes: 3 MTK Sections (BROM / Preloader-V6 / Meta) + SPD Unisoc",
     ),
     "Tecno": BrandProfile(
-        "Tecno", ("mtk", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=True,
+        "Tecno", ("mtk", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=True, accent="#0066FF",
         summary_ar="وضعيات Tecno: أقسام MTK الثلاثة (BROM / Preloader-V6 / Meta) + SPD Unisoc",
         summary_en="Tecno Modes: 3 MTK Sections (BROM / Preloader-V6 / Meta) + SPD Unisoc",
     ),
     "Itel": BrandProfile(
-        "Itel", ("spd", "mtk"), "spd", default_branch="spd", samsung_mode=False, meta_mode=True,
+        "Itel", ("spd", "mtk"), "spd", default_branch="spd", samsung_mode=False, meta_mode=True, accent="#E60012",
         summary_ar="وضعيات Itel: وضع SPD / Unisoc (الأساسي) + أقسام MTK الثلاثة (BROM / Preloader / Meta)",
         summary_en="Itel Modes: SPD / Unisoc (Primary) + 3 MTK Sections (BROM / Preloader / Meta)",
     ),
     "Xiaomi": BrandProfile(
-        "Xiaomi", ("mtk", "qcom", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=False,
+        "Xiaomi", ("mtk", "qcom", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=False, accent="#FF6900",
         summary_ar="وضعيات Xiaomi / Redmi / Poco: MTK (BROM/HyperOS V6) + Qualcomm EDL + Fastboot + SPD",
         summary_en="Xiaomi / Redmi / Poco Modes: MTK (BROM/HyperOS V6) + Qualcomm EDL + Fastboot + SPD",
     ),
     "Honor": BrandProfile(
-        "Honor", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False,
+        "Honor", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False, accent="#0099E5",
         summary_ar="وضعيات Honor: MTK (BROM/Preloader-V6) + Qualcomm EDL + Fastboot / ADB",
         summary_en="Honor Modes: MTK (BROM/Preloader-V6) + Qualcomm EDL + Fastboot / ADB",
     ),
     "OPPO": BrandProfile(
-        "OPPO", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False,
+        "OPPO", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False, accent="#1B8E3E",
         summary_ar="وضعيات OPPO: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
         summary_en="OPPO Modes: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
     ),
     "Vivo": BrandProfile(
-        "Vivo", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False,
+        "Vivo", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False, accent="#3B5BFF",
         summary_ar="وضعيات Vivo: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
         summary_en="Vivo Modes: MTK (BROM/Preloader) + Qualcomm EDL + ADB / MTP",
     ),
     "Realme": BrandProfile(
-        "Realme", ("spd", "mtk", "qcom"), "spd", default_branch="spd", samsung_mode=False, meta_mode=False,
+        "Realme", ("spd", "mtk", "qcom"), "spd", default_branch="spd", samsung_mode=False, meta_mode=False, accent="#D49400",
         summary_ar="وضعيات Realme: SPD Unisoc (سلسلة C/Note) + MTK + Qualcomm EDL",
         summary_en="Realme Modes: SPD Unisoc (C/Note Series) + MTK + Qualcomm EDL",
     ),
     "Motorola": BrandProfile(
-        "Motorola", ("spd", "mtk"), "spd", default_branch="spd", samsung_mode=False, meta_mode=False,
+        "Motorola", ("spd", "mtk"), "spd", default_branch="spd", samsung_mode=False, meta_mode=False, accent="#1D3C6A",
         summary_ar="وضعيات Motorola: SPD Unisoc (Moto E) + MTK (Moto G) + Fastboot (Config/FRP)",
         summary_en="Motorola Modes: SPD Unisoc (Moto E) + MTK (Moto G) + Fastboot (Config/FRP)",
     ),

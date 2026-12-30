@@ -191,6 +191,7 @@ def test_wait_reads_a_phone_that_connects_later_and_keeps_the_result(
                    monitor=fake_monitor, logbus=logbus)
     page = w.page("device_info")
     page.wait_button.click()
+    page.start_button.click()
     assert page.busy and not page.read_button.isEnabled()
     assert page.wait_button.text() == tr("cancel")
     w.handle_event(Connected(DeviceMode.MTK_PRELOADER, 0x0E8D, 0x2000))
@@ -208,7 +209,8 @@ def test_wait_can_be_cancelled(qapp, fake_monitor, logbus):
                    monitor=fake_monitor, logbus=logbus)
     page = w.page("device_info")
     page.wait_button.click()
-    page.wait_button.click()
+    page.start_button.click()
+    page.start_button.click()
     run_until(lambda: not page.busy)
     assert page.details.text() == tr("status_cancelled")
     assert page.wait_button.isEnabled() and page.read_button.isEnabled()
@@ -220,6 +222,7 @@ def test_closing_while_waiting_cancels_then_closes(qapp, fake_monitor, logbus):
                    monitor=fake_monitor, logbus=logbus)
     w.show()
     w.page("device_info").wait_button.click()
+    w.page("device_info").start_button.click()
     w.close()
     run_until(lambda: not w.isVisible())
     assert mtk.cancelled
@@ -492,6 +495,7 @@ def test_closing_while_the_backup_page_waits_cancels_then_closes(backup_window):
 def test_other_operations_lock_the_backup_page(backup_window):
     w, page, mtk = backup_window
     w.page("device_info").wait_button.click()
+    w.page("device_info").start_button.click()
     assert not page.read_button.isEnabled()
     mtk.go.set()
     run_until(lambda: not w.page("device_info").busy)
@@ -783,9 +787,11 @@ def test_a_read_fills_the_connection_box_and_picks_the_brand(tools_window):
     work = w.connection.work
     assert work.currentIndex() == 0  # asks for a phone
     page.read_button.click()
+    page.start_button.click()
     run_until(lambda: not page.busy)
     assert work.currentIndex() == 1 and "SM-A145P" in work.view.toPlainText()
     page.mtp_button.click()
+    page.start_button.click()
     run_until(lambda: not page.busy)
     shown = work.view.toPlainText()
     assert "TECNO KL4" in shown and tr("mode_mtp") in shown
@@ -800,11 +806,13 @@ def test_a_read_fills_the_connection_box_and_picks_the_brand(tools_window):
 def test_a_restart_needs_a_yes_in_the_console(tools_window, button, command):
     w, page, engines = tools_window
     getattr(page, button).click()
+    page.start_button.click()
     assert not w.console.bar.isHidden() and not page.busy
     w.console.no_button.click()
     assert w.console.bar.isHidden() and not page.busy and engines.adb.ran == []
 
     getattr(page, button).click()
+    page.start_button.click()
     w.console.yes_button.click()
     run_until(lambda: not page.busy)
     assert engines.adb.ran == [(command,)]
@@ -814,6 +822,7 @@ def test_a_restart_needs_a_yes_in_the_console(tools_window, button, command):
 def test_a_question_is_withdrawn_when_another_phone_connects(tools_window):
     w, page, engines = tools_window
     page.reboot_button.click()
+    page.start_button.click()
     w.handle_event(ADB_PHONE)
     assert w.console.bar.isHidden()
     w.console.yes_button.click()
@@ -824,6 +833,7 @@ def test_a_phone_in_fastboot_is_restarted_by_fastboot(tools_window):
     w, page, engines = tools_window
     w.handle_event(Connected(DeviceMode.FASTBOOT, 1, 2))
     page.reboot_button.click()
+    page.start_button.click()
     w.console.yes_button.click()
     run_until(lambda: not page.busy)
     assert engines.fastboot.ran == [(("reboot",),)] and engines.adb.ran == []
@@ -832,6 +842,7 @@ def test_a_phone_in_fastboot_is_restarted_by_fastboot(tools_window):
 def test_the_battery_is_read_without_a_question(tools_window):
     w, page, engines = tools_window
     page.battery_button.click()
+    page.start_button.click()
     run_until(lambda: not page.busy)
     assert engines.adb.ran == [(("shell", "dumpsys", "battery"),)]
     assert "level" in w.connection.work.view.toPlainText()

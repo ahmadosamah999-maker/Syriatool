@@ -47,9 +47,9 @@ _OP_META: dict[str, tuple[str, str, bool]] = {
 }
 
 _BADGE_STYLES = {
-    "safe": "background: #e6f4ea; color: #137333; border: 1px solid #81c995; border-radius: 5px; padding: 6px 10px; font-weight: 700;",
-    "caution": "background: #fef7e0; color: #b06000; border: 1px solid #fdd663; border-radius: 5px; padding: 6px 10px; font-weight: 700;",
-    "restricted": "background: #fce8e6; color: #c5221f; border: 1px solid #f28b82; border-radius: 5px; padding: 6px 10px; font-weight: 700;",
+    "safe": "background: #132a1e; color: #4ade80; border: 1px solid #166534; border-radius: 5px; padding: 5px 10px; font-weight: 700;",
+    "caution": "background: #3b2a0c; color: #facc15; border: 1px solid #a16207; border-radius: 5px; padding: 5px 10px; font-weight: 700;",
+    "restricted": "background: #3b151a; color: #f87171; border: 1px solid #991b1b; border-radius: 5px; padding: 5px 10px; font-weight: 700;",
 }
 
 
