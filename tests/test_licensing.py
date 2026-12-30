@@ -1,0 +1,140 @@
+"""Tests for client-side voucher verification (no Qt, no network)."""
+
+import base64
+
+import pytest
+
+from sryatool.core import ed25519_pure
+from sryatool.core.licensing import (
+    CLOCK_SKEW,
+    LicenseError,
+    Voucher,
+    device_fingerprint,
+    machine_id,
+    verify_voucher,
+)
+
+# A test server key pair. generate_keypair() returns (seed, public_key).
+SEED, PUBLIC = ed25519_pure.generate_keypair()
+OTHER_SEED, OTHER_PUBLIC = ed25519_pure.generate_keypair()
+
+MACHINE = "pc-abc123"
+DEVICE = "dev-xyz789"
+OP = "mtk_erase_frp"
+NOW = 1_700_000_000
+
+
+def _sign(voucher: Voucher, seed: bytes = SEED) -> dict:
+    sig = ed25519_pure.sign(voucher.canonical(), seed)
+    return {
+        "v": voucher.version, "license": voucher.license, "machine": voucher.machine,
+        "device": voucher.device, "op": voucher.op, "issued": voucher.issued,
+        "expires": voucher.expires, "nonce": voucher.nonce,
+        "sig": base64.b64encode(sig).decode("ascii"),
+    }
+
+
+def _voucher(**over) -> Voucher:
+    base = dict(license="L1", machine=MACHINE, device=DEVICE, op=OP,
+               issued=NOW - 10, expires=NOW + 300, nonce="deadbeef")
+    base.update(over)
+    return Voucher(**base)
+
+
+def test_valid_voucher_is_accepted():
+    signed = _sign(_voucher())
+    out = verify_voucher(signed, operation=OP, machine=MACHINE, device=DEVICE,
+                         now=NOW, public_key=PUBLIC)
+    assert out.op == OP and out.license == "L1"
+
+
+def test_tampered_payload_is_rejected():
+    signed = _sign(_voucher())
+    signed["op"] = "mtk_unlock_bootloader"  # change op after signing
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher(signed, operation="mtk_unlock_bootloader", machine=MACHINE,
+                       device=DEVICE, now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "bad_signature"
+
+
+def test_signature_from_another_key_is_rejected():
+    signed = _sign(_voucher(), seed=OTHER_SEED)
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher(signed, operation=OP, machine=MACHINE, device=DEVICE,
+                       now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "bad_signature"
+
+
+def test_wrong_operation_is_rejected():
+    signed = _sign(_voucher())
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher(signed, operation="mtk_fix_logo_hang", machine=MACHINE,
+                       device=DEVICE, now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "wrong_operation"
+
+
+def test_wrong_machine_is_rejected():
+    signed = _sign(_voucher())
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher(signed, operation=OP, machine="other-pc", device=DEVICE,
+                       now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "wrong_machine"
+
+
+def test_wrong_device_is_rejected():
+    signed = _sign(_voucher())
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher(signed, operation=OP, machine=MACHINE, device="other-phone",
+                       now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "wrong_device"
+
+
+def test_expired_voucher_is_rejected():
+    signed = _sign(_voucher(issued=NOW - 1000, expires=NOW - 500))
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher(signed, operation=OP, machine=MACHINE, device=DEVICE,
+                       now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "expired"
+
+
+def test_not_yet_valid_voucher_is_rejected():
+    signed = _sign(_voucher(issued=NOW + 500, expires=NOW + 800))
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher(signed, operation=OP, machine=MACHINE, device=DEVICE,
+                       now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "not_yet_valid"
+
+
+def test_clock_skew_tolerated_at_the_edge():
+    signed = _sign(_voucher(issued=NOW - 10, expires=NOW - CLOCK_SKEW + 1))
+    out = verify_voucher(signed, operation=OP, machine=MACHINE, device=DEVICE,
+                         now=NOW, public_key=PUBLIC)
+    assert out.op == OP
+
+
+def test_device_not_checked_when_none():
+    signed = _sign(_voucher())
+    out = verify_voucher(signed, operation=OP, machine=MACHINE, device=None,
+                         now=NOW, public_key=PUBLIC)
+    assert out.device == DEVICE
+
+
+def test_no_trust_anchor_fails_closed():
+    signed = _sign(_voucher())
+    with pytest.raises(LicenseError) as exc:  # no public_key and none configured
+        verify_voucher(signed, operation=OP, machine=MACHINE, device=DEVICE, now=NOW)
+    assert exc.value.reason == "no_trust_anchor"
+
+
+def test_malformed_voucher_is_rejected():
+    with pytest.raises(LicenseError) as exc:
+        verify_voucher({"license": "L1"}, operation=OP, machine=MACHINE,
+                       device=DEVICE, now=NOW, public_key=PUBLIC)
+    assert exc.value.reason == "malformed"
+
+
+def test_fingerprint_and_machine_id_are_stable_hex():
+    a = device_fingerprint("mtk", "SERIAL123")
+    b = device_fingerprint("mtk", "SERIAL123")
+    assert a == b and len(a) == 32 and int(a, 16) >= 0
+    assert len(machine_id()) == 32

@@ -25,3 +25,6 @@ loaders/qualcomm/**/*.elf
 loaders/qualcomm/**/*.mbn
 loaders/qualcomm/**/*.bin
 loaders/index.json
+
+# Licensing server private signing seed — must never reach this repository.
+server_keys.local
