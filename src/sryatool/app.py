@@ -296,7 +296,15 @@ def main() -> int:
             logbus.log(tr("loader_error") + f": {exc}")
             _ws_profiles = []
         _ws_service = MaintenanceService(engines)
-        _ws_runner = WorkspaceRunner(_ws_service, _ws_profiles)
+        # Licensing: gate paid operations behind the server when configured.
+        _ws_client = None
+        _ws_server = os.environ.get("SRYATOOL_LICENSE_SERVER", "")
+        _ws_license = os.environ.get("SRYATOOL_LICENSE_ID", "")
+        if _ws_server and _ws_license:
+            from sryatool.core.licensing import LicenseClient
+            _ws_client = LicenseClient(
+                _ws_server, _ws_license, anon_key=os.environ.get("SRYATOOL_LICENSE_ANON", ""))
+        _ws_runner = WorkspaceRunner(_ws_service, _ws_profiles, gate=_ws_client)
         workspace = WorkspaceWindow(engines=engines, logbus=logbus, runner=_ws_runner)
 
         def _run_ws(key: str) -> None:
@@ -307,6 +315,15 @@ def main() -> int:
             if profile is None:
                 workspace.console.say(f"{key}: not wired yet", "WARN")
                 return
+            # Paid operations need a fresh, server-signed voucher first.
+            if _ws_client is not None and _ws_runner.requires_license(profile):
+                from sryatool.core.licensing import LicenseError
+                try:
+                    _ws_client.authorize(profile.id, "")
+                    workspace.console.say(f"{profile.label}: authorized", "OK")
+                except LicenseError as exc:
+                    workspace.console.say(f"License refused ({exc.reason}): {exc}", "WARN")
+                    return
             worker = MaintenanceWorker(_ws_service, profile, "")
             worker.line.connect(workspace.console.say)
             worker.phase.connect(lambda p: workspace.console.say(f"phase: {p}"))

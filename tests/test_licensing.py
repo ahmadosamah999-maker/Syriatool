@@ -7,6 +7,7 @@ import pytest
 from sryatool.core import ed25519_pure
 from sryatool.core.licensing import (
     CLOCK_SKEW,
+    LicenseClient,
     LicenseError,
     Voucher,
     device_fingerprint,
@@ -138,3 +139,44 @@ def test_fingerprint_and_machine_id_are_stable_hex():
     b = device_fingerprint("mtk", "SERIAL123")
     assert a == b and len(a) == 32 and int(a, 16) >= 0
     assert len(machine_id()) == 32
+
+
+def _minting_transport(seed=SEED):
+    """A fake server that mints a valid voucher for whatever is requested."""
+    def transport(_url, payload):
+        voucher = Voucher(license=payload["license"], machine=payload["machine"],
+                          device=payload["device"], op=payload["op"],
+                          issued=NOW - 5, expires=NOW + 300, nonce="cafebabe")
+        return {
+            "v": 1, "license": voucher.license, "machine": voucher.machine,
+            "device": voucher.device, "op": voucher.op, "issued": voucher.issued,
+            "expires": voucher.expires, "nonce": voucher.nonce,
+            "sig": base64.b64encode(ed25519_pure.sign(voucher.canonical(), seed)).decode("ascii"),
+        }
+    return transport
+
+
+def test_client_authorize_accepts_valid_voucher():
+    client = LicenseClient("https://x.supabase.co", "L1", machine=MACHINE,
+                           public_key=PUBLIC, transport=_minting_transport(), now=lambda: NOW)
+    voucher = client.authorize(OP, DEVICE)
+    assert voucher.op == OP and voucher.license == "L1"
+
+
+def test_client_authorize_raises_on_server_refusal():
+    def transport(_url, _payload):
+        return {"error": "not_authorized", "reason": "insufficient_credits"}
+    client = LicenseClient("https://x.supabase.co", "L1", machine=MACHINE,
+                           public_key=PUBLIC, transport=transport)
+    with pytest.raises(LicenseError) as exc:
+        client.authorize(OP, DEVICE)
+    assert exc.value.reason == "insufficient_credits"
+
+
+def test_client_authorize_rejects_forged_voucher():
+    client = LicenseClient("https://x.supabase.co", "L1", machine=MACHINE,
+                           public_key=PUBLIC, transport=_minting_transport(seed=OTHER_SEED),
+                           now=lambda: NOW)
+    with pytest.raises(LicenseError) as exc:
+        client.authorize(OP, DEVICE)
+    assert exc.value.reason == "bad_signature"

@@ -41,9 +41,10 @@ def needs_confirmation(profile) -> bool:
 class WorkspaceRunner:
     """Runs maintenance profiles for the Workspace, reusing MaintenanceService."""
 
-    def __init__(self, service, profiles):
+    def __init__(self, service, profiles, gate=None):
         self._service = service
         self._profiles = list(profiles)
+        self._gate = gate          # LicenseClient (or any object with .authorize)
 
     def profiles_for(self, platform: str) -> list:
         """The maintenance profiles supported on this platform, in file order."""
@@ -60,24 +61,36 @@ class WorkspaceRunner:
     def needs_confirmation(profile) -> bool:
         return needs_confirmation(profile)
 
+    def requires_license(self, profile) -> bool:
+        """A paid/gated operation: the same set that needs ownership confirmation."""
+        return needs_confirmation(profile)
+
     def run_profile(
         self,
         profile,
         *,
         confirmed: bool,
         token,
+        device: str | None = None,
+        gate=None,
         on_line: Callable[[str], None] = lambda _s: None,
         on_progress: Callable[[int], None] = lambda _p: None,
         on_phase: Callable[[str], None] = lambda _s: None,
         value: str = "",
     ):
-        """Enforce the confirmation gate, then delegate to MaintenanceService.run.
+        """Enforce confirmation + license authorization, then run via MaintenanceService.
 
-        Returns the service's ``MaintenanceResult``. Raises ``ConfirmationRequired``
-        when a confirm-gated profile is run without explicit confirmation, so a
-        destructive or FRP operation can never start by accident.
+        Order: (1) a confirm-gated profile run without ``confirmed`` raises
+        ``ConfirmationRequired``; (2) a gated profile, when a license gate is
+        configured, must be authorized by the server — ``gate.authorize`` raises
+        ``LicenseError`` (no credits, expired, unreachable, ...) and nothing runs;
+        (3) only then does the operation reach the device. Free profiles
+        (getvar, reboot) skip both gates.
         """
         if needs_confirmation(profile) and not confirmed:
             raise ConfirmationRequired(getattr(profile, "id", "operation"))
+        active_gate = gate if gate is not None else self._gate
+        if self.requires_license(profile) and active_gate is not None:
+            active_gate.authorize(getattr(profile, "id", ""), device)  # raises on refusal
         return self._service.run(
             profile, value, token, on_line, on_progress, on_phase)

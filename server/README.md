@@ -40,6 +40,26 @@ app: verify signature with the public key → run the operation
    `PUBLIC_KEY_HEX` in `src/sryatool/core/licensing.py` at build, or by setting the
    environment variable `SRYATOOL_LICENSE_PUBKEY` to the public key above.
 
+## App configuration (environment)
+
+The app gates every **paid** operation (the ones that need ownership
+confirmation: FRP, erase, unlock, …) behind the server. Free operations (reads,
+reboots) run offline. Set these on the technician's PC (or bake them into the
+build). When `SERVER` + `ID` are present the gate is active; otherwise the app
+runs without licensing (development).
+
+```
+SRYATOOL_LICENSE_SERVER = https://vdgftdcjraavemwocswk.supabase.co
+SRYATOOL_LICENSE_ID     = <the shop's license key, e.g. SRYA-DEMO-0001>
+SRYATOOL_LICENSE_PUBKEY = ce3f57f8b5336d522285f7659966e15fded9986733b0cac59a45c819bb28309e
+SRYATOOL_LICENSE_ANON   = sb_publishable_uiRzg8RpRSjv4oRfAeTUBw_CP2vwRBZ   # public gateway key
+```
+
+Flow at run time: on Start of a paid operation the app POSTs to the endpoint,
+the server debits a credit and returns a signed voucher, the app verifies it and
+only then runs the operation; on refusal (no credits, expired, machine limit,
+unreachable) it logs the reason and does nothing.
+
 ## Issue a license (SQL)
 ```sql
 insert into public.sryatool_licenses (id, owner, credits, max_machines)

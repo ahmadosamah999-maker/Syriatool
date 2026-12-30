@@ -22,12 +22,20 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import platform
+import time
+import urllib.error
+import urllib.request
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sryatool.core import ed25519_pure
+
+AUTHORIZE_PATH = "/functions/v1/sryatool-authorize"
+HTTP_TIMEOUT = 12  # seconds
 
 VOUCHER_VERSION = 1
 CLOCK_SKEW = 60          # seconds of tolerance on issued/expires
@@ -169,3 +177,72 @@ def verify_voucher(
     if now > voucher.expires + CLOCK_SKEW:
         raise LicenseError("expired", "voucher has expired; request a new one")
     return voucher
+
+
+def _http_post(url: str, payload: dict, headers: dict | None = None,
+               timeout: float = HTTP_TIMEOUT) -> dict:
+    """POST JSON and return the parsed JSON body (including a 4xx error body)."""
+    data = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=data, method="POST")
+    request.add_header("Content-Type", "application/json")
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:            # 402/403/500 carry an error body
+        try:
+            return json.loads(exc.read().decode("utf-8"))
+        except Exception:
+            raise LicenseError("server_error", f"HTTP {exc.code}")
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise LicenseError("server_unreachable", str(exc) or type(exc).__name__)
+    except ValueError as exc:                        # bad JSON
+        raise LicenseError("server_error", f"bad response: {exc}")
+
+
+class LicenseClient:
+    """Asks the server to authorize one operation and verifies the voucher.
+
+    ``transport(url, payload) -> dict`` is injectable so the licensing flow is
+    testable without a network. The default transport is a plain HTTPS POST that
+    sends the project's anon key (public) as the Supabase gateway ``apikey``.
+    """
+
+    def __init__(self, server_url: str, license_id: str, *, machine: str | None = None,
+                 anon_key: str = "", public_key: bytes | None = None,
+                 transport: Callable[[str, dict], dict] | None = None,
+                 now: Callable[[], int] | None = None):
+        self.server_url = server_url.rstrip("/")
+        self.license_id = license_id
+        self.machine = machine or machine_id()
+        self._anon = anon_key
+        self._public_key = public_key
+        self._transport = transport or self._default_transport
+        self._now = now or (lambda: int(time.time()))
+
+    def _default_transport(self, url: str, payload: dict) -> dict:
+        headers = {}
+        if self._anon:
+            headers["apikey"] = self._anon
+            headers["Authorization"] = f"Bearer {self._anon}"
+        return _http_post(url, payload, headers)
+
+    def authorize(self, op: str, device: str | None) -> Voucher:
+        """Return a verified Voucher that authorizes ``op`` here/now, or raise.
+
+        Raises ``LicenseError`` when the server refuses (no credits, expired
+        license, machine limit, ...), is unreachable, or the voucher does not
+        verify — so a gated operation never proceeds without real authorization.
+        """
+        request = {"license": self.license_id, "machine": self.machine,
+                   "device": device or "", "op": op}
+        response = self._transport(self.server_url + AUTHORIZE_PATH, request)
+        if not isinstance(response, dict):
+            raise LicenseError("server_error", "unexpected response")
+        if response.get("error"):
+            raise LicenseError(str(response.get("reason") or response.get("error")),
+                               f"server refused: {response.get('reason') or response.get('error')}")
+        return verify_voucher(
+            response, operation=op, machine=self.machine,
+            device=(device or None), now=self._now(), public_key=self._public_key)
