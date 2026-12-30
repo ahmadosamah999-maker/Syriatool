@@ -49,3 +49,28 @@ def test_splice_replaces_only_the_platforms_block():
 def test_splice_errors_when_block_missing():
     with pytest.raises(ValueError):
         sync.splice_platforms("no platforms table here\n", "x")
+
+
+def test_parse_brom_config_extracts_hwcode_names_from_text():
+    text = (
+        "some_other = {\n"
+        "    0x6588: chipconfig(name=\"MT6588\"),\n"   # NOT in hwconfig block
+        "}\n\n"
+        "hwconfig = {\n"
+        "    0x571: Chipconfig(  # var1\n"
+        "        var1=0xA,\n"
+        "        name=\"MT0571\"),\n"
+        "    0x992: Chipconfig(\n"
+        "        name=\"MT6880/MT6890 Modem\"),\n"
+        "    0x0: Chipconfig(\n"
+        "        name=\"\"),\n"                          # empty -> dropped
+        "    0x707: Chipconfig(\n"
+        "        name=\"ELBRUS/MT6769\"),\n"
+        "}\n"
+        "trailer = 1\n")
+    mapping = sync.parse_brom_config(text)
+    assert mapping == {0x571: {"MT0571"},
+                       0x992: {"MT6880", "MT6890"},
+                       0x707: {"MT6769"}}
+    assert 0x6588 not in mapping   # the earlier non-hwconfig dict is ignored
+    assert 0x0 not in mapping      # empty-name entry dropped

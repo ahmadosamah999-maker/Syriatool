@@ -48,6 +48,28 @@ def splice_platforms(source: str, new_block: str) -> str:
     return _BLOCK_RE.sub(lambda _m: new_block, source, count=1)
 
 
+def parse_brom_config(text: str) -> dict[int, set[str]]:
+    """Extract the hwcode -> chip-names mapping from brom_config.py source TEXT.
+
+    Reads the authoritative ``hwconfig = { ... }`` dict without importing (so no
+    untrusted code runs and no pip deps are needed). Uses the same name rule as
+    the contract; entries whose name yields no MT#### token are dropped."""
+    start = text.index("hwconfig = {")
+    end = text.index("\n}", start)          # the dict closes with "}" at column 0
+    block = text[start:end]
+    entries = list(re.finditer(r"\n    (0x[0-9a-fA-F]+):\s*Chipconfig\(", block))
+    mapping: dict[int, set[str]] = {}
+    for i, match in enumerate(entries):
+        code = int(match.group(1), 16)
+        stop = entries[i + 1].start() if i + 1 < len(entries) else len(block)
+        segment = block[match.end():stop]
+        name_match = re.search(r'name\s*=\s*"([^"]*)"', segment)
+        names = names_for(name_match.group(1)) if name_match else set()
+        if names:
+            mapping[code] = names
+    return mapping
+
+
 def _load_hwconfig_mapping() -> dict[int, set[str]]:
     # Importing mtkclient takes over stdout/stderr; isolate it like the test does.
     streams = sys.stdout, sys.stderr
@@ -59,15 +81,27 @@ def _load_hwconfig_mapping() -> dict[int, set[str]]:
     return {code: names_for(chip.name) for code, chip in hwconfig.items()}
 
 
+def _arg_value(argv: list[str], flag: str) -> str | None:
+    if flag in argv:
+        i = argv.index(flag)
+        if i + 1 < len(argv):
+            return argv[i + 1]
+    return None
+
+
 def main(argv: list[str]) -> int:
     check_only = "--check" in argv
+    from_file = _arg_value(argv, "--from-file")
     chips_path = Path(__file__).resolve().parent.parent / "src" / "sryatool" / "core" / "chips.py"
     try:
-        mapping = _load_hwconfig_mapping()
+        if from_file:
+            mapping = parse_brom_config(Path(from_file).read_text(encoding="utf-8", errors="replace"))
+        else:
+            mapping = _load_hwconfig_mapping()
     except ImportError as exc:
         print(f"mtkclient is not installed here: {exc}", file=sys.stderr)
-        print("Install it where this runs (e.g. the Windows build box), then re-run.",
-              file=sys.stderr)
+        print("Either install it, or pass --from-file path/to/mtkclient/config/brom_config.py "
+              "(e.g. from a GitHub clone).", file=sys.stderr)
         return 2
     mapping = {c: n for c, n in mapping.items() if n}  # keep only entries with MT names
     new_block = render_platforms(mapping)
