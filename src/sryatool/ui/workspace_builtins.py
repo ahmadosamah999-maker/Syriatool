@@ -22,17 +22,29 @@ from sryatool.ui import workspace_catalog as cat
 # Platforms whose engine exposes a plain reboot_normal(on_line).
 _REBOOT_NORMAL = {cat.MTK, cat.SAMSUNG}
 
+# Reboot keys that are adb/fastboot command reboots, with their command.
+_ADB_REBOOT_CMD = {
+    "reboot_system": ("reboot",),
+    "reboot_recovery": ("reboot", "recovery"),
+    "reboot_edl": ("reboot", "edl"),
+    "reboot_download": ("reboot", "download"),
+    "reboot_fastboot": ("reboot", "bootloader"),
+}
+# These commands only reach a phone that talks adb/fastboot.
+_ADB_REBOOT_PLATFORMS = {cat.ADB, cat.FASTBOOT}
+
 # Which proven page opens the flash flow for each platform.
 _FLASH_PAGE = {cat.MTK: "mtk_flash", cat.SPD: "spd_hub"}
 
 
 @dataclass(frozen=True)
 class BuiltinAction:
-    kind: str                 # reboot | samsung_flash | open_page | info | unavailable
+    kind: str                 # reboot | adb_reboot | samsung_flash | qcom_flash | open_page | info | unavailable
     engine_attr: str = ""     # for reboot: which engine on the engines namespace
     page: str = ""            # for open_page: mtk_flash | spd_hub | backup
     message: str = ""         # for unavailable/info: a technician-facing line
     reason: str = ""          # short machine reason
+    args: tuple = ()          # for adb_reboot: the adb/fastboot command tuple
 
 
 def resolve_builtin(key: str, platform: str | None) -> BuiltinAction:
@@ -44,9 +56,13 @@ def resolve_builtin(key: str, platform: str | None) -> BuiltinAction:
     if key == "read_info":
         return BuiltinAction("info")
 
-    if key == "reboot_system":
-        if platform in _REBOOT_NORMAL:
+    if key == "power_off" or key in _ADB_REBOOT_CMD:
+        # reboot_system on a BROM/Download phone uses the engine's own reboot.
+        if key == "reboot_system" and platform in _REBOOT_NORMAL:
             return BuiltinAction("reboot", engine_attr=platform)
+        cmd = _ADB_REBOOT_CMD.get(key)
+        if cmd and platform in _ADB_REBOOT_PLATFORMS:
+            return BuiltinAction("adb_reboot", args=cmd)
         return BuiltinAction(
             "unavailable", reason="reboot_mode",
             message="إعادة التشغيل لهذا الوضع تتم من صفحة الوضع الخاصة بالجهاز.")

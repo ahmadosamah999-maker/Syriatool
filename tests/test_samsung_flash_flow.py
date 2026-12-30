@@ -202,8 +202,9 @@ def test_extract_only_raw_writable_partitions(tmp_path):
     # boot.img and vendor.bin are raw + writable -> extracted
     assert set(images) == {"boot", "vendor"}
     assert all(__import__("os").path.isfile(p) for p in images.values())
-    # system.img.lz4 is compressed (needs prep), efs/cache not writable -> warnings
-    assert any("مضغوطة" in w for w in warnings)        # system.img.lz4
+    # system.img.lz4 can't decode here (no valid lz4) so it is not flashed;
+    # efs/cache are not writable -> all three produce a warning, none are added.
+    assert "system" not in images
     assert any("efs.img" in w for w in warnings)        # protected / not writable
     assert any("cache.img" in w for w in warnings)
 
@@ -237,3 +238,32 @@ def test_build_run_errors_when_nothing_flashable(tmp_path):
     with pytest.raises(FlashFlowError) as exc:
         flow.build_run([str(arc)], str(tmp_path / "work"))
     assert exc.value.reason == "no_images"
+
+
+def _sparse_bytes(blk, chunks):
+    import struct
+    total_blocks = sum(b for _t, b, _d in chunks)
+    body = bytearray()
+    for ctype, blocks, data in chunks:
+        body += struct.pack("<HHII", ctype, 0, blocks, 12 + len(data)) + data
+    header = struct.pack("<IHHHHIIII", 0xED26FF3A, 1, 0, 28, 12, blk,
+                         total_blocks, len(chunks), 0)
+    return header + bytes(body)
+
+
+def test_extract_expands_a_sparse_writable_image(tmp_path):
+    import os
+    from sryatool.core.sparse_image import CHUNK_TYPE_RAW, is_sparse_file
+    blk = 4096
+    sparse_boot = _sparse_bytes(blk, [(CHUNK_TYPE_RAW, 1, b"Z" * blk)])
+    arc = tmp_path / "AP.tar"
+    with tarfile.open(arc, "w") as tf:
+        info = tarfile.TarInfo(name="boot.img")
+        info.size = len(sparse_boot)
+        tf.addfile(info, io.BytesIO(sparse_boot))
+    images, warnings = extract_odin_images([str(arc)], str(tmp_path / "out"), ("boot",))
+    assert set(images) == {"boot"}
+    # the kept image must be flat raw (sparse expanded), not the sparse container
+    assert not is_sparse_file(images["boot"])
+    assert os.path.getsize(images["boot"]) == blk
+    assert any("sparse" in w for w in warnings)

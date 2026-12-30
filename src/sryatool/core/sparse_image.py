@@ -244,3 +244,48 @@ def verify_sparse_with_slice_reader(
                         f"sparse verification mismatch at offset {seg.out_offset + rel:#x} ({take} bytes)"
                     )
                 rel += take
+
+
+def unsparse_file(sparse_path: str, out_path: str, *, chunk_bytes: int = 1024 * 1024) -> int:
+    """Expand an Android sparse image into a flat raw image at ``out_path``.
+
+    RAW segments are copied, FILL segments are written as the repeated pattern,
+    and gaps (DONT_CARE) are zero-filled, matching simg2img. Returns the raw
+    size written (``unpacked_size``). Streamed in ``chunk_bytes`` so multi-GiB
+    partitions never load into RAM. Raises SparseImageError on a malformed image.
+    """
+    info = parse_sparse_image(sparse_path)
+    zero = b"\x00" * chunk_bytes
+    with open(sparse_path, "rb") as src, open(out_path, "wb") as dst:
+        cursor = 0
+        for seg in sorted(info.segments, key=lambda s: s.out_offset):
+            if seg.out_offset < cursor:
+                raise SparseImageError(
+                    f"overlapping sparse segment at offset {seg.out_offset:#x}")
+            while cursor < seg.out_offset:  # DONT_CARE gap -> zeros
+                take = min(chunk_bytes, seg.out_offset - cursor)
+                dst.write(zero[:take])
+                cursor += take
+            if seg.kind == CHUNK_TYPE_RAW:
+                src.seek(seg.file_offset)
+                remaining = seg.out_bytes
+                while remaining:
+                    take = min(chunk_bytes, remaining)
+                    data = src.read(take)
+                    if len(data) != take:
+                        raise SparseImageError("unexpected EOF expanding RAW segment")
+                    dst.write(data)
+                    remaining -= take
+            elif seg.kind == CHUNK_TYPE_FILL:
+                pattern = seg.fill_word * (chunk_bytes // 4)
+                remaining = seg.out_bytes
+                while remaining:
+                    take = min(len(pattern), remaining)
+                    dst.write(pattern[:take])
+                    remaining -= take
+            cursor = seg.out_offset + seg.out_bytes
+        while cursor < info.unpacked_size:  # trailing DONT_CARE -> zeros
+            take = min(chunk_bytes, info.unpacked_size - cursor)
+            dst.write(zero[:take])
+            cursor += take
+    return info.unpacked_size

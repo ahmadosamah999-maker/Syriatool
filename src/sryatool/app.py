@@ -455,6 +455,21 @@ def main() -> int:
                     engine.reboot_normal(say)
                 except Exception as exc:
                     say(f"Reboot failed: {exc}", "WARN")
+            elif action.kind == "adb_reboot":
+                from sryatool.ui.workers import TaskWorker
+                from sryatool.engines.adb_engine import AdbTask
+                engine = engines.fastboot if workspace.current_platform() == "fastboot" else engines.adb
+                if engine is None:
+                    say("Reboot: engine unavailable", "WARN")
+                    return
+                say("إرسال أمر إعادة التشغيل…")
+                worker = TaskWorker(engine, AdbTask(key, "", (tuple(action.args),), timeout=30))
+                worker.line.connect(say)
+                worker.finished.connect(lambda res: say(
+                    "تم" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'message', res)}",
+                    "OK" if getattr(res, "ok", False) else "WARN"))
+                workspace._ws_worker = worker
+                workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
             elif action.kind == "samsung_flash":
                 _run_samsung_flash()
             elif action.kind == "qcom_flash":
