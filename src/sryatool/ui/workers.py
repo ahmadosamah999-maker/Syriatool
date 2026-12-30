@@ -1,6 +1,7 @@
 """Run a worker QObject on its own thread."""
 
 from collections.abc import Callable
+from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
@@ -94,6 +95,66 @@ class MaintenanceWorker(QObject):
         self.finished.emit(self._service.run(
             self._profile, self._value, self._token,
             self.line.emit, self.progress.emit, self.phase.emit))
+
+
+class QcomFlashWorker(QObject):
+    """Run a guarded Qualcomm rawprogram flash off the UI thread.
+
+    The flow re-checks every gate and the engine skips protected partitions and
+    verifies each write by SHA-256 read-back, so this worker only moves the work
+    off the UI thread and reports the result."""
+
+    progress = Signal(int)
+    finished = Signal(object)  # FlashResult, or a (ok, error) namespace on failure
+
+    def __init__(self, flow):
+        super().__init__()
+        self._flow = flow
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result = self._flow.run(self.progress.emit)
+        except Exception as exc:
+            result = SimpleNamespace(ok=False, error=str(exc) or type(exc).__name__)
+        self.finished.emit(result)
+
+
+class SamsungFlashWorker(QObject):
+    """Run a Samsung Odin -> Heimdall flash off the UI thread.
+
+    Orchestrates read-only ``print-pit`` then the guarded write. The flow's
+    build_run only emits raw images for writable partitions, so protected
+    partitions never reach Heimdall. ``runner`` is injectable for testing."""
+
+    line = Signal(str)
+    finished = Signal(object)  # namespace(ok, error)
+
+    def __init__(self, flow, archive_paths, work_dir, runner: Callable | None = None):
+        super().__init__()
+        self._flow = flow
+        self._archives = list(archive_paths)
+        self._work_dir = work_dir
+        if runner is None:
+            from sryatool.ui.samsung_flash_flow import run_heimdall
+            runner = run_heimdall
+        self._runner = runner
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            pit, flash, warnings = self._flow.build_run(self._archives, self._work_dir)
+            for warning in warnings:
+                self.line.emit(warning)
+            self.line.emit("قراءة جدول الأقسام (print-pit)…")
+            self._runner(pit, self.line.emit)
+            self.line.emit("بدء الكتابة عبر Heimdall…")
+            code = self._runner(flash, self.line.emit)
+            result = SimpleNamespace(
+                ok=(code == 0), error="" if code == 0 else f"heimdall exit {code}")
+        except Exception as exc:
+            result = SimpleNamespace(ok=False, error=str(exc) or type(exc).__name__)
+        self.finished.emit(result)
 
 
 class InfoWorker(QObject):

@@ -364,22 +364,80 @@ def main() -> int:
                 say("أقسام محمية مستبعدة تلقائياً: " + ", ".join(plan.excluded_protected))
             for warning in plan.warnings:
                 say(warning)
+            workspace._samsung_flow = flow   # keep a reference
             reasons = flow.blocking_reasons()
             if reasons:
                 say("لا يمكن بدء الكتابة بعد: " + "؛ ".join(reasons), "WARN")
-            else:
-                say("جاهز للكتابة — تُنفَّذ على الجهاز عبر Heimdall.", "OK")
-            workspace._samsung_flow = flow   # keep a reference
+                return
+            say("جاهز للكتابة — تشغيل Heimdall على الجهاز…", "OK")
+            import tempfile
+            from sryatool.ui.workers import SamsungFlashWorker
+            work_dir = tempfile.mkdtemp(prefix="srya_odin_")
+            worker = SamsungFlashWorker(flow, files, work_dir)
+            worker.line.connect(say)
+            worker.finished.connect(lambda res: say(
+                "تمّ الفلاش" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', res)}",
+                "OK" if getattr(res, "ok", False) else "WARN"))
+            workspace._ws_worker = worker
+            workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+
+        def _run_qcom_flash() -> None:
+            from PySide6.QtWidgets import QFileDialog
+            from sryatool.ui.qcom_flash_flow import QcomFlashFlow
+            say = workspace.console.say
+            xml, _sel = QFileDialog.getOpenFileName(
+                workspace, "اختر ملف rawprogram XML", "", "rawprogram (*.xml);;All files (*)")
+            if not xml:
+                say("لم يُختَر ملف rawprogram.", "WARN")
+                return
+            import os as _os
+            fw_dir = QFileDialog.getExistingDirectory(
+                workspace, "اختر مجلد صور الفلاشة", _os.path.dirname(xml))
+            if not fw_dir:
+                say("لم يُختَر مجلد الصور.", "WARN")
+                return
+            token = "trusted"
+            if _ws_client is not None:
+                from sryatool.core.licensing import LicenseError
+                try:
+                    token = _ws_client.authorize(
+                        "flash_firmware", workspace.current_device() or "") or token
+                except LicenseError as exc:
+                    say(f"License refused ({exc.reason}): {exc}", "WARN")
+                    return
+            flow = QcomFlashFlow(
+                engine=engines.qcom, rawprogram_xml=xml, firmware_dir=fw_dir,
+                confirmed_ownership=workspace.ownership_confirmed(), license_token=token)
+            reasons = flow.blocking_reasons()
+            if reasons:
+                say("لا يمكن بدء الكتابة بعد: " + "؛ ".join(reasons), "WARN")
+                return
+            say("بدء فلاش كوالكوم (يتخطّى الأقسام المحمية ويتحقّق بـ SHA-256)…")
+            from sryatool.ui.workers import QcomFlashWorker
+            worker = QcomFlashWorker(flow)
+            worker.progress.connect(lambda pct: say(f"… {pct}%"))
+            worker.finished.connect(lambda res: say(
+                "تمّ الفلاش" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', res)}",
+                "OK" if getattr(res, "ok", False) else "WARN"))
+            workspace._ws_worker = worker
+            workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
 
         def _run_ws_builtin(key: str) -> None:
             from sryatool.ui.workspace_builtins import resolve_builtin
             say = workspace.console.say
             action = resolve_builtin(key, workspace.current_platform())
             if action.kind == "info":
-                from sryatool.ui.present import engine_for
                 from sryatool.ui.workers import InfoWorker
                 mode = workspace.current_mode()
-                engine = engine_for(mode, engines)
+                # Pick the engine by platform so read_info works for SPD/QCOM/
+                # Samsung too (shared engine_for only covers MTK/ADB); fall back
+                # to engine_for when the platform engine isn't present.
+                engine = {"mtk": engines.mtk, "spd": engines.spd,
+                          "qcom": engines.qcom, "samsung": engines.samsung
+                          }.get(workspace.current_platform())
+                if engine is None:
+                    from sryatool.ui.present import engine_for
+                    engine = engine_for(mode, engines)
                 if engine is None:
                     say("Read Info: no engine for this mode", "WARN")
                     return
@@ -399,6 +457,8 @@ def main() -> int:
                     say(f"Reboot failed: {exc}", "WARN")
             elif action.kind == "samsung_flash":
                 _run_samsung_flash()
+            elif action.kind == "qcom_flash":
+                _run_qcom_flash()
             elif action.kind == "open_page":
                 if _open_ws_page(action.page) is None:
                     say(f"{action.page}: page unavailable", "WARN")
