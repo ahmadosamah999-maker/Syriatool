@@ -307,6 +307,49 @@ def main() -> int:
         _ws_runner = WorkspaceRunner(_ws_service, _ws_profiles, gate=_ws_client)
         workspace = WorkspaceWindow(engines=engines, logbus=logbus, runner=_ws_runner)
 
+        def _ws_run_worker(worker, on_finish=None) -> None:
+            """Start a worker under the busy guard; hold its reference until the
+            thread ends, so a second operation can't destroy a running thread."""
+            if hasattr(worker, "line"):
+                worker.line.connect(workspace.console.say)
+            if on_finish is not None and hasattr(worker, "finished"):
+                worker.finished.connect(on_finish)
+            live = getattr(workspace, "_ws_live", [])
+            live.append(worker)
+            workspace._ws_live = live
+            workspace.set_operation_busy(True)
+
+            def _done() -> None:
+                workspace.set_operation_busy(False)
+                try:
+                    live.remove(worker)
+                except ValueError:
+                    pass
+
+            workspace._ws_thread = start_in_thread(worker, workspace, _done)
+
+        def _authorize_then(op: str, on_ok) -> None:
+            """Authorize a paid op OFF the UI thread (keeps the window responsive),
+            then call on_ok(voucher). Policy: free ops never call this; a paid op
+            with no reachable server is blocked (fail-closed)."""
+            say = workspace.console.say
+            device = workspace.current_device() or ""
+            if _ws_client is None:
+                if os.environ.get("SRYATOOL_LICENSE_DEV") == "1":
+                    on_ok("dev")
+                    return
+                say("خادم الترخيص غير مُهيّأ — العملية المدفوعة متوقفة", "WARN")
+                return
+            from sryatool.ui.workers import AuthorizeWorker
+            workspace.set_operation_busy(True)  # locked across the network call too
+            auth = AuthorizeWorker(_ws_client, op, device)
+            auth.ok.connect(on_ok)              # on_ok starts a worker -> stays busy
+            auth.failed.connect(lambda reason: (
+                workspace.set_operation_busy(False),
+                say(f"License refused ({reason})", "WARN")))
+            workspace._ws_auth = auth
+            workspace._ws_auth_thread = start_in_thread(auth, workspace, lambda: None)
+
         def _open_ws_page(name: str):
             from sryatool.ui.pages.mtk_flash import MtkFlashPage
             from sryatool.ui.pages.spd_hub import SpdHubPage
@@ -336,19 +379,10 @@ def main() -> int:
             if not files:
                 say("لم تُختَر ملفات فلاشة.", "WARN")
                 return
-            token = "trusted"
-            if _ws_client is not None:
-                from sryatool.core.licensing import LicenseError
-                try:
-                    token = _ws_client.authorize(
-                        "flash_firmware", workspace.current_device() or "") or token
-                except LicenseError as exc:
-                    say(f"License refused ({exc.reason}): {exc}", "WARN")
-                    return
             flow = SamsungFlashFlow(
                 engine=engines.samsung,
                 confirmed_ownership=workspace.ownership_confirmed(),
-                license_token=token)
+                license_token="")  # the server voucher is requested last, off-thread
             for path in files:
                 flow.set_archive(detect_slot_type(_os.path.basename(path)), path)
             try:
@@ -365,21 +399,30 @@ def main() -> int:
             for warning in plan.warnings:
                 say(warning)
             workspace._samsung_flow = flow   # keep a reference
-            reasons = flow.blocking_reasons()
+            # Everything except the license must be ready before we confirm/authorize.
+            reasons = [r for r in flow.blocking_reasons() if "الترخيص" not in r]
             if reasons:
                 say("لا يمكن بدء الكتابة بعد: " + "؛ ".join(reasons), "WARN")
                 return
-            say("جاهز للكتابة — تشغيل Heimdall على الجهاز…", "OK")
+            from sryatool.ui.confirm import confirm
+            if not confirm(workspace, "تأكيد فلاش سامسونج",
+                           "سيُكتب على الهاتف: " + ", ".join(plan.writable_partitions)
+                           + "\nالأقسام المحمية تبقى مقفلة. متابعة؟", "فلاش"):
+                say("أُلغيت الكتابة.", "WARN")
+                return
             import tempfile
             from sryatool.ui.workers import SamsungFlashWorker
-            work_dir = tempfile.mkdtemp(prefix="srya_odin_")
-            worker = SamsungFlashWorker(flow, files, work_dir)
-            worker.line.connect(say)
-            worker.finished.connect(lambda res: say(
-                "تمّ الفلاش" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', res)}",
-                "OK" if getattr(res, "ok", False) else "WARN"))
-            workspace._ws_worker = worker
-            workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+
+            def _start(voucher):
+                flow.license_token = voucher
+                work_dir = tempfile.mkdtemp(prefix="srya_odin_")
+                worker = SamsungFlashWorker(flow, files, work_dir)
+                _ws_run_worker(worker, on_finish=lambda res: say(
+                    "تمّ الفلاش" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', res)}",
+                    "OK" if getattr(res, "ok", False) else "WARN"))
+
+            say("طلب تفويض الفلاش…")
+            _authorize_then("flash_firmware", _start)
 
         def _run_qcom_flash() -> None:
             from PySide6.QtWidgets import QFileDialog
@@ -396,31 +439,31 @@ def main() -> int:
             if not fw_dir:
                 say("لم يُختَر مجلد الصور.", "WARN")
                 return
-            token = "trusted"
-            if _ws_client is not None:
-                from sryatool.core.licensing import LicenseError
-                try:
-                    token = _ws_client.authorize(
-                        "flash_firmware", workspace.current_device() or "") or token
-                except LicenseError as exc:
-                    say(f"License refused ({exc.reason}): {exc}", "WARN")
-                    return
             flow = QcomFlashFlow(
                 engine=engines.qcom, rawprogram_xml=xml, firmware_dir=fw_dir,
-                confirmed_ownership=workspace.ownership_confirmed(), license_token=token)
-            reasons = flow.blocking_reasons()
+                confirmed_ownership=workspace.ownership_confirmed(), license_token="")
+            reasons = [r for r in flow.blocking_reasons() if "الترخيص" not in r]
             if reasons:
                 say("لا يمكن بدء الكتابة بعد: " + "؛ ".join(reasons), "WARN")
                 return
-            say("بدء فلاش كوالكوم (يتخطّى الأقسام المحمية ويتحقّق بـ SHA-256)…")
+            from sryatool.ui.confirm import confirm
+            if not confirm(workspace, "تأكيد فلاش كوالكوم",
+                           "سيُكتب على الهاتف من rawprogram (تُتخطّى الأقسام المحمية،\n"
+                           "ويُتحقَّق بـ SHA-256). متابعة؟", "فلاش"):
+                say("أُلغيت الكتابة.", "WARN")
+                return
             from sryatool.ui.workers import QcomFlashWorker
-            worker = QcomFlashWorker(flow)
-            worker.progress.connect(lambda pct: say(f"… {pct}%"))
-            worker.finished.connect(lambda res: say(
-                "تمّ الفلاش" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', res)}",
-                "OK" if getattr(res, "ok", False) else "WARN"))
-            workspace._ws_worker = worker
-            workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+
+            def _start(voucher):
+                flow.license_token = voucher
+                worker = QcomFlashWorker(flow)
+                worker.progress.connect(lambda pct: say(f"… {pct}%"))
+                _ws_run_worker(worker, on_finish=lambda res: say(
+                    "تمّ الفلاش" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', res)}",
+                    "OK" if getattr(res, "ok", False) else "WARN"))
+
+            say("طلب تفويض الفلاش…")
+            _authorize_then("flash_firmware", _start)
 
         def _run_ws_builtin(key: str) -> None:
             from sryatool.ui.workspace_builtins import resolve_builtin
@@ -443,8 +486,7 @@ def main() -> int:
                     return
                 worker = InfoWorker(engine, mode)
                 worker.finished.connect(lambda info: workspace.set_device_info(info))
-                workspace._ws_worker = worker
-                workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+                _ws_run_worker(worker)
             elif action.kind == "reboot":
                 engine = getattr(engines, action.engine_attr, None)
                 if engine is None or not hasattr(engine, "reboot_normal"):
@@ -464,12 +506,9 @@ def main() -> int:
                     return
                 say("إرسال أمر إعادة التشغيل…")
                 worker = TaskWorker(engine, AdbTask(key, "", (tuple(action.args),), timeout=30))
-                worker.line.connect(say)
-                worker.finished.connect(lambda res: say(
+                _ws_run_worker(worker, on_finish=lambda res: say(
                     "تم" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'message', res)}",
                     "OK" if getattr(res, "ok", False) else "WARN"))
-                workspace._ws_worker = worker
-                workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
             elif action.kind == "samsung_flash":
                 _run_samsung_flash()
             elif action.kind == "qcom_flash":
@@ -484,28 +523,28 @@ def main() -> int:
             # The Security buttons carry real profile ids. The window only lets a
             # confirm-gated operation be started after the ownership box is ticked,
             # and MaintenanceService re-checks every partition before it acts.
+            if workspace.operation_busy():
+                workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
+                return
             profile = _ws_runner.by_id(key)
             if profile is None:
                 _run_ws_builtin(key)
                 return
-            # Paid operations need a fresh, server-signed voucher bound to this phone.
-            if _ws_client is not None and _ws_runner.requires_license(profile):
-                from sryatool.core.licensing import LicenseError
-                try:
-                    _ws_client.authorize(profile.id, workspace.current_device() or "")
-                    workspace.console.say(f"{profile.label}: authorized", "OK")
-                except LicenseError as exc:
-                    workspace.console.say(f"License refused ({exc.reason}): {exc}", "WARN")
-                    return
-            worker = MaintenanceWorker(_ws_service, profile, "")
-            worker.line.connect(workspace.console.say)
-            worker.phase.connect(lambda p: workspace.console.say(f"phase: {p}"))
-            worker.finished.connect(
-                lambda res: workspace.console.say(
+
+            def _start_profile(_voucher=None):
+                worker = MaintenanceWorker(_ws_service, profile, "")
+                worker.phase.connect(lambda p: workspace.console.say(f"phase: {p}"))
+                _ws_run_worker(worker, on_finish=lambda res: workspace.console.say(
                     "done" if getattr(res, "ok", False) else "failed",
                     "OK" if getattr(res, "ok", False) else "WARN"))
-            workspace._ws_worker = worker  # keep a reference until the thread ends
-            workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+
+            # Paid operations need a fresh, server-signed voucher bound to this
+            # phone, requested off the UI thread. Free operations run directly.
+            if _ws_runner.requires_license(profile):
+                workspace.console.say(f"{profile.label}: طلب تفويض…")
+                _authorize_then(profile.id, _start_profile)
+            else:
+                _start_profile()
 
         workspace.run_operation.connect(_run_ws)
         window.hide()
