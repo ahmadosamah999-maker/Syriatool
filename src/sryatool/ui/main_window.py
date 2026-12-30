@@ -336,6 +336,8 @@ class MainWindow(QMainWindow):
         tools.run_profile.connect(self._run_quick_profile)
         tools.open_spd_hub.connect(lambda: self.goto("spd_hub"))
         tools.quick_model_picked.connect(self._apply_model_profile)
+        tools.open_page.connect(self.goto)
+        tools.open_backup_platform.connect(self._open_platform_backup)
         spd_hub = self.page("spd_hub")
         spd_hub.info_read.connect(self._on_info)
         spd_hub.notice.connect(self.connection.work.append)
@@ -512,10 +514,14 @@ class MainWindow(QMainWindow):
                 settings_page.loaders_dir, settings_page.bundle_dir
             )
 
-    def _open_spd_backup(self) -> None:
-        self.choose_chip("spd")
+    def _open_platform_backup(self, platform: str) -> None:
+        if platform in self.chips:
+            self.choose_chip(platform)
         if not self._tabs["backup"].isHidden():
             self.goto("backup")
+
+    def _open_spd_backup(self) -> None:
+        self._open_platform_backup("spd")
 
     def _apply_spd_hub_fdl(self, fdl1: str, addr1: str, fdl2: str, addr2: str) -> None:
         settings_page = self.page("settings")

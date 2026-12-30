@@ -24,7 +24,9 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QAbstractButton,
     QPushButton,
+    QRadioButton,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -93,6 +95,8 @@ class DeviceInfoPage(QWidget):
     run_profile = Signal(str)
     open_spd_hub = Signal()
     quick_model_picked = Signal(object)
+    open_page = Signal(str)
+    open_backup_platform = Signal(str)
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -178,13 +182,13 @@ class DeviceInfoPage(QWidget):
             self.mode_buttons[key] = btn
         mode_bar.addStretch()
 
-        # --- DFT Pro Operation Registry: click tile to select, click ▶ Start to execute ---
-        self._op_actions: dict[QPushButton, object] = {}
-        self._branch_buttons: dict[str, tuple[QPushButton, ...]] = {}
+        # --- Exact DFT Pro Radio Operation Registry: select radio name -> click ▶ Start ---
+        self._op_actions: dict[QAbstractButton, object] = {}
+        self._branch_buttons: dict[str, tuple[QAbstractButton, ...]] = {}
         self._branch_groups: dict[str, QButtonGroup] = {}
-        self._selected_op: QPushButton | None = None
+        self._selected_op: QAbstractButton | None = None
 
-        def _op(key: str, picture: str, action, danger: bool = False) -> QPushButton:
+        def _op(key: str, picture: str, action, danger: bool = False) -> QAbstractButton:
             btn = _tool(key, picture, lambda: None, danger=danger, selectable=True)
             self._op_actions[btn] = action
             btn.clicked.connect(lambda _c=False, b=btn: self._select_op(b))
@@ -199,9 +203,14 @@ class DeviceInfoPage(QWidget):
             tr("open_youtube"), lambda cb: open_youtube_or_chrome(YOUTUBE_URL, self.engines.adb, cb)))
         self.open_chrome_button = _op("open_chrome", "link", lambda: self._run_service_tool(
             tr("open_chrome"), lambda cb: open_youtube_or_chrome(CHROME_URL, self.engines.adb, cb)))
+        self.samsung_battery_button = _op("battery_info", "battery", self.read_battery)
+        self.samsung_recovery_button = _op("reboot_recovery", "restart", self.reboot_recovery)
+        self.samsung_reboot_button = _op("reboot_system", "power", self.reboot_system)
         self._branch_buttons["samsung"] = (
             self.samsung_adb_button, self.samsung_read_adb_button,
-            self.samsung_frp_adb_button, self.open_youtube_button, self.open_chrome_button,
+            self.samsung_frp_adb_button, self.open_youtube_button,
+            self.open_chrome_button, self.samsung_battery_button,
+            self.samsung_recovery_button, self.samsung_reboot_button,
         )
         self.samsung_box = _section_box(tr("section_samsung_mode"), self._branch_buttons["samsung"])
 
@@ -212,8 +221,10 @@ class DeviceInfoPage(QWidget):
             "reboot_download", "download", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
         self.samsung_inspect_fw_button = _op(
             "samsung_inspect_fw", "check", self._inspect_samsung_firmware)
+        self.samsung_dl_exit_button = _op("samsung_dl_exit", "power", self._exit_samsung_download)
         self._branch_buttons["samsung_dl"] = (
-            self.samsung_dl_probe_button, self.reboot_download_button, self.samsung_inspect_fw_button,
+            self.samsung_dl_probe_button, self.reboot_download_button,
+            self.samsung_inspect_fw_button, self.samsung_dl_exit_button,
         )
         self.samsung_dl_box = _section_box(tr("section_samsung_dl"), self._branch_buttons["samsung_dl"])
 
@@ -268,9 +279,14 @@ class DeviceInfoPage(QWidget):
             "mtk_brom_unlock", "unlock", lambda: self._run_mtk_profile("usb", "mtk_unlock_bootloader"), danger=True)
         self.mtk_brom_lock_button = _op(
             "mtk_brom_lock", "shield", lambda: self._run_mtk_profile("usb", "mtk_lock_bootloader"), danger=True)
+        self.mtk_brom_backup_button = _op(
+            "op_backup_nv_mtk", "backup", lambda: self.open_backup_platform.emit("mtk"))
+        self.mtk_brom_flash_button = _op(
+            "op_flash_scatter_mtk", "flash", lambda: self.open_page.emit("mtk_flash"), danger=True)
         self._branch_buttons["brom"] = (
             self.wait_button, self.mtk_frp_button, self.mtk_format_button,
             self.mtk_brom_cache_button, self.mtk_brom_unlock_button, self.mtk_brom_lock_button,
+            self.mtk_brom_backup_button, self.mtk_brom_flash_button,
         )
         self.mtk_brom_box = _section_box(tr("section_mtk_brom"), self._branch_buttons["brom"])
 
@@ -283,9 +299,17 @@ class DeviceInfoPage(QWidget):
         self.mtk_pl_unlock_button = _op(
             "mtk_pl_unlock", "unlock", lambda: self._run_mtk_profile("serial", "mtk_unlock_bootloader"), danger=True)
         self.mtk_pl_reboot_button = _op("mtk_pl_reboot", "restart", self._mtk_reboot_normal)
+        self.mtk_pl_cache_button = _op(
+            "mtk_brom_cache", "trash", lambda: self._run_mtk_profile("serial", "mtk_clear_cache"))
+        self.mtk_pl_lock_button = _op(
+            "mtk_brom_lock", "shield", lambda: self._run_mtk_profile("serial", "mtk_lock_bootloader"), danger=True)
+        self.mtk_pl_backup_button = _op(
+            "op_backup_nv_mtk", "backup", lambda: self.open_backup_platform.emit("mtk"))
         self._branch_buttons["preloader"] = (
             self.mtk_pl_info_button, self.mtk_pl_frp_button,
-            self.mtk_pl_format_button, self.mtk_pl_unlock_button, self.mtk_pl_reboot_button,
+            self.mtk_pl_format_button, self.mtk_pl_cache_button,
+            self.mtk_pl_unlock_button, self.mtk_pl_lock_button,
+            self.mtk_pl_reboot_button, self.mtk_pl_backup_button,
         )
         self.mtk_preloader_box = _section_box(tr("section_mtk_preloader"), self._branch_buttons["preloader"])
 
@@ -311,8 +335,13 @@ class DeviceInfoPage(QWidget):
         self.spd_format_button = _op(
             "format_data_spd", "trash", lambda: self.run_profile.emit("spd_reset_data"), danger=True)
         self.open_spd_hub_button = _op("open_spd_hub", "usb", self.open_spd_hub.emit)
+        self.spd_cache_button = _op(
+            "spd_hub_wipe_cache", "trash", lambda: self.run_profile.emit("spd_clear_cache"))
+        self.spd_backup_button = _op(
+            "op_backup_nv_spd", "backup", lambda: self.open_backup_platform.emit("spd"))
         self._branch_buttons["spd"] = (
-            self.spd_info_button, self.spd_frp_button, self.spd_format_button, self.open_spd_hub_button,
+            self.spd_info_button, self.spd_frp_button, self.spd_format_button,
+            self.spd_cache_button, self.spd_backup_button, self.open_spd_hub_button,
         )
         self.spd_box = _section_box(tr("platform_spd"), self._branch_buttons["spd"])
 
@@ -324,8 +353,13 @@ class DeviceInfoPage(QWidget):
             "format_data_qcom", "trash", lambda: self.run_profile.emit("qcom_reset_data"), danger=True)
         self.reboot_edl_button = _op(
             "reboot_edl", "usb", lambda: self._run(tr("reboot_edl"), REBOOT_EDL))
+        self.qcom_cache_button = _op(
+            "op_wipe_cache_qcom", "trash", lambda: self.run_profile.emit("qcom_clear_cache"))
+        self.qcom_backup_button = _op(
+            "op_backup_efs_qcom", "backup", lambda: self.open_backup_platform.emit("qcom"))
         self._branch_buttons["qcom"] = (
-            self.qcom_info_button, self.qcom_frp_button, self.qcom_format_button, self.reboot_edl_button,
+            self.qcom_info_button, self.qcom_frp_button, self.qcom_format_button,
+            self.qcom_cache_button, self.reboot_edl_button, self.qcom_backup_button,
         )
         self.qcom_box = _section_box(tr("platform_qcom"), self._branch_buttons["qcom"])
 
@@ -336,9 +370,14 @@ class DeviceInfoPage(QWidget):
         self.battery_button = _op("battery_info", "battery", self.read_battery)
         self.reboot_button = _op("reboot_system", "power", self.reboot_system)
         self.recovery_button = _op("reboot_recovery", "restart", self.reboot_recovery)
+        self.adb_fb_info_button = _op(
+            "xiaomi_fb_info", "info", lambda: self._run_fastboot(tr("xiaomi_fb_info"), (("getvar", "all"),)))
+        self.adb_fb_frp_button = _op(
+            "op_fb_frp", "shield", self._confirm_xiaomi_fb_frp, danger=True)
         self._branch_buttons["adb"] = (
             self.read_button, self.mtp_button, self.adb_frp_button,
             self.battery_button, self.reboot_button, self.recovery_button,
+            self.adb_fb_info_button, self.adb_fb_frp_button,
         )
         self.common_box = _section_box(tr("section_adb_general"), self._branch_buttons["adb"])
 
@@ -410,10 +449,10 @@ class DeviceInfoPage(QWidget):
     def active_branch(self) -> str:
         return self._active_branch
 
-    def selected_operation(self) -> QPushButton | None:
+    def selected_operation(self) -> QAbstractButton | None:
         return self._selected_op
 
-    def _select_op(self, btn: QPushButton) -> None:
+    def _select_op(self, btn: QAbstractButton) -> None:
         if btn not in self._op_actions:
             return
         btn.setChecked(True)
@@ -585,48 +624,10 @@ class DeviceInfoPage(QWidget):
         for key, box in self._branch_widgets.items():
             box.setVisible(avail[key])
 
-        for btn in (
-            self.wait_button, self.mtk_frp_button, self.mtk_format_button,
-            self.mtk_brom_cache_button, self.mtk_brom_unlock_button, self.mtk_brom_lock_button,
-        ):
-            btn.setVisible(avail["brom"])
-        for btn in (
-            self.mtk_pl_info_button, self.mtk_pl_frp_button, self.mtk_pl_format_button,
-            self.mtk_pl_unlock_button, self.mtk_pl_reboot_button,
-        ):
-            btn.setVisible(avail["preloader"])
-        for btn in (
-            self.mtk_meta_info_button, self.mtk_meta_adb_button,
-            self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
-        ):
-            btn.setVisible(avail["meta"])
-        for btn in (
-            self.spd_info_button, self.spd_frp_button,
-            self.spd_format_button, self.open_spd_hub_button,
-        ):
-            btn.setVisible(avail["spd"])
-        for btn in (
-            self.qcom_info_button, self.qcom_frp_button,
-            self.qcom_format_button, self.reboot_edl_button,
-        ):
-            btn.setVisible(avail["qcom"])
-        for btn in (
-            self.samsung_adb_button, self.samsung_read_adb_button,
-            self.samsung_frp_adb_button, self.open_youtube_button, self.open_chrome_button,
-        ):
-            btn.setVisible(avail["samsung"])
-        self.samsung_dl_probe_button.setVisible(avail["samsung_dl"])
-        self.reboot_download_button.setVisible(avail["samsung_dl"])
-        self.samsung_inspect_fw_button.setVisible(avail["samsung_dl"])
-        for btn in self._branch_buttons["xiaomi_fb"]:
-            btn.setVisible(avail["xiaomi_fb"])
-        for btn in self._branch_buttons["huawei_fb"]:
-            btn.setVisible(avail["huawei_fb"])
-        for btn in (
-            self.read_button, self.mtp_button, self.adb_frp_button,
-            self.battery_button, self.reboot_button, self.recovery_button,
-        ):
-            btn.setVisible(avail["adb"])
+        for br_key, br_btns in self._branch_buttons.items():
+            shown = avail.get(br_key, False)
+            for btn in br_btns:
+                btn.setVisible(shown)
 
         self.branch_stack.setCurrentWidget(self._branch_widgets[self._active_branch])
 
@@ -708,6 +709,12 @@ class DeviceInfoPage(QWidget):
         if eng is None or self.busy or self._device_busy:
             return
         self._start(eng, DeviceMode.SAMSUNG_DOWNLOAD, tr("scanning_samsung_dl"))
+
+    def _exit_samsung_download(self) -> None:
+        eng = getattr(self.engines, "samsung", None)
+        if eng is None or self.busy or self._device_busy:
+            return
+        self._run_service_tool(tr("samsung_dl_exit"), lambda cb: eng.reboot_normal(cb))
 
     def _run_fastboot(self, name: str, commands: tuple[tuple[str, ...], ...], value: str = "") -> None:
         fastboot = getattr(self.engines, "fastboot", None)
@@ -841,7 +848,9 @@ class DeviceInfoPage(QWidget):
             self.reboot_download_button, self.adb_frp_button,
             self.open_youtube_button, self.open_chrome_button,
             self.samsung_adb_button, self.samsung_read_adb_button,
-            self.samsung_frp_adb_button, self.open_spd_hub_button,
+            self.samsung_frp_adb_button, self.samsung_battery_button,
+            self.samsung_recovery_button, self.samsung_reboot_button,
+            self.open_spd_hub_button,
             self.mtk_meta_info_button, self.mtk_meta_adb_button,
             self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
             self.brand_loader_button,
@@ -850,13 +859,16 @@ class DeviceInfoPage(QWidget):
         ):
             button.setEnabled(idle)
         self.quick_model_combo.setEnabled(idle)
-        self.samsung_dl_probe_button.setEnabled(idle and getattr(self.engines, "samsung", None) is not None)
+        sam_ok = idle and getattr(self.engines, "samsung", None) is not None
+        self.samsung_dl_probe_button.setEnabled(sam_ok)
+        self.samsung_dl_exit_button.setEnabled(sam_ok)
         fb_ok = idle and getattr(self.engines, "fastboot", None) is not None
         for btn in (
             self.xiaomi_fb_info_button, self.xiaomi_fb_anti_button,
             self.xiaomi_fb_frp_button, self.xiaomi_fb_rec_button, self.xiaomi_fb_reboot_button,
             self.huawei_fb_info_button, self.huawei_fb_key_button,
             self.huawei_fb_getvar_button, self.huawei_fb_reboot_button,
+            self.adb_fb_info_button, self.adb_fb_frp_button,
         ):
             btn.setEnabled(fb_ok)
         self.mtp_button.setEnabled(idle and getattr(self.engines, "mtp", None) is not None)
@@ -870,10 +882,13 @@ class DeviceInfoPage(QWidget):
         self.mtk_pl_info_button.setEnabled(mtk_waiting or mtk_ok)
         self.mtk_pl_info_button.setText(tr("cancel" if mtk_waiting else "mtk_pl_info"))
         self.mtk_pl_reboot_button.setEnabled(mtk_ok)
+        self.mtk_brom_backup_button.setEnabled(mtk_ok)
+        self.mtk_pl_backup_button.setEnabled(mtk_ok)
         for btn in (
             self.mtk_frp_button, self.mtk_format_button, self.mtk_brom_cache_button,
-            self.mtk_brom_unlock_button, self.mtk_brom_lock_button,
-            self.mtk_pl_frp_button, self.mtk_pl_format_button, self.mtk_pl_unlock_button,
+            self.mtk_brom_unlock_button, self.mtk_brom_lock_button, self.mtk_brom_flash_button,
+            self.mtk_pl_frp_button, self.mtk_pl_format_button, self.mtk_pl_cache_button,
+            self.mtk_pl_unlock_button, self.mtk_pl_lock_button,
         ):
             btn.setEnabled(mtk_write)
 
@@ -883,8 +898,9 @@ class DeviceInfoPage(QWidget):
         self.spd_info_button.setEnabled((self.waiting and self._waiting_engine is spd) or spd_ok)
         self.spd_info_button.setText(
             tr("cancel" if (self.waiting and self._waiting_engine is spd) else "wait_spd"))
-        self.spd_frp_button.setEnabled(spd_write)
-        self.spd_format_button.setEnabled(spd_write)
+        self.spd_backup_button.setEnabled(spd_ok)
+        for btn in (self.spd_frp_button, self.spd_format_button, self.spd_cache_button):
+            btn.setEnabled(spd_write)
 
         qcom = getattr(self.engines, "qcom", None)
         qcom_ok = idle and qcom is not None
@@ -892,8 +908,9 @@ class DeviceInfoPage(QWidget):
         self.qcom_info_button.setEnabled((self.waiting and self._waiting_engine is qcom) or qcom_ok)
         self.qcom_info_button.setText(
             tr("cancel" if (self.waiting and self._waiting_engine is qcom) else "wait_qcom"))
-        self.qcom_frp_button.setEnabled(qcom_write)
-        self.qcom_format_button.setEnabled(qcom_write)
+        self.qcom_backup_button.setEnabled(qcom_ok)
+        for btn in (self.qcom_frp_button, self.qcom_format_button, self.qcom_cache_button):
+            btn.setEnabled(qcom_write)
         self._ensure_branch_selection()
 
     def _start(self, engine, mode: DeviceMode, message: str) -> None:
@@ -960,26 +977,29 @@ class DeviceInfoPage(QWidget):
 
 def _tool(
     key: str, picture: str, action, danger: bool = False, selectable: bool = False,
-) -> QPushButton:
+) -> QAbstractButton:
+    if selectable:
+        radio = QRadioButton(tr(key))
+        radio.setMinimumHeight(32)
+        radio.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        radio.setObjectName("Danger" if danger else "Primary")
+        radio.setProperty("opTile", "true")
+        if danger:
+            radio.setProperty("opDanger", "true")
+        return radio
     button = QPushButton(icon(picture), tr(key))
     button.setIconSize(QSize(16, 16))
     button.setMinimumHeight(34)
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     button.setObjectName("Danger" if danger else "Primary")
-    if selectable:
-        button.setCheckable(True)
-        button.setProperty("opTile", "true")
-        if danger:
-            button.setProperty("opDanger", "true")
-    else:
-        button.clicked.connect(lambda _checked=False: action())
+    button.clicked.connect(lambda _checked=False: action())
     return button
 
 
-def _section_box(title: str, buttons: tuple[QPushButton, ...], hint_text: str = "") -> QGroupBox:
+def _section_box(title: str, buttons: tuple[QAbstractButton, ...], hint_text: str = "") -> QGroupBox:
     box = QGroupBox(title)
     outer = QVBoxLayout(box)
-    outer.setContentsMargins(8, 10, 8, 8)
+    outer.setContentsMargins(10, 12, 10, 8)
     outer.setSpacing(6)
     if hint_text:
         lbl = QLabel(hint_text)
@@ -988,11 +1008,13 @@ def _section_box(title: str, buttons: tuple[QPushButton, ...], hint_text: str = 
         outer.addWidget(lbl)
     grid = QGridLayout()
     grid.setContentsMargins(0, 0, 0, 0)
-    grid.setSpacing(6)
+    grid.setHorizontalSpacing(14)
+    grid.setVerticalSpacing(6)
     grid.setColumnStretch(0, 1)
     grid.setColumnStretch(1, 1)
+    rows = (len(buttons) + 1) // 2 if len(buttons) > 3 else len(buttons)
     for idx, btn in enumerate(buttons):
-        grid.addWidget(btn, idx // 2, idx % 2)
+        grid.addWidget(btn, idx % rows, idx // rows)
     outer.addLayout(grid)
     outer.addStretch()
     return box

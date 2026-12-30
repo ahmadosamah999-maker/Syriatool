@@ -5,7 +5,7 @@ import sys
 from types import SimpleNamespace
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication
 
 import sryatool
@@ -207,6 +207,7 @@ def main() -> int:
     settings = load_settings(SETTINGS_PATH)
     set_language(settings.language)
     app = QApplication(sys.argv)
+    app.setFont(QFont("Segoe UI", 10))
     app.setWindowIcon(QIcon(ICON_PATH))
     app.setStyleSheet(STYLESHEET + (RTL_EXTRA if is_rtl() else ""))
     app.setLayoutDirection(  # dialogs included
