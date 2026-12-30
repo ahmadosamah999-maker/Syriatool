@@ -89,3 +89,45 @@ def test_needs_confirmation_is_independent_of_service():
     assert needs_confirmation(frp)
     assert needs_confirmation(cache)
     assert not needs_confirmation(info)
+
+
+class _AllowGate:
+    def __init__(self):
+        self.calls = []
+
+    def authorize(self, op, device):
+        self.calls.append((op, device))
+        return object()  # a (fake) voucher
+
+
+class _DenyGate:
+    def authorize(self, op, device):
+        from sryatool.core.licensing import LicenseError
+        raise LicenseError("insufficient_credits", "no credits")
+
+
+def test_gate_authorizes_before_a_paid_operation_runs():
+    gate = _AllowGate()
+    runner = WorkspaceRunner(_FakeService(), load_profiles(PROFILES_PATH), gate=gate)
+    frp = runner.by_id("mtk_erase_frp")
+    runner.run_profile(frp, confirmed=True, token=SimpleNamespace(), device="dev-1")
+    assert gate.calls == [("mtk_erase_frp", "dev-1")]
+    assert runner._service.calls == ["mtk_erase_frp"]
+
+
+def test_license_denial_blocks_the_operation():
+    from sryatool.core.licensing import LicenseError
+    runner = WorkspaceRunner(_FakeService(), load_profiles(PROFILES_PATH), gate=_DenyGate())
+    frp = runner.by_id("mtk_erase_frp")
+    with pytest.raises(LicenseError):
+        runner.run_profile(frp, confirmed=True, token=SimpleNamespace(), device="d")
+    assert runner._service.calls == []  # nothing reached the device
+
+
+def test_free_profile_skips_the_license_gate():
+    gate = _AllowGate()
+    runner = WorkspaceRunner(_FakeService(), load_profiles(PROFILES_PATH), gate=gate)
+    getvar = runner.by_id("fastboot_getvar_all")
+    runner.run_profile(getvar, confirmed=False, token=SimpleNamespace())
+    assert gate.calls == []  # getvar is not a paid operation
+    assert runner._service.calls == ["fastboot_getvar_all"]
