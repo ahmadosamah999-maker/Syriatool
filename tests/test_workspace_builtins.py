@@ -33,9 +33,9 @@ def test_mtk_and_spd_flash_open_their_proven_pages():
     assert resolve_builtin("flash_firmware", cat.SPD) == BuiltinAction("open_page", page="spd_hub")
 
 
-def test_qcom_flash_is_honestly_unavailable():
-    a = resolve_builtin("flash_firmware", cat.QCOM)
-    assert a.kind == "unavailable" and a.reason == "no_flash_page"
+def test_qcom_flash_goes_to_the_qcom_flow():
+    assert resolve_builtin("flash_firmware", cat.QCOM).kind == "qcom_flash"
+    assert resolve_builtin("write_partition", cat.QCOM).kind == "qcom_flash"
 
 
 def test_backup_ops_open_the_backup_page():

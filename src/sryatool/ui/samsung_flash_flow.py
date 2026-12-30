@@ -13,10 +13,17 @@ left to a worker the technician runs on a device, not fabricated blind.
 """
 from __future__ import annotations
 
+import os
+import subprocess
+import tarfile
 from dataclasses import dataclass, field
 from typing import Callable
 
 from sryatool.engines.samsung_engine import SamsungFlashPlan, default_heimdall_command
+
+# Raw images Heimdall can flash directly; compressed/sparse need preparation.
+_RAW_IMAGE_EXT = (".img", ".bin", ".mbn")
+_NEEDS_PREP_EXT = (".lz4", ".ext4", ".sparse", ".gz", ".xz")
 
 # The four Odin slots a technician provides, in Odin's own order.
 SLOTS = ("BL", "AP", "CP", "CSC")
@@ -113,6 +120,27 @@ class SamsungFlashFlow:
             raise FlashFlowError("no_heimdall", "أداة Heimdall غير متوفرة.")
         return [*cmd, "print-pit", "--no-reboot"]
 
+    def build_run(
+        self,
+        archive_paths: list[str],
+        work_dir: str,
+        bundle_dir: str | None = None,
+    ) -> tuple[list[str], list[str], list[str]]:
+        """Prepare the on-device run: ``(print_pit_argv, flash_argv, warnings)``.
+
+        Extracts only raw images for partitions the plan marked writable, so a
+        protected partition can never reach the flash command. Raises if not
+        ready to write or nothing flashable was found."""
+        if not self.ready_to_write(bundle_dir):
+            raise FlashFlowError("not_ready", "؛ ".join(self.blocking_reasons(bundle_dir)))
+        plan = self._plan
+        writable = plan.writable_partitions if plan else ()
+        images, warnings = extract_odin_images(archive_paths, work_dir, writable)
+        if not images:
+            raise FlashFlowError(
+                "no_images", "لا توجد صور خام قابلة للفلاش (قد تكون مضغوطة/sparse).")
+        return self.print_pit_argv(bundle_dir), self.flash_argv(images, bundle_dir), warnings
+
     def flash_argv(
         self,
         partition_images: dict[str, str],
@@ -141,3 +169,70 @@ class SamsungFlashFlow:
         if no_reboot:
             args.append("--no-reboot")
         return args
+
+
+def extract_odin_images(
+    archive_paths: list[str],
+    dest_dir: str,
+    writable,
+    *,
+    opener: Callable = tarfile.open,
+) -> tuple[dict[str, str], list[str]]:
+    """Extract raw partition images from Odin .tar/.tar.md5 archives.
+
+    Returns ``(images, warnings)``: ``images`` maps a writable partition name to
+    the extracted raw image path. Only members whose partition name (the file
+    stem, e.g. ``boot.img`` -> ``boot``) is in ``writable`` are extracted, so a
+    protected partition is never written. Compressed/sparse members are skipped
+    with a warning rather than flashed blindly. Members are read individually
+    and written under ``dest_dir`` by basename only (no path traversal)."""
+    images: dict[str, str] = {}
+    warnings: list[str] = []
+    writable = set(writable)
+    os.makedirs(dest_dir, exist_ok=True)
+    for arc in archive_paths:
+        try:
+            tf = opener(arc, "r:*")  # autodetect; Odin tars are usually uncompressed
+        except Exception as exc:
+            warnings.append(f"{os.path.basename(arc)}: تعذّر فتح الأرشيف ({exc})")
+            continue
+        try:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                base = os.path.basename(member.name)
+                name, ext = os.path.splitext(base)
+                ext = ext.lower()
+                if ext in _NEEDS_PREP_EXT:
+                    warnings.append(f"{base}: صورة مضغوطة/sparse — تحتاج تجهيزاً، لم تُفلَّش تلقائياً")
+                    continue
+                if ext not in _RAW_IMAGE_EXT:
+                    continue
+                if name not in writable:
+                    warnings.append(f"{base}: قسم غير قابل للكتابة أو محمي — تخطّي")
+                    continue
+                out = os.path.join(dest_dir, base)
+                src = tf.extractfile(member)
+                if src is None:
+                    continue
+                with src, open(out, "wb") as dst:
+                    for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                        dst.write(chunk)
+                images[name] = out
+        finally:
+            tf.close()
+    return images, warnings
+
+
+def run_heimdall(argv: list[str], on_line: Callable[[str], None]) -> int:
+    """Spawn Heimdall, stream its output line by line, return the exit code.
+
+    The only real device-write step; must be validated on a Samsung in Download
+    Mode. Kept tiny and injectable so the orchestration can be tested without a
+    device."""
+    proc = subprocess.Popen(
+        argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        on_line(line.rstrip())
+    return proc.wait()

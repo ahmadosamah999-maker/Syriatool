@@ -555,17 +555,26 @@ def test_confirm_needs_a_click_on_the_action(qapp, accept):
 
     from sryatool.ui.confirm import confirm
 
+    seen: dict[str, str] = {}
+
     def respond():
+        # Never assert inside this event-loop callback: an exception raised here
+        # aborts the interpreter under offscreen Qt. Record, then assert after
+        # confirm() returns. Retry if the modal is not up yet (removes the race).
         box = qapp.activeModalWidget()
-        assert isinstance(box, QMessageBox)
-        assert box.defaultButton().text() == tr("cancel")
+        if not isinstance(box, QMessageBox):
+            QTimer.singleShot(20, respond)
+            return
+        seen["default"] = box.defaultButton().text()
         if accept:
             next(b for b in box.buttons() if b.text() == "go").click()
         else:
             box.close()
 
-    QTimer.singleShot(100, respond)
-    assert confirm(None, "title", "text", "go") is accept
+    QTimer.singleShot(50, respond)
+    result = confirm(None, "title", "text", "go")
+    assert result is accept
+    assert seen.get("default") == tr("cancel")
 
 
 def test_pages_that_write_are_locked_while_writing_is(qapp, fake_monitor, logbus):

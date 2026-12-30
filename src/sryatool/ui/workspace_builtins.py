@@ -56,6 +56,8 @@ def resolve_builtin(key: str, platform: str | None) -> BuiltinAction:
                "write_boot", "write_vbmeta", "verify_flash"):
         if platform == cat.SAMSUNG:
             return BuiltinAction("samsung_flash")
+        if platform == cat.QCOM:
+            return BuiltinAction("qcom_flash")
         page = _FLASH_PAGE.get(platform)
         if page:
             return BuiltinAction("open_page", page=page)

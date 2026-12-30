@@ -1,8 +1,12 @@
 """Tests for the Samsung Odin flash flow brain (pure Python, no Qt, no device)."""
+import io
+import tarfile
+
 import pytest
 
 from sryatool.engines.samsung_engine import SamsungFlashPlan
-from sryatool.ui.samsung_flash_flow import SLOTS, FlashFlowError, SamsungFlashFlow
+from sryatool.ui.samsung_flash_flow import (
+    SLOTS, FlashFlowError, SamsungFlashFlow, extract_odin_images)
 
 
 class FakeEngine:
@@ -178,3 +182,58 @@ def test_only_protected_partitions_blocks_write():
     flow.plan()
     assert flow.ready_to_write() is False
     assert any("محمية فقط" in r for r in flow.blocking_reasons())
+
+
+def _make_tar(path, names):
+    """Write a tar whose members are the given file names (1 byte each)."""
+    with tarfile.open(path, "w") as tf:
+        for n in names:
+            data = b"x"
+            info = tarfile.TarInfo(name=n)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+
+
+def test_extract_only_raw_writable_partitions(tmp_path):
+    arc = tmp_path / "AP.tar"
+    _make_tar(arc, ["boot.img", "vendor.bin", "efs.img", "system.img.lz4", "cache.img"])
+    dest = tmp_path / "out"
+    images, warnings = extract_odin_images([str(arc)], str(dest), ("boot", "system", "vendor"))
+    # boot.img and vendor.bin are raw + writable -> extracted
+    assert set(images) == {"boot", "vendor"}
+    assert all(__import__("os").path.isfile(p) for p in images.values())
+    # system.img.lz4 is compressed (needs prep), efs/cache not writable -> warnings
+    assert any("مضغوطة" in w for w in warnings)        # system.img.lz4
+    assert any("efs.img" in w for w in warnings)        # protected / not writable
+    assert any("cache.img" in w for w in warnings)
+
+
+def test_build_run_refuses_protected_and_assembles_commands(tmp_path):
+    arc = tmp_path / "AP.tar"
+    _make_tar(arc, ["boot.img", "vendor.bin", "efs.img"])  # efs must never be flashed
+    flow = _ready_flow()  # plan writable = boot/system/vendor
+    pit, flash, warnings = flow.build_run([str(arc)], str(tmp_path / "work"))
+    assert pit == ["heimdall", "print-pit", "--no-reboot"]
+    assert flash[:2] == ["heimdall", "flash"]
+    assert "--boot" in flash and "--vendor" in flash
+    assert "--efs" not in flash                          # protected never written
+    assert flash[-1] == "--no-reboot"
+
+
+def test_build_run_blocked_when_not_ready(tmp_path):
+    arc = tmp_path / "AP.tar"
+    _make_tar(arc, ["boot.img"])
+    flow = _ready_flow()
+    flow.license_token = ""
+    with pytest.raises(FlashFlowError) as exc:
+        flow.build_run([str(arc)], str(tmp_path / "work"))
+    assert exc.value.reason == "not_ready"
+
+
+def test_build_run_errors_when_nothing_flashable(tmp_path):
+    arc = tmp_path / "AP.tar"
+    _make_tar(arc, ["system.img.lz4"])  # only a compressed image -> nothing raw
+    flow = _ready_flow()
+    with pytest.raises(FlashFlowError) as exc:
+        flow.build_run([str(arc)], str(tmp_path / "work"))
+    assert exc.value.reason == "no_images"
