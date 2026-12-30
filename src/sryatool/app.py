@@ -405,9 +405,11 @@ def main() -> int:
                 say("لا يمكن بدء الكتابة بعد: " + "؛ ".join(reasons), "WARN")
                 return
             from sryatool.ui.confirm import confirm
+            from sryatool.core.auth_advisor import requirement_for
+            adv = requirement_for("odin_signed").summary("ar")
             if not confirm(workspace, "تأكيد فلاش سامسونج",
                            "سيُكتب على الهاتف: " + ", ".join(plan.writable_partitions)
-                           + "\nالأقسام المحمية تبقى مقفلة. متابعة؟", "فلاش"):
+                           + "\nالأقسام المحمية تبقى مقفلة.\n" + adv + "\nمتابعة؟", "فلاش"):
                 say("أُلغيت الكتابة.", "WARN")
                 return
             import tempfile
@@ -447,9 +449,13 @@ def main() -> int:
                 say("لا يمكن بدء الكتابة بعد: " + "؛ ".join(reasons), "WARN")
                 return
             from sryatool.ui.confirm import confirm
+            from sryatool.core.auth_advisor import requirement_for, auth_mode_for_soc
+            _info = workspace.current_info()
+            _soc = getattr(_info, "chipset", None) if _info else None
+            adv = requirement_for(auth_mode_for_soc(_soc) or "firehose_no_auth").summary("ar")
             if not confirm(workspace, "تأكيد فلاش كوالكوم",
                            "سيُكتب على الهاتف من rawprogram (تُتخطّى الأقسام المحمية،\n"
-                           "ويُتحقَّق بـ SHA-256). متابعة؟", "فلاش"):
+                           "ويُتحقَّق بـ SHA-256).\n" + adv + "\nمتابعة؟", "فلاش"):
                 say("أُلغيت الكتابة.", "WARN")
                 return
             from sryatool.ui.workers import QcomFlashWorker

@@ -113,7 +113,9 @@ def format_soc_display(raw_soc: str | None) -> str:
 def platform_from_adb_info(info: DeviceInfo) -> str | None:
     """Infer chip platform (mtk / spd / qcom) from ADB getprop SoC string."""
     raw = f"{info.extra.get('soc_platform', '')} {info.chipset or ''}".lower()
-    if any(tok in raw for tok in ("ums", "sp98", "sc98", "sc77", "ud710", "sprd", "unisoc", "tiger", "t603", "t606", "t612")):
+    if any(tok in raw for tok in ("ums", "sp98", "sc98", "sc77", "ud710", "sprd", "unisoc", "tiger",
+                                  "t603", "t606", "t612", "t615", "t616", "t618",
+                                  "t620", "t760", "t820")):
         return "spd"
     if any(tok in raw for tok in ("mt6", "mt8", "helio", "dimensity", "mediatek")):
         return "mtk"
