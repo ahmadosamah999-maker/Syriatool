@@ -101,6 +101,7 @@ class WorkspaceWindow(QMainWindow):
         self._model_known = False
         self._category = cat.INFO
         self._op_key: str | None = None
+        self._op_busy = False           # an operation (or its authorize) is running
 
         self.setWindowTitle("Syriatool")
         self.resize(1320, 860)
@@ -528,7 +529,19 @@ class WorkspaceWindow(QMainWindow):
         self._start_button.style().unpolish(self._start_button)
         self._start_button.style().polish(self._start_button)
 
+    def set_operation_busy(self, busy: bool) -> None:
+        """Lock the window while an operation (or its authorize) runs, so a
+        second click can't overwrite the live worker/thread and crash."""
+        self._op_busy = busy
+        self._start_button.setEnabled(not busy and self._op_key is not None)
+
+    def operation_busy(self) -> bool:
+        return self._op_busy
+
     def _start(self) -> None:
+        if self._op_busy:
+            self.console.say("عملية جارية — انتظر انتهاءها قبل بدء أخرى", "WARN")
+            return
         if self._op_key is None or not self._start_button.isEnabled():
             return
         op = self._lookup(self._op_key)

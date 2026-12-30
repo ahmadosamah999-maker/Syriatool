@@ -130,3 +130,17 @@ def test_device_binding_strengthens_on_read(qapp):
     assert w.current_device() == device_fingerprint_for(cat.MTK, info)
     assert w.current_device() != coarse   # bound to this exact phone now
     assert w._model_known is True          # a real model also unlocks model-gated ops
+
+
+def test_operation_busy_blocks_a_second_start(qapp):
+    w = WorkspaceWindow()
+    w.handle_event(Connected(DeviceMode.MTK_BROM, 0x0E8D, 0x0003))
+    w._op_key = "read_info"
+    seen = []
+    w.run_operation.connect(seen.append)
+    w.set_operation_busy(True)
+    assert w.operation_busy() is True
+    w._start()                 # must be refused while an operation is running
+    assert seen == []
+    w.set_operation_busy(False)
+    assert w.operation_busy() is False

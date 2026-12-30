@@ -97,6 +97,32 @@ class MaintenanceWorker(QObject):
             self.line.emit, self.progress.emit, self.phase.emit))
 
 
+class AuthorizeWorker(QObject):
+    """Request a per-operation license voucher off the UI thread.
+
+    The authorize call is a blocking network round-trip; running it here keeps
+    the window responsive. ``ok`` carries the token; ``failed`` carries the
+    refusal reason so a paid operation stays blocked (fail-closed)."""
+
+    ok = Signal(object)      # token/voucher
+    failed = Signal(str)     # reason
+
+    def __init__(self, client, op: str, device: str):
+        super().__init__()
+        self._client = client
+        self._op = op
+        self._device = device
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            voucher = self._client.authorize(self._op, self._device)
+            self.ok.emit(voucher)
+        except Exception as exc:
+            reason = getattr(exc, "reason", None) or (str(exc) or type(exc).__name__)
+            self.failed.emit(str(reason))
+
+
 class QcomFlashWorker(QObject):
     """Run a guarded Qualcomm rawprogram flash off the UI thread.
 
