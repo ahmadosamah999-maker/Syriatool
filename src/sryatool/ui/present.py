@@ -4,7 +4,6 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from dataclasses import dataclass
 from datetime import datetime
 
 from sryatool.core.types import DeviceInfo, DeviceMode, Partition
@@ -350,6 +349,17 @@ def brand_of(info: DeviceInfo) -> str | None:
     return next((brand for brand in BRANDS if brand.lower() in text), None)
 
 
+def _append_extra_telemetry(lines: list[str], info: DeviceInfo) -> list[str]:
+    if info.extra.get("soc_platform"):
+        lines.append(f"{tr('soc_platform')}: {format_soc_display(info.extra['soc_platform'])}")
+    if info.extra.get("serial_no"):
+        lines.append(f"{tr('serial_no')}: {info.extra['serial_no']}")
+    if info.extra.get("bootloader_state"):
+        bl = tr("bl_locked" if info.extra["bootloader_state"] == "locked" else "bl_unlocked")
+        lines.append(f"{tr('bootloader_state')}: {bl}")
+    return lines
+
+
 def info_lines(info: DeviceInfo) -> list[str]:
     """The lines to show for ``info``; only fields its mode can expose."""
     status = info.extra.get("status")
@@ -364,26 +374,14 @@ def info_lines(info: DeviceInfo) -> list[str]:
             ("security_patch", info.security_patch), ("battery", battery),
             ("imei", info.imei),
         ]
-        lines = [f"{tr(key)}: {value or '—'}" for key, value in fields]
-        if info.extra.get("soc_platform"):
-            lines.append(f"{tr('soc_platform')}: {format_soc_display(info.extra['soc_platform'])}")
-        if info.extra.get("serial_no"):
-            lines.append(f"{tr('serial_no')}: {info.extra['serial_no']}")
-        if info.extra.get("bootloader_state"):
-            bl = tr("bl_locked" if info.extra["bootloader_state"] == "locked" else "bl_unlocked")
-            lines.append(f"{tr('bootloader_state')}: {bl}")
-        return lines
+        return _append_extra_telemetry(
+            [f"{tr(key)}: {value or '—'}" for key, value in fields], info
+        )
     if info.mode is DeviceMode.MTP:
         fields = [("brand", info.brand), ("model", info.model), ("usb", info.extra.get("usb"))]
-        lines = [f"{tr(key)}: {value or '—'}" for key, value in fields]
-        if info.extra.get("soc_platform"):
-            lines.append(f"{tr('soc_platform')}: {info.extra['soc_platform']}")
-        if info.extra.get("serial_no"):
-            lines.append(f"{tr('serial_no')}: {info.extra['serial_no']}")
-        if info.extra.get("bootloader_state"):
-            bl = tr("bl_locked" if info.extra["bootloader_state"] == "locked" else "bl_unlocked")
-            lines.append(f"{tr('bootloader_state')}: {bl}")
-        return lines
+        return _append_extra_telemetry(
+            [f"{tr(key)}: {value or '—'}" for key, value in fields], info
+        )
     lines = [f"{tr('chipset')}: {info.chipset or '—'}",
              f"{tr('storage')}: {info.storage or '—'}"]
     labels = {key: tr(key) for key in ("hwcode", "hwid", "pk_hash", "loader_files", "loader_error")}
@@ -435,24 +433,6 @@ def is_selectable(partition: Partition) -> bool:
 def is_backup_default(name: str) -> bool:
     """Tick all but the customer's own data: huge, private and usually encrypted."""
     return name.lower() not in ("userdata", "cache")
-
-
-_NV_TOKENS = {
-    "mtk": ("nvram", "nvdata", "protect", "nvcfg", "proinfo", "seccfg"),
-    "spd": ("fixnv", "runtimenv", "prodnv"),
-    "qcom": ("modemst", "fsg", "fsc", "persist", "efs"),
-}
-
-
-def is_nv_identity(name: str, platform: str = "mtk") -> bool:
-    """True for critical network/IMEI/calibration partitions worth one-click safety backup."""
-    base = name.strip().lower()
-    for suffix in ("_a", "_b", "_c"):
-        if base.endswith(suffix):
-            base = base[:-2]
-            break
-    tokens = _NV_TOKENS.get(platform, _NV_TOKENS["mtk"])
-    return any(tok in base for tok in tokens)
 
 
 _NV_TOKENS = {

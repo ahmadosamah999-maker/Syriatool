@@ -178,10 +178,6 @@ class ModelCatalog:
             raw_brand = "honor"
         elif raw_brand in ("moto", "lenovo"):
             raw_brand = "motorola"
-        elif raw_brand == "huawei":
-            raw_brand = "honor"
-        elif raw_brand in ("moto", "lenovo"):
-            raw_brand = "motorola"
 
         # 1. Exact model or alias match (strongest signal: ADB/MTP)
         if raw_model:

@@ -71,7 +71,6 @@ _STRINGS: dict[str, tuple[str, str]] = {
                   "لإعادته إلى أندرويد اضغط زر التشغيل مطولًا.",
                   "A powered-off MediaTek phone enters BROM or Preloader mode and stays "
                   "there after the read. Hold the power key to start Android again."),
-    "waiting_device": ("بانتظار توصيل الهاتف…", "Waiting for device…"),
     "auto_mtk_reading": (
         "جارٍ قراءة المعالج… إن لم يستجب الهاتف فافصل الكابل وأعد توصيله، والبرنامج ينتظره.",
         "Reading the chip… If the phone does not answer, unplug it and plug it in again; "
@@ -168,8 +167,6 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "reboot_recovery": ("إعادة التشغيل إلى Recovery", "Reboot Recovery (ADB)"),
     "reboot_edl": ("إعادة التشغيل إلى EDL 9008", "Reboot EDL 9008 (ADB)"),
     "reboot_download": ("إعادة التشغيل إلى Download", "Reboot Download Mode (ADB)"),
-    "reboot_edl": ("إعادة التشغيل إلى EDL 9008", "Reboot EDL 9008 (ADB)"),
-    "reboot_download": ("إعادة التشغيل إلى Download", "Reboot Download Mode (ADB)"),
     "reset_frp_adb": ("تخطي FRP Google (ADB)", "Reset FRP Google (ADB)"),
     "open_youtube": ("فتح YouTube (MTP/ADB)", "Open YouTube (MTP/ADB)"),
     "open_chrome": ("فتح Chrome (MTP/ADB)", "Open Chrome (MTP/ADB)"),
@@ -206,8 +203,8 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "mode_pill_samsung_dl": ("وضع Download", "Download Mode"),
     "samsung_inspect_fw": ("فحص فلاشة سامسونج (.tar / .tar.md5)…", "Validate Samsung Odin Firmware (.tar/.tar.md5)…"),
     "section_samsung_dl": ("وضع Samsung Download Mode (Odin)", "Samsung Download Mode (Odin)"),
-    "section_samsung_dl_hint": ("الدخول المباشر إلى وضع Download لأجهزة سامسونج وفحص منفذ Odin (04E8:685D).",
-                                "Reboot Samsung devices into Download Mode and prepare Odin servicing (04E8:685D)."),
+    "section_samsung_dl_hint": ("الدخول لوضع Download وفحص فلاشات .tar/.tar.md5 وحماية BIT/EFS (فحص فقط — تفليش Odin قيد التطوير).",
+                                "Reboot to Download Mode & validate .tar/.tar.md5 MD5/BIT/EFS (inspect-only; Odin flashing pending)."),
     "mode_pill_adb": ("ADB / MTP", "ADB / MTP"),
     "section_samsung_mode": ("وضع سامسونج الخاص (*#0*# / Download Mode)", "Samsung Mode (*#0*# / Download Mode)"),
     "section_samsung_mode_hint": ("مخصّص لأجهزة سامسونج فقط: تفعيل ADB من شاشة الاختبار *#0*# والدخول لوضع Download.",
@@ -402,7 +399,6 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "scatter_error": ("تعذّرت قراءة ملف scatter", "Could not read the scatter file"),
     "select_all": ("تحديد الكل", "Select all"),
     "select_none": ("إلغاء التحديد", "Select none"),
-    "select_nv": ("أقسام الشبكة والهوية (NV/EFS)", "Network / Identity (NV/EFS)"),
     "select_nv": ("أقسام الشبكة والهوية (NV/EFS)", "Network / Identity (NV/EFS)"),
     "protected_mark": ("⚠ محمي", "⚠ protected"),
     "not_download_mark": ("غير قابل للتفليش", "not downloadable"),

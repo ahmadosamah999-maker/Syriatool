@@ -70,9 +70,6 @@ class BackupPage(QWidget):
         self.nv_button = QPushButton(tr("select_nv"))
         self.nv_button.clicked.connect(
             lambda: self._set_checks(lambda name: is_nv_identity(name, self._platform)))
-        self.nv_button = QPushButton(tr("select_nv"))
-        self.nv_button.clicked.connect(
-            lambda: self._set_checks(lambda name: is_nv_identity(name, self._platform)))
         self.none_button = QPushButton(tr("select_none"))
         self.none_button.clicked.connect(lambda: self._set_checks(lambda _name: False))
         self.total = QLabel()

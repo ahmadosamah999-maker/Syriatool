@@ -58,9 +58,6 @@ REBOOT_RECOVERY = ("reboot", "recovery")
 REBOOT_EDL = ("reboot", "edl")
 REBOOT_DOWNLOAD = ("reboot", "download")
 OPEN_SETTINGS = ("shell", "am", "start", "-a", "android.settings.SETTINGS")
-REBOOT_EDL = ("reboot", "edl")
-REBOOT_DOWNLOAD = ("reboot", "download")
-OPEN_SETTINGS = ("shell", "am", "start", "-a", "android.settings.SETTINGS")
 FRP_RESET_COMMANDS = (
     ("shell", "settings", "put", "global", "setup_wizard_has_run", "1"),
     ("shell", "settings", "put", "secure", "user_setup_complete", "1"),
@@ -143,23 +140,6 @@ class AdbEngine:
         info.android_version = props.get("ro.build.version.release") or None
         info.build = props.get("ro.build.display.id") or None
         info.security_patch = props.get("ro.build.version.security_patch") or None
-        soc = (
-            props.get("ro.soc.model")
-            or props.get("ro.board.platform")
-            or props.get("ro.hardware")
-            or ""
-        ).strip()
-        if soc:
-            info.extra["soc_platform"] = soc
-        serial = (props.get("ro.serialno") or "").strip()
-        if serial:
-            info.extra["serial_no"] = serial
-        locked = (props.get("ro.boot.flash.locked") or "").strip()
-        vboot = (props.get("ro.boot.verifiedbootstate") or "").strip().lower()
-        if locked == "1" or vboot == "green":
-            info.extra["bootloader_state"] = "locked"
-        elif locked == "0" or vboot == "orange":
-            info.extra["bootloader_state"] = "unlocked"
         soc = (
             props.get("ro.soc.model")
             or props.get("ro.board.platform")

@@ -39,9 +39,6 @@ from sryatool.ui.present import (
     brand_profile,
     format_work_line,
     platform_from_adb_info,
-    brand_profile,
-    format_work_line,
-    platform_from_adb_info,
     describe_event,
     driver_lines,
     port_lines,
@@ -319,9 +316,6 @@ class MainWindow(QMainWindow):
             set_model = getattr(self.engines.mtk, "set_model", None)
             if set_model is not None:
                 set_model(info.model)
-            inferred = platform_from_adb_info(info)
-            if inferred in self.chips:
-                self.choose_chip(inferred)
             inferred = platform_from_adb_info(info)
             if inferred in self.chips:
                 self.choose_chip(inferred)
