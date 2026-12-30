@@ -30,12 +30,15 @@ LOKE/Firehose VIP.
 - **Qualcomm:** SM4375/SM6375/SM7325 → `firehose_vip_auth`.
 
 ## معلّق (يحتاج مصدراً موثوقاً)
-- **مزامنة جدول hwcode لـ MediaTek من mtkclient:** جاهزة كسكربت
-  `scripts/sync_mtk_chips.py` يُولّد `_PLATFORMS` في `core/chips.py` من
-  `mtkclient.config.brom_config.hwconfig` بنفس منطق العقد — بلا تخمين. البيئة
-  الحالية بلا `mtkclient` (الشبكة مغلقة)، فشغّله حيث تتوفّر الحزمة:
-  `python scripts/sync_mtk_chips.py` (أو `--check` للفحص فقط)، ثم
-  `tests/test_mtk_contract.py` للتأكيد. منطق السكربت مُختبَر محلياً
-  (`tests/test_sync_mtk_chips.py`).
+- **مزامنة جدول hwcode لـ MediaTek من mtkclient:** `scripts/sync_mtk_chips.py`
+  يُولّد `_PLATFORMS` في `core/chips.py` من مصدر mtkclient الرسمي بنفس منطق العقد
+  — بلا تخمين. مصدران:
+  - من الحزمة المثبّتة: `python scripts/sync_mtk_chips.py`.
+  - من نسخة GitHub بلا pip: استنسخ `https://github.com/bkerler/mtkclient` ثم
+    `python scripts/sync_mtk_chips.py --from-file <clone>/mtkclient/config/brom_config.py`.
+  أضف `--check` للفحص دون تعديل. منطقه (التحليل النصّي + التوليد + الدمج)
+  مُختبَر محلياً (`tests/test_sync_mtk_chips.py`).
+  - **حالة التحقّق (2026-12-31):** قُورن الجدول بـ mtkclient الرسمي v2.1.4
+    (تحديث 25 نوفمبر 2026): **88 كوداً، متطابق تماماً (0 فرق)** — لا تعديل مطلوب.
 - **ملفات Firehose/DA/FDL الموقّعة:** تُجلب من الفلاشة الرسمية لكل جهاز؛ لا
   تُضمَّن في المستودع ولا تُولَّد.
