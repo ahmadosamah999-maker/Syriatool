@@ -101,6 +101,30 @@ def device_fingerprint(platform_code: str, identity: str) -> str:
     return hashlib.sha256(raw).hexdigest()[:32]
 
 
+def device_identity(info) -> str:
+    """The most stable id available from a read DeviceInfo-like object.
+
+    Prefers a unique id (IMEI, or a serial in ``extra``); otherwise falls back to
+    a composite of brand/model/chipset/storage, which still distinguishes most
+    phones at the bench. Returns "" when nothing is known yet.
+    """
+    imei = getattr(info, "imei", None)
+    if imei:
+        return str(imei)
+    extra = getattr(info, "extra", None) or {}
+    serial = extra.get("serial") or extra.get("sn")
+    if serial:
+        return str(serial)
+    parts = [str(getattr(info, attr, "") or "")
+             for attr in ("brand", "model", "chipset", "storage")]
+    return ":".join(part for part in parts if part)
+
+
+def device_fingerprint_for(platform_code: str, info) -> str:
+    """Convenience: the voucher device binding for a read DeviceInfo."""
+    return device_fingerprint(platform_code, device_identity(info))
+
+
 def _public_key(public_key: bytes | None) -> bytes:
     if public_key is not None:
         return public_key

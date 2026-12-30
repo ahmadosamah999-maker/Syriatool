@@ -307,19 +307,37 @@ def main() -> int:
         _ws_runner = WorkspaceRunner(_ws_service, _ws_profiles, gate=_ws_client)
         workspace = WorkspaceWindow(engines=engines, logbus=logbus, runner=_ws_runner)
 
+        def _run_ws_builtin(key: str) -> None:
+            # Non-profile operations. read_info is wired (it also strengthens the
+            # license device binding); flash/backup/reboot are the next increment.
+            if key == "read_info":
+                from sryatool.ui.present import engine_for
+                from sryatool.ui.workers import InfoWorker
+                mode = workspace.current_mode()
+                engine = engine_for(mode, engines)
+                if engine is None:
+                    workspace.console.say("Read Info: no engine for this mode", "WARN")
+                    return
+                worker = InfoWorker(engine, mode)
+                worker.finished.connect(lambda info: workspace.set_device_info(info))
+                workspace._ws_worker = worker
+                workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+            else:
+                workspace.console.say(f"{key}: not wired yet", "WARN")
+
         def _run_ws(key: str) -> None:
             # The Security buttons carry real profile ids. The window only lets a
             # confirm-gated operation be started after the ownership box is ticked,
             # and MaintenanceService re-checks every partition before it acts.
             profile = _ws_runner.by_id(key)
             if profile is None:
-                workspace.console.say(f"{key}: not wired yet", "WARN")
+                _run_ws_builtin(key)
                 return
-            # Paid operations need a fresh, server-signed voucher first.
+            # Paid operations need a fresh, server-signed voucher bound to this phone.
             if _ws_client is not None and _ws_runner.requires_license(profile):
                 from sryatool.core.licensing import LicenseError
                 try:
-                    _ws_client.authorize(profile.id, "")
+                    _ws_client.authorize(profile.id, workspace.current_device() or "")
                     workspace.console.say(f"{profile.label}: authorized", "OK")
                 except LicenseError as exc:
                     workspace.console.say(f"License refused ({exc.reason}): {exc}", "WARN")

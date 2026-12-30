@@ -115,3 +115,18 @@ def test_security_uses_real_profiles_when_runner_present(qapp):
     w.run_operation.connect(seen.append)
     w._start()
     assert seen == ["mtk_erase_frp"]  # the real profile id is dispatched
+
+
+def test_device_binding_strengthens_on_read(qapp):
+    from sryatool.core.licensing import device_fingerprint_for
+    w = WorkspaceWindow()
+    w.handle_event(Connected(DeviceMode.MTK_BROM, 0x0E8D, 0x0003))
+    coarse = w.current_device()
+    assert coarse and len(coarse) == 32   # coarse binding from the connection
+    assert w._model_known is False
+    info = SimpleNamespace(imei="350000000000009", model="Redmi 9A",
+                           chipset="MT6765", storage="eMMC", extra={})
+    w.set_device_info(info)
+    assert w.current_device() == device_fingerprint_for(cat.MTK, info)
+    assert w.current_device() != coarse   # bound to this exact phone now
+    assert w._model_known is True          # a real model also unlocks model-gated ops

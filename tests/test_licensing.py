@@ -5,12 +5,16 @@ import base64
 import pytest
 
 from sryatool.core import ed25519_pure
+from types import SimpleNamespace
+
 from sryatool.core.licensing import (
     CLOCK_SKEW,
     LicenseClient,
     LicenseError,
     Voucher,
     device_fingerprint,
+    device_fingerprint_for,
+    device_identity,
     machine_id,
     verify_voucher,
 )
@@ -180,3 +184,23 @@ def test_client_authorize_rejects_forged_voucher():
     with pytest.raises(LicenseError) as exc:
         client.authorize(OP, DEVICE)
     assert exc.value.reason == "bad_signature"
+
+
+def test_device_identity_prefers_unique_ids():
+    assert device_identity(SimpleNamespace(imei="350000000000001")) == "350000000000001"
+    assert device_identity(SimpleNamespace(imei=None, extra={"serial": "R58X"})) == "R58X"
+    composite = device_identity(SimpleNamespace(
+        imei=None, extra={}, brand="Xiaomi", model="Redmi 9A", chipset="MT6765", storage="eMMC"))
+    assert composite == "Xiaomi:Redmi 9A:MT6765:eMMC"
+    assert device_identity(SimpleNamespace(imei=None, extra={})) == ""
+
+
+def test_device_fingerprint_for_is_stable_and_distinguishes_phones():
+    a = SimpleNamespace(imei="350000000000001", extra={})
+    b = SimpleNamespace(imei="350000000000002", extra={})
+    fa1 = device_fingerprint_for("mtk", a)
+    fa2 = device_fingerprint_for("mtk", a)
+    fb = device_fingerprint_for("mtk", b)
+    assert fa1 == fa2 and len(fa1) == 32
+    assert fa1 != fb  # different phones -> different binding
+    assert fa1 == device_fingerprint("mtk", "350000000000001")

@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from sryatool.core.types import DeviceMode
+from sryatool.core.licensing import device_fingerprint, device_fingerprint_for
 from sryatool.ui.console import Console
 from sryatool.ui import workspace_catalog as cat
 
@@ -94,6 +95,8 @@ class WorkspaceWindow(QMainWindow):
         self._dynamic: dict = {}        # op key -> Operation built from a profile
         self._theme = "Black"
         self._platform: str | None = None
+        self._mode = None               # DeviceMode of the connected phone
+        self._device_fp = ""            # license binding for the connected phone
         self._model_known = False
         self._category = cat.INFO
         self._op_key: str | None = None
@@ -318,6 +321,12 @@ class WorkspaceWindow(QMainWindow):
             self._show_connect()
             return
         self._platform = platform
+        self._mode = mode
+        vid = getattr(event, "vid", 0) or 0
+        pid = getattr(event, "pid", 0) or 0
+        # Coarse binding from the connection; strengthened to IMEI/model after a read.
+        self._device_fp = device_fingerprint(
+            platform, f"{vid:04x}:{pid:04x}:{getattr(mode, 'name', '')}")
         self._model_known = platform in _MODE_KNOWS_MODEL
         self._chip_value.setText(self._chip_for(mode))
         self._rebuild_rows(mode, event)
@@ -327,6 +336,29 @@ class WorkspaceWindow(QMainWindow):
         self._rebuild_ops()
         self._show_work()
         self.console.say(f"Device ready on {platform.upper()}", "OK")
+
+    def current_device(self) -> str:
+        """The current phone's license binding (device fingerprint)."""
+        return self._device_fp
+
+    def current_mode(self):
+        """The DeviceMode of the connected phone, for picking the right engine."""
+        return self._mode
+
+    def set_device_info(self, info) -> None:
+        """Apply a successful read: bind the license to this exact phone and show
+        its real model, which also unlocks model-gated operations."""
+        if self._platform is None:
+            return
+        self._device_fp = device_fingerprint_for(self._platform, info)
+        chip = getattr(info, "chipset", None)
+        if chip:
+            self._chip_value.setText(str(chip))
+        if getattr(info, "model", None):
+            self._model_known = True
+            self._model_button.setVisible(False)
+            self._rebuild_ops()
+        self.console.say("Device read; license binding updated", "OK")
 
     def _chip_for(self, mode) -> str:
         return {
