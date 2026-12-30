@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "channel": "pro-engine",
-  "updated_at": "2026-12-30T15:27:58Z",
+  "updated_at": "2026-12-31T00:00:00Z",
   "min_app_version": "0.3.0",
   "models_db": {
-    "version": "2026.12.30",
+    "version": "2026.12.31",
     "url": "https://raw.githubusercontent.com/ahmadosamah999-maker/Syriatool/pro-engine/config/models_db.json",
-    "sha256": "acca1dabf6f61924a648381e05dd916fad6f266554c759c410b9376bef80f519",
-    "size": 265575
+    "sha256": "22db8c86d2d88b326332c3a64c022519690d5560c68db4b08ea427e2af7730c2",
+    "size": 241955
   },
   "spd_profiles": {
     "version": "2026.12.30",
