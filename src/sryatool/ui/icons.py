@@ -89,7 +89,7 @@ def logo() -> QPixmap:
 
 
 def connect_picture() -> QPixmap:
-    return _pixmap(_CONNECT, 66, 118)
+    return _pixmap(_CONNECT, 44, 78)
 
 
 def _pixmap(svg: str, width: int, height: int) -> QPixmap:

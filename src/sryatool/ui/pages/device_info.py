@@ -15,7 +15,10 @@ from PySide6.QtCore import QObject, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QComboBox,
     QFileDialog,
+    QInputDialog,
+    QLineEdit,
     QFrame,
     QGridLayout,
     QGroupBox,
@@ -89,6 +92,7 @@ class DeviceInfoPage(QWidget):
     info_read = Signal(object)
     run_profile = Signal(str)
     open_spd_hub = Signal()
+    quick_model_picked = Signal(object)
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -131,11 +135,16 @@ class DeviceInfoPage(QWidget):
         hdr_text.addWidget(self.brand_title)
         hdr_text.addWidget(self.brand_banner)
         hdr_text.addWidget(self.brand_loader_status)
+        self.quick_model_combo = QComboBox()
+        self.quick_model_combo.setMinimumWidth(210)
+        self.quick_model_combo.addItem(tr("quick_model_auto"), None)
+        self.quick_model_combo.currentIndexChanged.connect(self._on_quick_model_changed)
         self.brand_loader_button = QPushButton(icon("folder", "#7dd3fc"), tr("import_brand_loaders"))
         self.brand_loader_button.setIconSize(QSize(16, 16))
         self.brand_loader_button.clicked.connect(self._import_brand_loaders)
         hdr.addWidget(self.brand_badge_label)
         hdr.addLayout(hdr_text, 1)
+        hdr.addWidget(self.quick_model_combo)
         hdr.addWidget(self.brand_loader_button)
 
         # --- Clean Horizontal Sub-Branch Tabs ("كل عملية ملزمة بعملياتها") ---
@@ -150,6 +159,8 @@ class DeviceInfoPage(QWidget):
         for key, label_key, ic_name in (
             ("samsung", "mode_pill_samsung", "phone"),
             ("samsung_dl", "mode_pill_samsung_dl", "download"),
+            ("xiaomi_fb", "mode_pill_xiaomi_fb", "flash"),
+            ("huawei_fb", "mode_pill_huawei_fb", "shield"),
             ("brom", "mode_pill_brom", "chip"),
             ("preloader", "mode_pill_preloader", "flash"),
             ("meta", "mode_pill_meta", "usb"),
@@ -194,13 +205,56 @@ class DeviceInfoPage(QWidget):
         )
         self.samsung_box = _section_box(tr("section_samsung_mode"), self._branch_buttons["samsung"])
 
-        # --- Branch 2: Samsung Download Mode ---
+        # --- Branch 2: Samsung Download Mode (Real Odin LOKE Probe + Official .tar.md5 Validator) ---
+        self.samsung_dl_probe_button = _op(
+            "samsung_dl_probe", "usb", self._probe_samsung_download)
         self.reboot_download_button = _op(
             "reboot_download", "download", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
         self.samsung_inspect_fw_button = _op(
             "samsung_inspect_fw", "check", self._inspect_samsung_firmware)
-        self._branch_buttons["samsung_dl"] = (self.reboot_download_button, self.samsung_inspect_fw_button)
+        self._branch_buttons["samsung_dl"] = (
+            self.samsung_dl_probe_button, self.reboot_download_button, self.samsung_inspect_fw_button,
+        )
         self.samsung_dl_box = _section_box(tr("section_samsung_dl"), self._branch_buttons["samsung_dl"])
+
+        # --- Branch 2B: Xiaomi Fastboot (Isolated to Xiaomi / Redmi / Poco ONLY) ---
+        self.xiaomi_fb_info_button = _op(
+            "xiaomi_fb_info", "info", lambda: self._run_fastboot(tr("xiaomi_fb_info"), (("getvar", "all"),)))
+        self.xiaomi_fb_anti_button = _op(
+            "xiaomi_fb_anti", "shield", lambda: self._run_fastboot(tr("xiaomi_fb_anti"), (("getvar", "anti"),)))
+        self.xiaomi_fb_frp_button = _op(
+            "xiaomi_fb_frp", "shield", self._confirm_xiaomi_fb_frp, danger=True)
+        self.xiaomi_fb_rec_button = _op(
+            "xiaomi_fb_rec", "restart", lambda: self._run_fastboot(tr("xiaomi_fb_rec"), (("oem", "reboot-recovery"),)))
+        self.xiaomi_fb_edl_button = _op(
+            "reboot_edl", "usb", lambda: self._run(tr("reboot_edl"), REBOOT_EDL))
+        self.xiaomi_fb_reboot_button = _op(
+            "xiaomi_fb_reboot", "power", lambda: self._run_fastboot(tr("xiaomi_fb_reboot"), (("reboot",),)))
+        self._branch_buttons["xiaomi_fb"] = (
+            self.xiaomi_fb_info_button, self.xiaomi_fb_anti_button,
+            self.xiaomi_fb_frp_button, self.xiaomi_fb_rec_button,
+            self.xiaomi_fb_edl_button, self.xiaomi_fb_reboot_button,
+        )
+        self.xiaomi_fb_box = _section_box(tr("section_xiaomi_fb"), self._branch_buttons["xiaomi_fb"])
+
+        # --- Branch 2C: Honor / Huawei Fastboot (Isolated to Honor / Huawei ONLY) ---
+        self.huawei_fb_info_button = _op(
+            "huawei_fb_info", "info", lambda: self._run_fastboot(
+                tr("huawei_fb_info"),
+                (("oem", "get-product-model"), ("oem", "get-build-number"),
+                 ("oem", "get-bootinfo"), ("getvar", "serialno")),
+            ))
+        self.huawei_fb_key_button = _op(
+            "huawei_fb_key", "unlock", self._run_huawei_frp_key, danger=True)
+        self.huawei_fb_getvar_button = _op(
+            "xiaomi_fb_info", "chip", lambda: self._run_fastboot(tr("xiaomi_fb_info"), (("getvar", "all"),)))
+        self.huawei_fb_reboot_button = _op(
+            "xiaomi_fb_reboot", "power", lambda: self._run_fastboot(tr("xiaomi_fb_reboot"), (("reboot",),)))
+        self._branch_buttons["huawei_fb"] = (
+            self.huawei_fb_info_button, self.huawei_fb_key_button,
+            self.huawei_fb_getvar_button, self.huawei_fb_reboot_button,
+        )
+        self.huawei_fb_box = _section_box(tr("section_huawei_fb"), self._branch_buttons["huawei_fb"])
 
         # --- Branch 3: MediaTek — BROM Mode ---
         self.wait_button = _op("wait_mtk", "chip", self._toggle_wait)
@@ -298,6 +352,8 @@ class DeviceInfoPage(QWidget):
         self._branch_widgets: dict[str, QGroupBox] = {
             "samsung": self.samsung_box,
             "samsung_dl": self.samsung_dl_box,
+            "xiaomi_fb": self.xiaomi_fb_box,
+            "huawei_fb": self.huawei_fb_box,
             "brom": self.mtk_brom_box,
             "preloader": self.mtk_preloader_box,
             "meta": self.mtk_meta_box,
@@ -447,6 +503,20 @@ class DeviceInfoPage(QWidget):
         self.logbus.log(msg)
         self.notice.emit(msg)
 
+    def set_brand_models(self, models: list) -> None:
+        """Populate the inline DFT Pro Quick Model Selector strictly for the active brand."""
+        self.quick_model_combo.blockSignals(True)
+        self.quick_model_combo.clear()
+        self.quick_model_combo.addItem(tr("quick_model_auto"), None)
+        for m in models:
+            self.quick_model_combo.addItem(f"{m.model}  [{m.soc}]", m)
+        self.quick_model_combo.blockSignals(False)
+
+    def _on_quick_model_changed(self, _idx: int) -> None:
+        model = self.quick_model_combo.currentData()
+        if model is not None:
+            self.quick_model_picked.emit(model)
+
     def set_brand(self, brand: str) -> None:
         """Transform the entire Tools workspace to ``brand``'s dedicated branches & loaders."""
         self._brand = brand
@@ -476,6 +546,8 @@ class DeviceInfoPage(QWidget):
         return {
             "samsung": prof.samsung_mode,
             "samsung_dl": prof.samsung_mode,
+            "xiaomi_fb": prof.xiaomi_fastboot,
+            "huawei_fb": prof.huawei_fastboot,
             "brom": is_mtk,
             "preloader": is_mtk,
             "meta": is_mtk and prof.meta_mode,
@@ -543,8 +615,13 @@ class DeviceInfoPage(QWidget):
             self.samsung_frp_adb_button, self.open_youtube_button, self.open_chrome_button,
         ):
             btn.setVisible(avail["samsung"])
+        self.samsung_dl_probe_button.setVisible(avail["samsung_dl"])
         self.reboot_download_button.setVisible(avail["samsung_dl"])
         self.samsung_inspect_fw_button.setVisible(avail["samsung_dl"])
+        for btn in self._branch_buttons["xiaomi_fb"]:
+            btn.setVisible(avail["xiaomi_fb"])
+        for btn in self._branch_buttons["huawei_fb"]:
+            btn.setVisible(avail["huawei_fb"])
         for btn in (
             self.read_button, self.mtp_button, self.adb_frp_button,
             self.battery_button, self.reboot_button, self.recovery_button,
@@ -625,6 +702,42 @@ class DeviceInfoPage(QWidget):
         if reboot_fn is None:
             return
         self._run_service_tool(tr("mtk_pl_reboot"), lambda cb: reboot_fn(cb))
+
+    def _probe_samsung_download(self) -> None:
+        eng = getattr(self.engines, "samsung", None)
+        if eng is None or self.busy or self._device_busy:
+            return
+        self._start(eng, DeviceMode.SAMSUNG_DOWNLOAD, tr("scanning_samsung_dl"))
+
+    def _run_fastboot(self, name: str, commands: tuple[tuple[str, ...], ...], value: str = "") -> None:
+        fastboot = getattr(self.engines, "fastboot", None)
+        if fastboot is None or self.busy or self._device_busy:
+            return
+        self._worker = TaskWorker(fastboot, AdbTask(name, "", commands, timeout=30), value=value)
+        self._worker.line.connect(self._on_line)
+        self._worker.progress.connect(self.advanced)
+        self._worker.finished.connect(self._on_task)
+        self._thread = start_in_thread(self._worker, self, self._done)
+        self._update_buttons()
+        self.busy_changed.emit(True)
+        self._on_line(f"━━━ {name} ━━━")
+
+    def _confirm_xiaomi_fb_frp(self) -> None:
+        self.ask.emit(
+            tr("ask_fb_frp"),
+            lambda: self._run_fastboot(tr("xiaomi_fb_frp"), (("erase", "frp"), ("reboot",))),
+        )
+
+    def _run_huawei_frp_key(self) -> None:
+        if self.busy or self._device_busy:
+            return
+        key, accepted = QInputDialog.getText(
+            self, tr("huawei_fb_key"), tr("task_input"), QLineEdit.EchoMode.Password
+        )
+        key = key.strip()
+        if not accepted or not key:
+            return
+        self._run_fastboot(tr("huawei_fb_key"), (("oem", "frp-unlock", "{input}"), ("reboot",)), value=key)
 
     def _run(self, name: str, command: tuple[str, ...]) -> None:
         self._run_commands(name, (command,))
@@ -733,8 +846,19 @@ class DeviceInfoPage(QWidget):
             self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
             self.brand_loader_button,
             self.samsung_inspect_fw_button,
+            self.xiaomi_fb_edl_button,
         ):
             button.setEnabled(idle)
+        self.quick_model_combo.setEnabled(idle)
+        self.samsung_dl_probe_button.setEnabled(idle and getattr(self.engines, "samsung", None) is not None)
+        fb_ok = idle and getattr(self.engines, "fastboot", None) is not None
+        for btn in (
+            self.xiaomi_fb_info_button, self.xiaomi_fb_anti_button,
+            self.xiaomi_fb_frp_button, self.xiaomi_fb_rec_button, self.xiaomi_fb_reboot_button,
+            self.huawei_fb_info_button, self.huawei_fb_key_button,
+            self.huawei_fb_getvar_button, self.huawei_fb_reboot_button,
+        ):
+            btn.setEnabled(fb_ok)
         self.mtp_button.setEnabled(idle and getattr(self.engines, "mtp", None) is not None)
 
         mtk = self.engines.mtk

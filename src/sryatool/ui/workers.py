@@ -53,16 +53,18 @@ class TaskWorker(QObject):
     progress = Signal(int)
     finished = Signal(object)  # TaskResult
 
-    def __init__(self, engine, task):
+    def __init__(self, engine, task, value: str = ""):
         super().__init__()
         self._engine = engine
         self._task = task
+        self._value = value
 
     @Slot()
     def run(self) -> None:
         try:
+            args = (self._value,) if self._value else ()
             result = self._engine.run_task(
-                self._task, self.line.emit, self.progress.emit)
+                self._task, self.line.emit, self.progress.emit, *args)
         except Exception as exc:  # the page stays locked unless this finishes
             result = TaskResult(False, 0, str(exc) or type(exc).__name__)
         self.finished.emit(result)

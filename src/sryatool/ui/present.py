@@ -26,6 +26,8 @@ class BrandProfile:
     default_branch: str = "brom"
     samsung_mode: bool = False
     meta_mode: bool = False
+    xiaomi_fastboot: bool = False
+    huawei_fastboot: bool = False
     accent: str = "#0660bf"
     summary_ar: str = ""
     summary_en: str = ""
@@ -57,12 +59,12 @@ BRAND_PROFILES: dict[str, BrandProfile] = {
         summary_en="Itel Modes: SPD / Unisoc (Primary) + 3 MTK Sections (BROM / Preloader / Meta)",
     ),
     "Xiaomi": BrandProfile(
-        "Xiaomi", ("mtk", "qcom", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=False, accent="#FF6900",
+        "Xiaomi", ("mtk", "qcom", "spd"), "mtk", default_branch="brom", samsung_mode=False, meta_mode=False, xiaomi_fastboot=True, accent="#FF6900",
         summary_ar="وضعيات Xiaomi / Redmi / Poco: MTK (BROM/HyperOS V6) + Qualcomm EDL + Fastboot + SPD",
         summary_en="Xiaomi / Redmi / Poco Modes: MTK (BROM/HyperOS V6) + Qualcomm EDL + Fastboot + SPD",
     ),
     "Honor": BrandProfile(
-        "Honor", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False, accent="#0099E5",
+        "Honor", ("mtk", "qcom"), "mtk", default_branch="preloader", samsung_mode=False, meta_mode=False, huawei_fastboot=True, accent="#0099E5",
         summary_ar="وضعيات Honor: MTK (BROM/Preloader-V6) + Qualcomm EDL + Fastboot / ADB",
         summary_en="Honor Modes: MTK (BROM/Preloader-V6) + Qualcomm EDL + Fastboot / ADB",
     ),

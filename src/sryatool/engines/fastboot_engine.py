@@ -17,8 +17,8 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"getvar [A-Za-z0-9_.:-]+",
     r"reboot( bootloader| recovery| fastboot)?",
     r"flashing (get_unlock_ability|unlock|lock)",
-    r"erase (frp|config|persist|cache|userdata)",
-    r"oem (device-info|get-bootinfo|unlock|lock)( \{input\})?",
+    r"erase (frp|config|persist|persistent|cache|userdata)",
+    r"oem (device-info|get-bootinfo|get-product-model|get-build-number|reboot-recovery|frp-unlock|unlock|lock)( \{input\})?",
 ))
 _VALUE = re.compile(r"[A-Za-z0-9+/=_.:][A-Za-z0-9+/=_.:-]{0,511}")  # never an option
 
