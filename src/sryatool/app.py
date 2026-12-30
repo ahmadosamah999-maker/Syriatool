@@ -307,23 +307,103 @@ def main() -> int:
         _ws_runner = WorkspaceRunner(_ws_service, _ws_profiles, gate=_ws_client)
         workspace = WorkspaceWindow(engines=engines, logbus=logbus, runner=_ws_runner)
 
+        def _open_ws_page(name: str):
+            from sryatool.ui.pages.mtk_flash import MtkFlashPage
+            from sryatool.ui.pages.spd_hub import SpdHubPage
+            from sryatool.ui.pages.backup import BackupPage
+            cls = {"mtk_flash": MtkFlashPage, "spd_hub": SpdHubPage,
+                   "backup": BackupPage}.get(name)
+            if cls is None:
+                return None
+            page = cls(engines, logbus)
+            page.setWindowTitle(name)
+            page.resize(960, 680)
+            page.show()
+            pages = getattr(workspace, "_ws_pages", [])
+            pages.append(page)            # keep a reference so it isn't GC'd
+            workspace._ws_pages = pages
+            return page
+
+        def _run_samsung_flash() -> None:
+            import os as _os
+            from PySide6.QtWidgets import QFileDialog
+            from sryatool.ui.samsung_flash_flow import SamsungFlashFlow
+            from sryatool.firmware.samsung_parser import detect_slot_type
+            say = workspace.console.say
+            files, _sel = QFileDialog.getOpenFileNames(
+                workspace, "اختر ملفات فلاشة سامسونج (BL / AP / CP / CSC)", "",
+                "Odin (*.tar *.tar.md5 *.md5);;All files (*)")
+            if not files:
+                say("لم تُختَر ملفات فلاشة.", "WARN")
+                return
+            token = "trusted"
+            if _ws_client is not None:
+                from sryatool.core.licensing import LicenseError
+                try:
+                    token = _ws_client.authorize(
+                        "flash_firmware", workspace.current_device() or "") or token
+                except LicenseError as exc:
+                    say(f"License refused ({exc.reason}): {exc}", "WARN")
+                    return
+            flow = SamsungFlashFlow(
+                engine=engines.samsung,
+                confirmed_ownership=workspace.ownership_confirmed(),
+                license_token=token)
+            for path in files:
+                flow.set_archive(detect_slot_type(_os.path.basename(path)), path)
+            try:
+                plan = flow.plan(device_info=workspace.current_info())
+            except Exception as exc:
+                say(f"فشل تحليل الفلاشة: {exc}", "WARN")
+                return
+            bit = plan.bit_version if plan.bit_version is not None else "?"
+            say(f"الموديل: {plan.model or '?'} · BIT: {bit}")
+            if plan.writable_partitions:
+                say("أقسام ستُكتب: " + ", ".join(plan.writable_partitions), "OK")
+            if plan.excluded_protected:
+                say("أقسام محمية مستبعدة تلقائياً: " + ", ".join(plan.excluded_protected))
+            for warning in plan.warnings:
+                say(warning)
+            reasons = flow.blocking_reasons()
+            if reasons:
+                say("لا يمكن بدء الكتابة بعد: " + "؛ ".join(reasons), "WARN")
+            else:
+                say("جاهز للكتابة — تُنفَّذ على الجهاز عبر Heimdall.", "OK")
+            workspace._samsung_flow = flow   # keep a reference
+
         def _run_ws_builtin(key: str) -> None:
-            # Non-profile operations. read_info is wired (it also strengthens the
-            # license device binding); flash/backup/reboot are the next increment.
-            if key == "read_info":
+            from sryatool.ui.workspace_builtins import resolve_builtin
+            say = workspace.console.say
+            action = resolve_builtin(key, workspace.current_platform())
+            if action.kind == "info":
                 from sryatool.ui.present import engine_for
                 from sryatool.ui.workers import InfoWorker
                 mode = workspace.current_mode()
                 engine = engine_for(mode, engines)
                 if engine is None:
-                    workspace.console.say("Read Info: no engine for this mode", "WARN")
+                    say("Read Info: no engine for this mode", "WARN")
                     return
                 worker = InfoWorker(engine, mode)
                 worker.finished.connect(lambda info: workspace.set_device_info(info))
                 workspace._ws_worker = worker
                 workspace._ws_thread = start_in_thread(worker, workspace, lambda: None)
+            elif action.kind == "reboot":
+                engine = getattr(engines, action.engine_attr, None)
+                if engine is None or not hasattr(engine, "reboot_normal"):
+                    say("Reboot: engine unavailable", "WARN")
+                    return
+                say("جارٍ إعادة تشغيل النظام…")
+                try:
+                    engine.reboot_normal(say)
+                except Exception as exc:
+                    say(f"Reboot failed: {exc}", "WARN")
+            elif action.kind == "samsung_flash":
+                _run_samsung_flash()
+            elif action.kind == "open_page":
+                if _open_ws_page(action.page) is None:
+                    say(f"{action.page}: page unavailable", "WARN")
             else:
-                workspace.console.say(f"{key}: not wired yet", "WARN")
+                say(action.message or f"{key}: not available", "WARN")
 
         def _run_ws(key: str) -> None:
             # The Security buttons carry real profile ids. The window only lets a

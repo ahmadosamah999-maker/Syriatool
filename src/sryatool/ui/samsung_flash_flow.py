@@ -101,3 +101,43 @@ class SamsungFlashFlow:
 
     def ready_to_write(self, bundle_dir: str | None = None) -> bool:
         return not self.blocking_reasons(bundle_dir)
+
+    # -- Heimdall commands (built here, run on a device by a worker) ----
+    def print_pit_argv(self, bundle_dir: str | None = None) -> list[str]:
+        """Read-only command that prints the phone's partition table (PIT).
+
+        Safe: it never writes. Useful as the first on-device step to confirm
+        the handset and its partition names before any flash."""
+        cmd = self.heimdall_locator(bundle_dir)
+        if not cmd:
+            raise FlashFlowError("no_heimdall", "أداة Heimdall غير متوفرة.")
+        return [*cmd, "print-pit", "--no-reboot"]
+
+    def flash_argv(
+        self,
+        partition_images: dict[str, str],
+        bundle_dir: str | None = None,
+        no_reboot: bool = True,
+    ) -> list[str]:
+        """The Heimdall write command for the extracted ``{partition: image}``
+        pairs. Refuses any partition the plan did not mark writable, so a
+        protected identity/boot partition can never be written even if a
+        caller passes it in. Filling ``partition_images`` (extracting the Odin
+        archives and matching the device PIT) is the on-device step a worker
+        performs and verifies on real hardware."""
+        if not self.ready_to_write(bundle_dir):
+            raise FlashFlowError("not_ready", "؛ ".join(self.blocking_reasons(bundle_dir)))
+        if not partition_images:
+            raise FlashFlowError("no_images", "لا توجد صور أقسام للكتابة.")
+        plan = self._plan
+        writable = set(plan.writable_partitions) if plan else set()
+        cmd = self.heimdall_locator(bundle_dir)
+        args = [*cmd, "flash"]
+        for name, path in partition_images.items():
+            if name not in writable:
+                raise FlashFlowError(
+                    "protected", f"رفض كتابة قسم غير مسموح به: {name}")
+            args += [f"--{name}", str(path)]
+        if no_reboot:
+            args.append("--no-reboot")
+        return args

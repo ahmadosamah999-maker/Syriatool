@@ -96,6 +96,7 @@ class WorkspaceWindow(QMainWindow):
         self._theme = "Black"
         self._platform: str | None = None
         self._mode = None               # DeviceMode of the connected phone
+        self._info = None               # last DeviceInfo from a read
         self._device_fp = ""            # license binding for the connected phone
         self._model_known = False
         self._category = cat.INFO
@@ -345,11 +346,24 @@ class WorkspaceWindow(QMainWindow):
         """The DeviceMode of the connected phone, for picking the right engine."""
         return self._mode
 
+    def current_platform(self):
+        """The platform code (mtk/spd/qcom/...) of the connected phone, or None."""
+        return self._platform
+
+    def current_info(self):
+        """The last DeviceInfo read from the phone, or None."""
+        return self._info
+
+    def ownership_confirmed(self) -> bool:
+        """Whether the technician ticked the customer-ownership box."""
+        return self._confirm_box.isChecked()
+
     def set_device_info(self, info) -> None:
         """Apply a successful read: bind the license to this exact phone and show
         its real model, which also unlocks model-gated operations."""
         if self._platform is None:
             return
+        self._info = info
         self._device_fp = device_fingerprint_for(self._platform, info)
         chip = getattr(info, "chipset", None)
         if chip:

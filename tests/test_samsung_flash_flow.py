@@ -133,6 +133,41 @@ def test_bad_md5_plan_surfaces_its_error_and_blocks():
     assert any("MD5" in r for r in flow.blocking_reasons())
 
 
+def test_print_pit_argv_is_read_only():
+    flow = _ready_flow()
+    assert flow.print_pit_argv() == ["heimdall", "print-pit", "--no-reboot"]
+
+
+def test_print_pit_requires_heimdall():
+    flow = _ready_flow()
+    flow.heimdall_locator = lambda _b: None
+    with pytest.raises(FlashFlowError) as exc:
+        flow.print_pit_argv()
+    assert exc.value.reason == "no_heimdall"
+
+
+def test_flash_argv_only_writes_plan_partitions():
+    flow = _ready_flow()
+    argv = flow.flash_argv({"boot": "/x/boot.img", "system": "/x/system.img"})
+    assert argv == ["heimdall", "flash", "--boot", "/x/boot.img",
+                    "--system", "/x/system.img", "--no-reboot"]
+
+
+def test_flash_argv_refuses_protected_partition():
+    flow = _ready_flow()  # plan writable = boot/system/vendor; efs is excluded
+    with pytest.raises(FlashFlowError) as exc:
+        flow.flash_argv({"efs": "/x/efs.img"})
+    assert exc.value.reason == "protected"
+
+
+def test_flash_argv_blocked_when_not_ready():
+    flow = _ready_flow()
+    flow.license_token = ""  # a gate fails
+    with pytest.raises(FlashFlowError) as exc:
+        flow.flash_argv({"boot": "/x/boot.img"})
+    assert exc.value.reason == "not_ready"
+
+
 def test_only_protected_partitions_blocks_write():
     only_protected = SamsungFlashPlan(
         ok=True, writable_partitions=(), excluded_protected=("efs", "nv_data"))
