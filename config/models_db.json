@@ -1477,6 +1477,13 @@
       "id": "infinix_smart_8",
       "brand": "Infinix",
       "model": "X6525",
+      "board_id": "ums9230",
+      "android_versions": ["13", "14"],
+      "engine": "UnisocEngine",
+      "test_status": "hardware_verified",
+      "tested_engine_version": "0.5.1",
+      "last_tested": "2026-12-30",
+      "technician_notes": "تم التحقق على جهاز حقيقي Infinix X6525D (Android 14 / ums9230) لقراءة ADB وتخطي FRP عبر ADB.",
       "name": "Infinix Smart 8 (Unisoc T606)",
       "aliases": [
         "X6525",

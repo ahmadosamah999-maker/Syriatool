@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from sryatool.core.brand_loaders import import_brand_loaders, scan_brand_loaders
+from sryatool.firmware.validator import validate_samsung_odin
 from sryatool.core.types import DeviceMode
 from sryatool.engines.adb_engine import (
     FRP_RESET_COMMANDS,
@@ -174,9 +175,11 @@ class DeviceInfoPage(QWidget):
         # --- Branch 2: Samsung Download Mode ---
         self.reboot_download_button = _tool(
             "reboot_download", "usb", lambda: self._run(tr("reboot_download"), REBOOT_DOWNLOAD))
+        self.samsung_inspect_fw_button = _tool(
+            "samsung_inspect_fw", "info", self._inspect_samsung_firmware)
         self.samsung_dl_box = _section_box(
             tr("section_samsung_dl"),
-            (self.reboot_download_button,),
+            (self.reboot_download_button, self.samsung_inspect_fw_button),
             hint_text=tr("section_samsung_dl_hint"),
         )
 
@@ -356,6 +359,25 @@ class DeviceInfoPage(QWidget):
             f"{tr('import_brand_loaders')} ({self._brand})"
         )
 
+    def _inspect_samsung_firmware(self) -> None:
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, tr("samsung_inspect_fw"), "", "Samsung Odin Firmware (*.tar *.tar.md5);;All Files (*)"
+        )
+        if not paths:
+            return
+        info = self._report[0] if self._report else None
+        rep = validate_samsung_odin(paths, device_info=info)
+        lines = [f"━━━ {tr('samsung_inspect_fw')} ━━━", rep.summary]
+        if rep.excluded_protected:
+            lines.append(f"أقسام محمية مستبعدة: {', '.join(rep.excluded_protected)}")
+        for err in rep.errors:
+            lines.append(f"✖ {err}")
+        for warn in rep.warnings:
+            lines.append(f"⚠ {warn}")
+        for line in lines:
+            self.logbus.log(line)
+        self.notice.emit("\n".join(lines))
+
     def _import_brand_loaders(self) -> None:
         folder = QFileDialog.getExistingDirectory(
             self, f"{tr('import_brand_loaders')} — {self._brand}"
@@ -466,6 +488,7 @@ class DeviceInfoPage(QWidget):
         ):
             btn.setVisible(avail["samsung"])
         self.reboot_download_button.setVisible(avail["samsung_dl"])
+        self.samsung_inspect_fw_button.setVisible(avail["samsung_dl"])
         for btn in (
             self.read_button, self.mtp_button, self.adb_frp_button,
             self.battery_button, self.reboot_button, self.recovery_button,
@@ -650,6 +673,7 @@ class DeviceInfoPage(QWidget):
             self.mtk_meta_info_button, self.mtk_meta_adb_button,
             self.mtk_meta_reset_button, self.mtk_meta_reboot_button,
             self.brand_loader_button,
+            self.samsung_inspect_fw_button,
         ):
             button.setEnabled(idle)
         self.mtp_button.setEnabled(idle and getattr(self.engines, "mtp", None) is not None)

@@ -11,7 +11,14 @@ from pathlib import Path
 
 from sryatool.core.types import DeviceInfo
 
-VALID_PLATFORMS = frozenset({"mtk", "spd", "qcom"})
+VALID_PLATFORMS = frozenset({"mtk", "spd", "qcom", "samsung"})
+VALID_TEST_STATUSES = frozenset({"hardware_verified", "lab_verified", "untested"})
+_ENGINE_BY_PLATFORM = {
+    "mtk": "MTKEngine",
+    "spd": "UnisocEngine",
+    "qcom": "QualcommEngine",
+    "samsung": "SamsungEngine",
+}
 VALID_OPERATIONS = frozenset({
     "read_info",
     "backup_partitions",
@@ -64,6 +71,23 @@ class ModelProfile:
     connect_hint_en: str
     loader: dict[str, str] = field(default_factory=dict)
     operations: tuple[str, ...] = ()
+    board_id: str | None = None
+    android_versions: tuple[str, ...] = ()
+    firmware_versions: tuple[str, ...] = ()
+    engine: str = ""
+    test_status: str = "lab_verified"  # "hardware_verified" | "lab_verified" | "untested"
+    tested_engine_version: str = ""
+    last_tested: str = ""
+    technician_notes: str = ""
+
+    def test_status_label(self, lang: str = "ar") -> str:
+        labels = {
+            "hardware_verified": ("✔ مختبر على جهاز حقيقي", "✔ Hardware Verified"),
+            "lab_verified": ("⚠ مختبر برمجيًا (يتطلب تجربة عتاد)", "⚠ Lab Verified (Hardware Test Pending)"),
+            "untested": ("○ غير مختبر على العتاد بعد", "○ Untested on Hardware"),
+        }
+        ar, en = labels.get(self.test_status, labels["untested"])
+        return ar if lang == "ar" else en
 
     def display_title(self) -> str:
         return f"{self.name} ({self.model})"
@@ -93,6 +117,14 @@ class ModelProfile:
             *self.aliases,
         ]).lower()
         return all(tok in haystack for tok in tokens)
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    """Explicitly separates exact model matches from SoC-only candidate lists."""
+    confidence: str  # "exact_model" | "partial_model" | "soc_candidates_only" | "none"
+    matches: tuple[ModelProfile, ...] = ()
+    requires_confirmation: bool = False
 
 
 class ModelCatalog:
@@ -199,6 +231,39 @@ class ModelCatalog:
                 return by_soc
         return []
 
+    def strict_match_device(self, info: DeviceInfo) -> MatchResult:
+        """Never treat two phones as compatible solely because they share an SoC."""
+        raw_model = (info.model or "").strip()
+        raw_brand = (info.brand or "").strip().casefold()
+        if raw_brand in ("redmi", "poco"):
+            raw_brand = "xiaomi"
+        elif raw_brand == "huawei":
+            raw_brand = "honor"
+        elif raw_brand in ("moto", "lenovo"):
+            raw_brand = "motorola"
+
+        if raw_model:
+            norm = raw_model.casefold()
+            exact = [
+                m for m in self._models
+                if m.model.casefold() == norm or any(a.casefold() == norm for a in m.aliases)
+            ]
+            if exact:
+                return MatchResult("exact_model", tuple(exact), requires_confirmation=len(exact) > 1)
+            partial = [
+                m for m in self._models
+                if (norm in m.model.casefold() or m.model.casefold() in norm
+                    or any(norm in a.casefold() or a.casefold() in norm for a in m.aliases))
+                and (not raw_brand or m.brand.casefold() == raw_brand)
+            ]
+            if partial:
+                return MatchResult("partial_model", tuple(partial), requires_confirmation=True)
+
+        candidates = self.match_device(info)
+        if candidates:
+            return MatchResult("soc_candidates_only", tuple(candidates), requires_confirmation=True)
+        return MatchResult("none", (), requires_confirmation=False)
+
 
 def default_models_db_path(bundle_dir: str | None = None) -> str:
     base = (
@@ -269,6 +334,18 @@ def load_models_db(path: str | None = None, bundle_dir: str | None = None) -> Mo
                 connect_hint_en=str(entry.get("connect_hint_en") or ""),
                 loader=loader_raw,
                 operations=ops,
+                board_id=(str(entry["board_id"]).strip() if entry.get("board_id") else None),
+                android_versions=tuple(str(v) for v in (entry.get("android_versions") or []) if v),
+                firmware_versions=tuple(str(v) for v in (entry.get("firmware_versions") or []) if v),
+                engine=str(entry.get("engine") or _ENGINE_BY_PLATFORM.get(platform, "")).strip(),
+                test_status=(
+                    str(entry.get("test_status")).strip().lower()
+                    if str(entry.get("test_status") or "").strip().lower() in VALID_TEST_STATUSES
+                    else "lab_verified"
+                ),
+                tested_engine_version=str(entry.get("tested_engine_version") or "").strip(),
+                last_tested=str(entry.get("last_tested") or "").strip(),
+                technician_notes=str(entry.get("technician_notes") or "").strip(),
             )
         )
     return ModelCatalog(profiles)

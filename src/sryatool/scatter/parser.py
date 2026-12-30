@@ -21,6 +21,9 @@ QCOM_PROTECTED_PARTITIONS: frozenset[str] = frozenset({
     "xbl", "xbl_config", "sbl1", "tz", "rpm", "hyp", "devinfo", "ddr", "cdt",
     "sec", "secdata", "keymaster", "aop", "qupfw", "storsec", "uefisecapp",
 })
+SAMSUNG_PROTECTED_PARTITIONS: frozenset[str] = frozenset({
+    "efs", "sec_efs", "cpefs", "omr", "steady", "param", "nvram",
+})
 
 # A name starting with one of these is guarded ("protect" covers protect1,
 # protect_f, protect_s, ...). Over-matching only asks for the dead-boot opt-in.
@@ -62,6 +65,9 @@ def is_protected(name: str, platform: str = "mtk") -> bool:
         if base in ("sec", "fsg", "fsc", "tz", "rpm", "hyp", "ddr", "cdt", "aop"):
             return True
         if base.startswith(_QCOM_BASES):
+            return True
+    if platform == "samsung":
+        if base in SAMSUNG_PROTECTED_PARTITIONS or base.startswith(("efs", "sec_efs", "cpefs")):
             return True
     return _ALIASES.get(base, base).startswith(_PROTECTED_BASES)
 

@@ -31,6 +31,7 @@ from sryatool.engines.mtk_engine import MtkEngine
 from sryatool.engines.mtp_engine import MtpEngine
 from sryatool.engines.qcom_backend import QcomBackend, default_qcom_command
 from sryatool.engines.qcom_engine import QcomEngine
+from sryatool.engines.samsung_engine import SamsungEngine
 from sryatool.engines.spd_backend import SpdBackend, default_spd_command
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
@@ -231,7 +232,8 @@ def main() -> int:
         fastboot=FastbootEngine(_tool_path("fastboot")),
         mtp=None if devices is None else MtpEngine(devices),
         spd=None if spd is None else SpdEngine(spd),
-        qcom=None if qcom is None else QcomEngine(qcom))
+        qcom=None if qcom is None else QcomEngine(qcom),
+        samsung=SamsungEngine())
 
     def apply_settings(changed: Settings) -> None:
         nonlocal settings
@@ -247,6 +249,7 @@ def main() -> int:
             loader = settings.qcom_firehose_file or os.environ.get("SRYATOOL_QCOM_LOADER", "")
             qcom.set_loader(loader, settings.qcom_memory)
             qcom.set_writing_enabled(_write_enabled(settings))
+        engines.samsung.set_writing_enabled(_write_enabled(settings))
         window.refresh_write_state()
         try:
             save_settings(SETTINGS_PATH, settings)

@@ -204,6 +204,7 @@ _STRINGS: dict[str, tuple[str, str]] = {
     "import_brand_loaders": ("استيراد لودرات الشركة", "Import Brand Loaders"),
     "mode_pill_samsung": ("سامسونج ADB و *#0*#", "Samsung ADB & *#0*#"),
     "mode_pill_samsung_dl": ("وضع Download", "Download Mode"),
+    "samsung_inspect_fw": ("فحص فلاشة سامسونج (.tar / .tar.md5)…", "Validate Samsung Odin Firmware (.tar/.tar.md5)…"),
     "section_samsung_dl": ("وضع Samsung Download Mode (Odin)", "Samsung Download Mode (Odin)"),
     "section_samsung_dl_hint": ("الدخول المباشر إلى وضع Download لأجهزة سامسونج وفحص منفذ Odin (04E8:685D).",
                                 "Reboot Samsung devices into Download Mode and prepare Odin servicing (04E8:685D)."),

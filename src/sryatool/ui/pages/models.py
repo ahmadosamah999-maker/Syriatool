@@ -283,8 +283,11 @@ class ModelsPage(QWidget):
             else "Unisoc / SPD"
         )
         hw = f" ({profile.hw_code})" if profile.hw_code else ""
+        board = f"  |  Board: {profile.board_id}" if profile.board_id else ""
+        eng = f"  |  {profile.engine}" if profile.engine else ""
         self.spec_label.setText(
-            f"{tr('brand')}: {profile.brand}  |  {plat_name}  |  {profile.soc}{hw}  |  {profile.storage}"
+            f"{tr('brand')}: {profile.brand}  |  {plat_name}  |  {profile.soc}{hw}  |  {profile.storage}{board}{eng}\n"
+            f"{profile.test_status_label(lang)}"
         )
         self.connect_label.setText(profile.connect_hint(lang))
 
