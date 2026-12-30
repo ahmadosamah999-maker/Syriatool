@@ -74,6 +74,15 @@ QPushButton:hover {{ border-color: {_BLUE}; }}
 QPushButton:focus {{ border: 1px solid #ffb000; }}
 QPushButton:disabled {{ color: {_MUTED}; background: #dde5f0; border-color: #bccadd; }}
 QPushButton#Filter:checked {{ background: {_NAVY_SOFT}; color: #ffffff; font-weight: 600; }}
+#BrandCard {{ background: #e3ecf9; border: 1px solid {_LINE}; border-radius: 7px; }}
+QPushButton#SubTab {{
+    background: #dce6f5; color: {_NAVY}; border: 1px solid {_FIELD_LINE};
+    border-radius: 6px; padding: 6px 10px; font-size: 13px; font-weight: 600;
+}}
+QPushButton#SubTab:hover {{ border-color: {_BLUE}; background: #eaf2fd; }}
+QPushButton#SubTab:checked {{
+    background: {_BLUE_FILL}; color: #ffffff; border-color: #0a4ba0;
+}}
 QPushButton#Primary {{ background: {_BLUE_FILL}; color: #ffffff; border-color: #0a4ba0;
     font-weight: 600; }}
 QPushButton#Primary:hover {{ background: {_down("#1a86e6", "#0a6bd0")}; }}

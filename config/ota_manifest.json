@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "channel": "pro-engine",
-  "updated_at": "2026-12-30T10:25:43Z",
+  "updated_at": "2026-12-30T10:38:07Z",
   "min_app_version": "0.3.0",
   "models_db": {
     "version": "2026.12.30",

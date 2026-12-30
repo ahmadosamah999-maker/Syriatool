@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 import sryatool
+from sryatool.core.brand_loaders import ensure_brand_loader_dirs
 from sryatool.core.loaders import INDEX_NAME, ensure_folder
 from sryatool.core.ota_updater import resolve_models_db_path
 from sryatool.core.logbus import LogBus
@@ -217,6 +218,7 @@ def main() -> int:
     log_native_crashes(session_log)
     try:
         ensure_folder(LOADERS_DIR, os.path.join(BUNDLE_DIR, "loaders"))
+        ensure_brand_loader_dirs(LOADERS_DIR)
         ensure_folder(DRIVERS_DIR, os.path.join(BUNDLE_DIR, "drivers"))
     except OSError as exc:
         logbus.log(tr("loader_error") + f": {exc}")
@@ -267,6 +269,8 @@ def main() -> int:
     window.page("settings").loaders_dir = LOADERS_DIR
     window.page("settings").drivers_dir = DRIVERS_DIR
     window.page("settings").load_spd_presets(LOADERS_DIR, BUNDLE_DIR)
+    window.page("device_info").set_loaders_dir(LOADERS_DIR)
+    window.page("spd_hub").load_presets(LOADERS_DIR, BUNDLE_DIR)
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows
 

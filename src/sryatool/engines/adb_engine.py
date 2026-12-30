@@ -160,6 +160,23 @@ class AdbEngine:
             info.extra["bootloader_state"] = "locked"
         elif locked == "0" or vboot == "orange":
             info.extra["bootloader_state"] = "unlocked"
+        soc = (
+            props.get("ro.soc.model")
+            or props.get("ro.board.platform")
+            or props.get("ro.hardware")
+            or ""
+        ).strip()
+        if soc:
+            info.extra["soc_platform"] = soc
+        serial = (props.get("ro.serialno") or "").strip()
+        if serial:
+            info.extra["serial_no"] = serial
+        locked = (props.get("ro.boot.flash.locked") or "").strip()
+        vboot = (props.get("ro.boot.verifiedbootstate") or "").strip().lower()
+        if locked == "1" or vboot == "green":
+            info.extra["bootloader_state"] = "locked"
+        elif locked == "0" or vboot == "orange":
+            info.extra["bootloader_state"] = "unlocked"
 
         battery = self._adb("shell", "dumpsys", "battery")
         level = _BATTERY_LEVEL.search(battery.stdout)

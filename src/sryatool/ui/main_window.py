@@ -29,12 +29,16 @@ from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.models import ModelsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
 from sryatool.ui.pages.settings import SettingsPage
+from sryatool.ui.pages.spd_hub import SpdHubPage
 from sryatool.ui.pages.system_maintenance import SystemMaintenancePage
 from sryatool.ui.present import (
     BRANDS,
     MTK_MODES,
     SERIAL_MODES,
     brand_of,
+    brand_profile,
+    format_work_line,
+    platform_from_adb_info,
     brand_profile,
     format_work_line,
     platform_from_adb_info,
@@ -47,6 +51,7 @@ from sryatool.ui.strings import is_rtl, tr
 
 _TABS = {
     "device_info": DeviceInfoPage,
+    "spd_hub": SpdHubPage,
     "models": ModelsPage,
     "backup": BackupPage,
     "mtk_flash": MtkFlashPage,
@@ -55,7 +60,7 @@ _TABS = {
     "settings": SettingsPage,
 }
 # The ones that drive the phone.
-_DEVICE_PAGES = ("connect", "device_info", "backup", "system_maintenance", "mtk_flash")
+_DEVICE_PAGES = ("connect", "device_info", "spd_hub", "backup", "system_maintenance", "mtk_flash")
 _MEDIATEK_TABS = ("backup", "mtk_flash")
 _CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc", "qcom": "Qualcomm EDL"}
 
@@ -235,6 +240,14 @@ class MainWindow(QMainWindow):
         tools.ask.connect(self.console.ask)
         tools.advanced.connect(self.connection.progress.setValue)
         tools.run_profile.connect(self._run_quick_profile)
+        tools.open_spd_hub.connect(lambda: self.goto("spd_hub"))
+        spd_hub = self.page("spd_hub")
+        spd_hub.info_read.connect(self._on_info)
+        spd_hub.notice.connect(self.connection.work.append)
+        spd_hub.run_profile.connect(self._run_quick_profile)
+        spd_hub.open_backup_spd.connect(self._open_spd_backup)
+        spd_hub.open_settings.connect(lambda: self.goto("settings"))
+        spd_hub.fdl_configured.connect(self._apply_spd_hub_fdl)
         models_page = self.page("models")
         models_page.model_selected.connect(self._apply_model_profile)
         models_page.run_profile.connect(self._run_quick_profile)
@@ -306,6 +319,9 @@ class MainWindow(QMainWindow):
             set_model = getattr(self.engines.mtk, "set_model", None)
             if set_model is not None:
                 set_model(info.model)
+            inferred = platform_from_adb_info(info)
+            if inferred in self.chips:
+                self.choose_chip(inferred)
             inferred = platform_from_adb_info(info)
             if inferred in self.chips:
                 self.choose_chip(inferred)
@@ -390,6 +406,20 @@ class MainWindow(QMainWindow):
                 settings_page.loaders_dir, settings_page.bundle_dir
             )
 
+    def _open_spd_backup(self) -> None:
+        self.choose_chip("spd")
+        if not self._tabs["backup"].isHidden():
+            self.goto("backup")
+
+    def _apply_spd_hub_fdl(self, fdl1: str, addr1: str, fdl2: str, addr2: str) -> None:
+        settings_page = self.page("settings")
+        updates = {"spd_fdl1_addr": addr1, "spd_fdl2_addr": addr2}
+        if fdl1:
+            updates["spd_fdl1_file"] = fdl1
+        if fdl2:
+            updates["spd_fdl2_file"] = fdl2
+        settings_page.change(**updates)
+
     def _run_quick_profile(self, profile_id: str) -> None:
         self.goto("system_maintenance")
         self.page("system_maintenance").start_by_id(profile_id)
@@ -426,6 +456,7 @@ class MainWindow(QMainWindow):
         chip = next((k for k, b in self.chips.items() if b.isChecked()), "mtk")
         self.choose_chip(chip)
         self.page("device_info")._update_buttons()
+        self.page("spd_hub")._update_buttons()
         self.page("models")._update_op_states()
         self.page("mtk_flash")._reset_banner()
         self.page("mtk_flash")._update_controls()
@@ -438,9 +469,10 @@ class MainWindow(QMainWindow):
         for chip_key, btn in self.chips.items():
             btn.setVisible(chip_key in prof.chips)
         self.page("device_info").set_brand(brand)
+        self.page("spd_hub").set_brand(brand)
         self.page("models").filter_brand(brand)
         current_chip = next((k for k, b in self.chips.items() if b.isChecked()), "mtk")
-        if current_chip not in prof.chips:
+        if current_chip not in prof.chips or prof.default_chip == "spd":
             self.choose_chip(prof.default_chip)
 
     def choose_chip(self, chip: str) -> None:

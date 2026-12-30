@@ -150,12 +150,10 @@ def test_ui_brand_specialization_and_mode_isolation_in_main_window() -> None:
     assert not tools.mtk_preloader_box.isHidden()
     assert not tools.mtk_meta_box.isHidden()
 
-    # 3. Mode isolation pill: click "Meta Mode" -> ONLY Meta Mode visible!
+    # 3. Mode isolation sub-tab: click "Meta Mode" -> ONLY Meta Mode active in stack!
     tools.mode_buttons["meta"].click()
-    assert not tools.mtk_meta_box.isHidden()
-    assert tools.mtk_brom_box.isHidden()
-    assert tools.mtk_preloader_box.isHidden()
-    assert tools.common_box.isHidden()
+    assert tools.active_branch() == "meta"
+    assert tools.branch_stack.currentWidget() is tools.mtk_meta_box
 
     # 4. Switch to Honor -> SPD chip tab HIDDEN, Samsung HIDDEN, Meta HIDDEN
     w.brands["Honor"].click()
