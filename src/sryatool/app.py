@@ -255,6 +255,7 @@ def main() -> int:
             qcom.set_loader(loader, settings.qcom_memory)
             qcom.set_writing_enabled(_write_enabled(settings))
         engines.samsung.set_writing_enabled(_write_enabled(settings))
+        window.page("readiness")._settings = settings
         window.refresh_write_state()
         try:
             save_settings(SETTINGS_PATH, settings)
@@ -278,6 +279,7 @@ def main() -> int:
     window.page("settings").drivers_dir = DRIVERS_DIR
     window.page("settings").load_spd_presets(LOADERS_DIR, BUNDLE_DIR)
     window.page("device_info").set_loaders_dir(LOADERS_DIR)
+    window.page("readiness").configure(LOADERS_DIR, DRIVERS_DIR, BUNDLE_DIR, settings)
     window.page("spd_hub").load_presets(LOADERS_DIR, BUNDLE_DIR)
     window.show()
     backend = _load_libusb(logbus.log)  # after the window, so a failure shows

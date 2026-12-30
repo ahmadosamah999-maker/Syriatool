@@ -31,6 +31,7 @@ from sryatool.ui.pages.device_info import DeviceInfoPage
 from sryatool.ui.pages.logs import LogsPage
 from sryatool.ui.pages.models import ModelsPage
 from sryatool.ui.pages.mtk_flash import MtkFlashPage
+from sryatool.ui.pages.readiness_center import ReadinessCenterPage
 from sryatool.ui.pages.settings import SettingsPage
 from sryatool.ui.pages.spd_hub import SpdHubPage
 from sryatool.ui.pages.system_maintenance import SystemMaintenancePage
@@ -51,6 +52,7 @@ from sryatool.ui.strings import is_rtl, tr
 
 _TABS = {
     "device_info": DeviceInfoPage,
+    "readiness": ReadinessCenterPage,
     "spd_hub": SpdHubPage,
     "models": ModelsPage,
     "backup": BackupPage,
@@ -65,6 +67,7 @@ _MEDIATEK_TABS = ("backup", "mtk_flash")
 _CHIPS = {"mtk": "MediaTek", "spd": "SPD / Unisoc", "qcom": "Qualcomm EDL"}
 _TAB_ICONS = {
     "device_info": "chip",
+    "readiness": "check",
     "spd_hub": "usb",
     "models": "models",
     "backup": "backup",
@@ -338,6 +341,12 @@ class MainWindow(QMainWindow):
         tools.quick_model_picked.connect(self._apply_model_profile)
         tools.open_page.connect(self.goto)
         tools.open_backup_platform.connect(self._open_platform_backup)
+        tools.open_qcom_xml_flash.connect(lambda: self.page("readiness").open_qcom_xml_flash())
+        readiness = self.page("readiness")
+        readiness.open_page.connect(self.goto)
+        readiness.download_mtk_requested.connect(self.page("settings")._download_loaders)
+        readiness.ota_requested.connect(self.page("settings").trigger_ota_update)
+        readiness.loaders_changed.connect(tools._refresh_brand_loaders)
         spd_hub = self.page("spd_hub")
         spd_hub.info_read.connect(self._on_info)
         spd_hub.notice.connect(self.connection.work.append)
@@ -397,6 +406,7 @@ class MainWindow(QMainWindow):
             self.pipeline.set_stage("execute", "done")
             self.pipeline.set_stage("verify", "done")
             self.page("logs").refresh_audit_reports()
+            self.page("readiness").refresh_summary()
         self._show_ready()
 
     def _show_ready(self) -> None:
@@ -573,6 +583,7 @@ class MainWindow(QMainWindow):
         self.page("mtk_flash")._reset_banner()
         self.page("mtk_flash")._update_controls()
         self.page("system_maintenance").refresh_locks()
+        self.page("readiness").refresh_summary()
 
     def choose_brand(self, brand: str) -> None:
         if brand in self.brands:
@@ -591,6 +602,7 @@ class MainWindow(QMainWindow):
         self.page("spd_hub").set_brand(brand)
         self.page("models").filter_brand(brand)
         current_chip = next((k for k, b in self.chips.items() if b.isChecked()), "mtk")
+        self.page("readiness").set_context(brand, current_chip)
         if current_chip not in prof.chips or prof.default_chip == "spd":
             self.choose_chip(prof.default_chip)
 
@@ -603,6 +615,8 @@ class MainWindow(QMainWindow):
         self._tabs["mtk_flash"].setVisible(mediatek and not why_locked(self.engines.mtk))
         self.page("backup").set_platform(chip)
         self.page("device_info").show_platform(chip)
+        active_brand = next((b for b, btn in self.brands.items() if btn.isChecked()), BRANDS[0])
+        self.page("readiness").set_context(active_brand, chip)
         if not mediatek:
             if not has_engine:
                 self.console.say(tr("qcom_selected" if chip == "qcom" else "spd_selected"))

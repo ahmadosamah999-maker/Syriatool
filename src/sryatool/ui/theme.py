@@ -111,6 +111,12 @@ QPushButton#Filter:checked {{ background-color: {_CYAN}; color: #ffffff; border-
 #BrandCard {{
     background-color: {_CARD}; border: 1px solid {_BORDER}; border-radius: 5px;
 }}
+#ReadinessCard {{
+    background-color: {_CARD}; border: 1px solid {_BORDER}; border-radius: 5px;
+}}
+#ReadinessCard[state="ready"] {{ border-left: 4px solid #22c55e; background-color: #11221a; }}
+#ReadinessCard[state="warn"] {{ border-left: 4px solid #eab308; background-color: #241e0d; }}
+#ReadinessCard[state="missing"] {{ border-left: 4px solid #ef4444; background-color: #261317; }}
 #SubTabBar {{
     background-color: {_TOPBAR}; border: 1px solid {_BORDER}; border-radius: 4px;
 }}

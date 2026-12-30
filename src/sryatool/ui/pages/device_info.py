@@ -97,6 +97,7 @@ class DeviceInfoPage(QWidget):
     quick_model_picked = Signal(object)
     open_page = Signal(str)
     open_backup_platform = Signal(str)
+    open_qcom_xml_flash = Signal()
 
     def __init__(self, engines, logbus, parent=None):
         super().__init__(parent)
@@ -357,9 +358,12 @@ class DeviceInfoPage(QWidget):
             "op_wipe_cache_qcom", "trash", lambda: self.run_profile.emit("qcom_clear_cache"))
         self.qcom_backup_button = _op(
             "op_backup_efs_qcom", "backup", lambda: self.open_backup_platform.emit("qcom"))
+        self.qcom_flash_button = _op(
+            "qcom_xml_flash_title", "flash", self.open_qcom_xml_flash.emit, danger=True)
         self._branch_buttons["qcom"] = (
             self.qcom_info_button, self.qcom_frp_button, self.qcom_format_button,
             self.qcom_cache_button, self.reboot_edl_button, self.qcom_backup_button,
+            self.qcom_flash_button,
         )
         self.qcom_box = _section_box(tr("platform_qcom"), self._branch_buttons["qcom"])
 
@@ -909,7 +913,7 @@ class DeviceInfoPage(QWidget):
         self.qcom_info_button.setText(
             tr("cancel" if (self.waiting and self._waiting_engine is qcom) else "wait_qcom"))
         self.qcom_backup_button.setEnabled(qcom_ok)
-        for btn in (self.qcom_frp_button, self.qcom_format_button, self.qcom_cache_button):
+        for btn in (self.qcom_frp_button, self.qcom_format_button, self.qcom_cache_button, self.qcom_flash_button):
             btn.setEnabled(qcom_write)
         self._ensure_branch_selection()
 
