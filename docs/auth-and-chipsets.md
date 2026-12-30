@@ -30,8 +30,12 @@ LOKE/Firehose VIP.
 - **Qualcomm:** SM4375/SM6375/SM7325 → `firehose_vip_auth`.
 
 ## معلّق (يحتاج مصدراً موثوقاً)
-- **مزامنة جدول hwcode لـ MediaTek من mtkclient:** لم تُنفَّذ هنا لأن `mtkclient`
-  غير مثبّت في هذه البيئة (الشبكة مغلقة). **لا تُخمَّن الأكواد** — عند توفّر
-  mtkclient، تُزامَن `core/chips.py` ويتحقّق منها `tests/test_mtk_contract.py`.
+- **مزامنة جدول hwcode لـ MediaTek من mtkclient:** جاهزة كسكربت
+  `scripts/sync_mtk_chips.py` يُولّد `_PLATFORMS` في `core/chips.py` من
+  `mtkclient.config.brom_config.hwconfig` بنفس منطق العقد — بلا تخمين. البيئة
+  الحالية بلا `mtkclient` (الشبكة مغلقة)، فشغّله حيث تتوفّر الحزمة:
+  `python scripts/sync_mtk_chips.py` (أو `--check` للفحص فقط)، ثم
+  `tests/test_mtk_contract.py` للتأكيد. منطق السكربت مُختبَر محلياً
+  (`tests/test_sync_mtk_chips.py`).
 - **ملفات Firehose/DA/FDL الموقّعة:** تُجلب من الفلاشة الرسمية لكل جهاز؛ لا
   تُضمَّن في المستودع ولا تُولَّد.
