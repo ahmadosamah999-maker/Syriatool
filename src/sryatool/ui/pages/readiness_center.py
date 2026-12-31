@@ -518,7 +518,7 @@ class ReadinessCenterPage(QWidget):
         folder = QFileDialog.getExistingDirectory(self, f"{tr('import_brand_loaders')} — {self._brand}")
         if not folder:
             return
-        base = self.loaders_dir or os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
+        base = self.loaders_dir or os.path.join(os.path.expanduser("~"), "Syriatool", "loaders")
         res = import_brand_loaders(folder, base, self._brand)
         self.logbus.log(res.summary("ar" if is_rtl() else "en"))
         self.refresh_summary()

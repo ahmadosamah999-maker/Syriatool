@@ -1,4 +1,4 @@
-# SryaTool licensing server (Supabase, free tier — $0)
+# Syriatool licensing server (Supabase, free tier — $0)
 
 Gates the paid operations (FRP reset, bootloader unlock, …) behind a server that
 signs a short-lived **voucher** for each operation. The desktop app verifies the

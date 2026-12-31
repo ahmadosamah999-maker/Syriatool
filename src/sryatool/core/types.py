@@ -1,4 +1,4 @@
-"""Core data types shared across SryaTool."""
+"""Core data types shared across Syriatool."""
 
 from dataclasses import dataclass, field
 from enum import Enum, auto

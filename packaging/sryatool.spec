@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Built and started by .github/workflows/build-windows.yml.
-# One-folder build: dist/SryaTool/{SryaTool.exe, mtk.exe, _internal/}
+# One-folder build: dist/Syriatool/{Syriatool.exe, mtk.exe, _internal/}
 import os
 import shutil
 import sys
@@ -119,13 +119,13 @@ mtk = Analysis(
 )
 
 app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True,
-              name="SryaTool", console=False, icon=icon)
+              name="Syriatool", console=False, icon=icon)
 mtk_exe = EXE(PYZ(mtk.pure), mtk.scripts, [], exclude_binaries=True,
               name="mtk", console=True)
 
 dist = COLLECT(app_exe, app.binaries, app.datas,
         mtk_exe, mtk.binaries, mtk.datas,
-        name="SryaTool")
+        name="Syriatool")
 
 # The filter above relies on mtkclient's current layout, so check the result too.
 loaders = find_loaders(dist.name) + index_problems(dist.name)

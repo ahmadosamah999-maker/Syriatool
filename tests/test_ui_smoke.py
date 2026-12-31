@@ -946,7 +946,7 @@ def test_phase4_pro_ui_controls_and_spd_tab_wiring(qapp, fake_monitor, logbus):
     w = MainWindow(
         engines=SimpleNamespace(adb=ToolAdb(), mtk=mtk, fastboot=ToolAdb(), spd=spd),
         monitor=fake_monitor, logbus=logbus, settings=Settings())
-    assert w.windowTitle() == "SryaTool"
+    assert w.windowTitle() == "Syriatool"
     tools = w.page("device_info")
     assert tools.adb_frp_button.isEnabled()
     assert tools.mtk_frp_button.isEnabled() and tools.mtk_format_button.isEnabled()

@@ -86,7 +86,7 @@ OPERATIONS: tuple[Operation, ...] = (
     _op("memory_test", "Memory Test", INFO, (MTK, QCOM, SPD), SAFE),
     _op("bootloader_status", "Bootloader Status", INFO, (MTK, QCOM, FASTBOOT, ADB), SAFE),
     _op("read_imei", "Read IMEI", INFO, (MTK, QCOM, SPD, ADB), SAFE,
-        note="Reads the IMEI. Read-only; SryaTool never modifies it."),
+        note="Reads the IMEI. Read-only; Syriatool never modifies it."),
     _op("battery_health", "Battery Health", INFO, (ADB,), SAFE),
     _op("save_report", "Save Report", INFO, PLATFORMS, SAFE),
 

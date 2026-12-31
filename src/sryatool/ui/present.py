@@ -396,13 +396,13 @@ def info_lines(info: DeviceInfo) -> list[str]:
 
 def device_report(lines: list[str], now: datetime) -> str:
     """The shown details as a text to copy, print or keep with the repair."""
-    return "\n".join([f"SryaTool — {tr('device_info')}", f"{now:%Y-%m-%d %H:%M}",
+    return "\n".join([f"Syriatool — {tr('device_info')}", f"{now:%Y-%m-%d %H:%M}",
                       "", *lines, ""])
 
 
 def report_file_name(info: DeviceInfo, now: datetime) -> str:
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", info.model or info.chipset or "")
-    return f"SryaTool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
+    return f"Syriatool-{name.strip('-.') or 'device'}-{now:%Y%m%d-%H%M}.txt"
 
 
 def import_summary(result) -> str:

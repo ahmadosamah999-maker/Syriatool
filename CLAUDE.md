@@ -1,6 +1,6 @@
-# SryaTool — Project Architecture & Engineering Rules
+# Syriatool — Project Architecture & Engineering Rules
 
-SryaTool is a Windows 11 (64-bit) desktop phone-servicing application (PySide6 Arabic-first RTL UI)
+Syriatool is a Windows 11 (64-bit) desktop phone-servicing application (PySide6 Arabic-first RTL UI)
 built for repair technicians across MediaTek (MTK), Unisoc/SPD, Qualcomm EDL 9008, ADB, Fastboot, and MTP workflows.
 
 ## Approved Scope (Pro Engine)

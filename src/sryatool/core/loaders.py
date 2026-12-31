@@ -1,6 +1,6 @@
 """The technician's own DA, preloader and auth files, chosen by the phone's chip.
 
-``compatibility.json`` says which files go with which chip. SryaTool ships it empty
+``compatibility.json`` says which files go with which chip. Syriatool ships it empty
 and never ships the files. No Qt here: mtk.exe uses this module too.
 """
 

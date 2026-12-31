@@ -179,11 +179,11 @@ def test_device_report_is_dated_and_named_after_the_model():
     info = DeviceInfo(mode=DeviceMode.ADB, brand="samsung", model="SM-A145P/DS")
     report = device_report(["الطراز: SM-A145P/DS"], now)
     assert "2026-12-28 19:45" in report and "الطراز: SM-A145P/DS" in report
-    assert report_file_name(info, now) == "SryaTool-SM-A145P-DS-20261228-1945.txt"
+    assert report_file_name(info, now) == "Syriatool-SM-A145P-DS-20261228-1945.txt"
     assert report_file_name(DeviceInfo(mode=DeviceMode.MTK_BROM, chipset="MT6769"),
-                            now) == "SryaTool-MT6769-20261228-1945.txt"
+                            now) == "Syriatool-MT6769-20261228-1945.txt"
     assert report_file_name(DeviceInfo(mode=DeviceMode.ADB, model="هاتف"),
-                            now) == "SryaTool-device-20261228-1945.txt"
+                            now) == "Syriatool-device-20261228-1945.txt"
 
 
 def test_backup_default_leaves_out_only_user_data():

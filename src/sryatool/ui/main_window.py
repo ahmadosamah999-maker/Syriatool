@@ -24,7 +24,7 @@ from sryatool.core.ota_updater import ota_summary_text, resolve_models_db_path
 from sryatool.core.types import DeviceMode
 from sryatool.detect.monitor import Connected
 from sryatool.ui.console import Console
-from sryatool.ui.icons import brand_icon, icon, logo
+from sryatool.ui.icons import app_icon, brand_icon, icon, logo
 from sryatool.ui.pages.backup import BackupPage
 from sryatool.ui.pages.connect import ConnectPage
 from sryatool.ui.pages.device_info import DeviceInfoPage
@@ -162,7 +162,8 @@ class MainWindow(QMainWindow):
 
         direction = (Qt.LayoutDirection.RightToLeft if is_rtl()
                      else Qt.LayoutDirection.LeftToRight)
-        self.setWindowTitle("SryaTool")
+        self.setWindowTitle("Syriatool")
+        self.setWindowIcon(app_icon())
         self.setLayoutDirection(direction)
         self.resize(1240, 740)
         self.setMinimumSize(960, 620)
@@ -262,7 +263,7 @@ class MainWindow(QMainWindow):
         self.choose_brand(BRANDS[0])
         self.choose_chip("mtk")
         self.goto("device_info")
-        self.console.say(f"SryaTool {sryatool.__version__} — {tr('ready')}")
+        self.console.say(f"Syriatool {sryatool.__version__} — {tr('ready')}")
 
     def _header(self) -> QFrame:
         header = QFrame()
@@ -270,7 +271,7 @@ class MainWindow(QMainWindow):
         header.setFixedHeight(44)
         picture = QLabel()
         picture.setPixmap(logo())
-        name = QLabel("SryaTool")
+        name = QLabel("Syriatool")
         name.setObjectName("AppName")
         ver = QLabel(f"v{sryatool.__version__}")
         ver.setObjectName("VersionPill")
@@ -298,7 +299,7 @@ class MainWindow(QMainWindow):
         return header
 
     def _take_screenshot(self) -> None:
-        out_dir = os.path.join(os.path.expanduser("~"), "SryaTool", "screenshots")
+        out_dir = os.path.join(os.path.expanduser("~"), "Syriatool", "screenshots")
         os.makedirs(out_dir, exist_ok=True)
         out_file = os.path.join(out_dir, f"sryatool_{datetime.now():%Y%m%d_%H%M%S}.png")
         self.grab().save(out_file)

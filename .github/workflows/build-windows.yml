@@ -110,7 +110,7 @@ jobs:
           }
 
       # The spec ends with a loader check that fails the build; do not soften it.
-      - name: Build the application folder (dist/SryaTool)
+      - name: Build the application folder (dist/Syriatool)
         run: pyinstaller --noconfirm packaging/sryatool.spec
 
       # Starts what was built, not the sources: a missing module only shows here.
@@ -118,26 +118,26 @@ jobs:
         shell: pwsh
         run: |
           # With the index set, mtk.exe also loads what chooses the DA by chip.
-          $env:SRYATOOL_LOADERS = "$PWD/dist/SryaTool/_internal/loaders/compatibility.json"
+          $env:SRYATOOL_LOADERS = "$PWD/dist/Syriatool/_internal/loaders/compatibility.json"
           if (-not (Test-Path $env:SRYATOOL_LOADERS)) { throw 'the loader index is not in the build' }
-          & dist/SryaTool/mtk.exe gpt --help
+          & dist/Syriatool/mtk.exe gpt --help
           if ($LASTEXITCODE -ne 0) { throw "mtk.exe failed with $LASTEXITCODE" }
           $out = "$env:RUNNER_TEMP/self-check"
-          $app = Start-Process dist/SryaTool/SryaTool.exe -ArgumentList '--self-check', $out -PassThru
-          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'SryaTool.exe did not finish' }
+          $app = Start-Process dist/Syriatool/Syriatool.exe -ArgumentList '--self-check', $out -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'Syriatool.exe did not finish' }
           Get-Content "$out/support.txt"
-          & dist/SryaTool/_internal/vendor/adb/fastboot.exe --version
+          & dist/Syriatool/_internal/vendor/adb/fastboot.exe --version
           if ($LASTEXITCODE -ne 0) { throw "fastboot.exe failed with $LASTEXITCODE" }
-          if (-not (Test-Path dist/SryaTool/_internal/config/maintenance_profiles.json)) {
+          if (-not (Test-Path dist/Syriatool/_internal/config/maintenance_profiles.json)) {
             throw 'maintenance_profiles.json was not packed'
           }
-          if (-not (Test-Path dist/SryaTool/_internal/config/models_db.json)) {
+          if (-not (Test-Path dist/Syriatool/_internal/config/models_db.json)) {
             throw 'models_db.json was not packed'
           }
-          if (-not (Test-Path dist/SryaTool/_internal/config/ota_manifest.json)) {
+          if (-not (Test-Path dist/Syriatool/_internal/config/ota_manifest.json)) {
             throw 'ota_manifest.json was not packed'
           }
-          if ($app.ExitCode -ne 0) { throw "SryaTool.exe failed with $($app.ExitCode)" }
+          if ($app.ExitCode -ne 0) { throw "Syriatool.exe failed with $($app.ExitCode)" }
 
       # The artifact host is unreachable from some environments, so also put the
       # screenshots in the log as base64 (a small zip) to read them from anywhere.
@@ -176,8 +176,8 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: SryaTool-Setup
-          path: dist/installer/SryaTool-Setup-*.exe
+          name: Syriatool-Setup
+          path: dist/installer/Syriatool-Setup-*.exe
           if-no-files-found: error
 
   # وسم v* فقط: ينشر Release ويرفق المثبّت. Only this job can write to the repo.
@@ -190,11 +190,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: SryaTool-Setup
+          name: Syriatool-Setup
           path: installer
 
       - name: Publish the GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
         with:
-          files: installer/SryaTool-Setup-*.exe
+          files: installer/Syriatool-Setup-*.exe
           fail_on_unmatched_files: true

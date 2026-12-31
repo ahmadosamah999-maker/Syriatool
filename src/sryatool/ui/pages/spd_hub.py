@@ -241,7 +241,7 @@ class SpdHubPage(QWidget):
         chip = preset["chip"] if preset else "custom"
         a1 = preset.get("fdl1_addr", "0x5000") if preset else "0x5000"
         a2 = preset.get("fdl2_addr", "0x9efffe00") if preset else "0x9efffe00"
-        base = self.loaders_dir or os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
+        base = self.loaders_dir or os.path.join(os.path.expanduser("~"), "Syriatool", "loaders")
         out_dir = os.path.join(base, "spd", chip_folder_slug(chip))
         try:
             extracted = extract_fdl_from_pac(pac_path, out_dir)

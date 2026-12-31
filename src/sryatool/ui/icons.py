@@ -88,6 +88,17 @@ def logo() -> QPixmap:
     return _pixmap(_LOGO, 36, 32)
 
 
+def app_icon() -> QIcon:
+    """The application / taskbar / window icon, from the bundled logo.png.
+
+    Returns an empty QIcon if the asset can't be loaded, so it never breaks startup."""
+    try:
+        from importlib.resources import files
+        return QIcon(str(files("sryatool.assets").joinpath("logo.png")))
+    except Exception:
+        return QIcon()
+
+
 def connect_picture() -> QPixmap:
     return _pixmap(_CONNECT, 44, 78)
 

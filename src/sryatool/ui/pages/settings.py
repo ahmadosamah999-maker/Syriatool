@@ -468,10 +468,10 @@ class SettingsPage(QWidget):
         self.ota_result.show()
         self.logbus.log(tr("ota_checking"))
         cfg_dir = self.user_config_dir or os.path.join(
-            os.path.expanduser("~"), "SryaTool", "config"
+            os.path.expanduser("~"), "Syriatool", "config"
         )
         ldr_dir = self.loaders_dir or os.path.join(
-            os.path.expanduser("~"), "SryaTool", "loaders"
+            os.path.expanduser("~"), "Syriatool", "loaders"
         )
         url = self.ota_url.text().strip()
         self._ota_worker = _OtaUpdateWorker(cfg_dir, ldr_dir, url)
