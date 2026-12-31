@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sryatool.core.brand_loaders import find_brand_spd_fdls, scan_brand_loaders
 from sryatool.core.drivers import DriverAuditReport
+from sryatool.core.loader_resolver import resolve_loader
 from sryatool.core.loaders import INDEX_NAME, load_index
 from sryatool.core.qcom_loaders import load_firehose_index
 from sryatool.engines.spd_backend import is_encrypted_fdl
@@ -52,6 +53,7 @@ class OperationalReadiness:
     recent_total: int = 0
     recent_verified_ok: int = 0
     recent_failed: int = 0
+    loader_resolution: str = ""  # per-chip resolve_loader status, "" if chip not read
     action_hints: list[str] = field(default_factory=list)
 
     @property
@@ -74,6 +76,25 @@ def _count_files(folder: str, suffixes: tuple[str, ...]) -> int:
     return total
 
 
+def _files_stage_from_resolution(res) -> StageStatus:
+    """Turn a per-chip LoaderResolution into the Files/Loaders stage (chip-specific)."""
+    state = {"ready": "ready", "ambiguous": "warn"}.get(res.status, "missing")
+    chip = res.chip or "?"
+    titles = {
+        "ready": (f"2. الملفات: لودر الشريحة {chip} جاهز", f"2. Files: Loader for {chip} Ready"),
+        "ambiguous": (f"2. الملفات: عدة لودرات للشريحة {chip}", f"2. Files: Multiple loaders for {chip}"),
+    }
+    title_ar, title_en = titles.get(
+        res.status,
+        (f"2. الملفات: ينقص لودر الشريحة {chip}", f"2. Files: Missing loader for {chip}"),
+    )
+    return StageStatus(
+        key="files", state=state,
+        title_ar=title_ar, title_en=title_en,
+        detail_ar=res.message_ar, detail_en=res.message_en,
+    )
+
+
 def evaluate_readiness(
     *,
     brand: str,
@@ -82,6 +103,11 @@ def evaluate_readiness(
     driver_report: DriverAuditReport | None = None,
     settings=None,
     engines=None,
+    chip_hwcode: int | None = None,
+    chip_chipset: str | None = None,
+    chip_model: str | None = None,
+    qcom_hwid: str | None = None,
+    qcom_pk_hash: str | None = None,
 ) -> OperationalReadiness:
     """Evaluate exact 3-step readiness: 1. Drivers -> 2. Files/Loaders -> 3. Verified Operations."""
     plat = (platform or "mtk").lower()
@@ -243,6 +269,23 @@ def evaluate_readiness(
             detail_en="ADB & Fastboot modes require no external binary loader.",
         )
 
+    # --- PER-CHIP REFINEMENT: the loader for THIS device's chip (Chimera-style) ---
+    loader_res_status = ""
+    if any((chip_hwcode is not None, chip_chipset, qcom_hwid, qcom_pk_hash)):
+        try:
+            resolution = resolve_loader(
+                loaders_dir, plat,
+                hwcode=chip_hwcode, chipset=chip_chipset, model=chip_model,
+                hw_id=qcom_hwid, pk_hash=qcom_pk_hash,
+            )
+        except Exception:
+            resolution = None
+        if resolution is not None and resolution.status in ("ready", "missing", "invalid", "ambiguous"):
+            loader_res_status = resolution.status
+            files_stage = _files_stage_from_resolution(resolution)
+            if resolution.status != "ready":
+                hints.append(resolution.message_ar)
+
     # --- PRIORITY 3: VERIFIED OPERATIONS ---
     eng = getattr(engines, plat, None) if engines is not None else None
     writing = bool(getattr(eng, "writing_enabled", False)) if eng is not None else False
@@ -308,6 +351,7 @@ def evaluate_readiness(
         recent_total=recent_total,
         recent_verified_ok=recent_ok,
         recent_failed=recent_fail,
+        loader_resolution=loader_res_status,
         action_hints=hints,
     )
 
