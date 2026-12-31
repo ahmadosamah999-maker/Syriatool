@@ -101,6 +101,17 @@
       "models": [
         "Unisoc T820 5G Series"
       ]
+    },
+    {
+      "chip": "T7250",
+      "fdl1_addr": "0x65000800",
+      "fdl2_addr": "0x9efffe00",
+      "models": [
+        "Itel City 100",
+        "Itel City 200",
+        "Itel A200",
+        "Unisoc T7250 (Tiger) Series"
+      ]
     }
   ]
 }
