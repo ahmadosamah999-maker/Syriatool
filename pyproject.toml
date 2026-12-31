@@ -11,7 +11,9 @@ dependencies = [
     "PySide6==6.12.1",
     # REPLACE with the hardware-validated commit. The backend depends on mtk's observed
     # behaviour: before building a release, pin the exact commit that passed validation.
-    # This one is a placeholder (upstream HEAD on 2026-12-28), never run or validated.
+    # Upstream HEAD (2026-12-28): the software contract (tests/test_mtk_contract.py) PASSES
+    # on Windows CI against this commit, but it is NOT yet validated on real hardware. See
+    # docs/mtk_pin_hardware_validation.md; confirm on a non-critical device before a release.
     "mtkclient @ git+https://github.com/bkerler/mtkclient@f591dcffa90684ea6e6973c373dd06a8a0a5c640",
     # Ships the native libusb-1.0 that pyusb and mtk.exe load.
     "libusb-package==1.0.30.1",
