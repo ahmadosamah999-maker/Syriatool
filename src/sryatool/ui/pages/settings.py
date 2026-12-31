@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from sryatool.core.drivers import install_inf_drivers
+from sryatool.core.drivers import describe_install
 from sryatool.core.loader_downloader import download_mtk_loaders
 from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.qcom_loaders import QcomLoaderError, import_firehose_folder
@@ -41,7 +41,7 @@ from sryatool.core.settings import Settings
 from sryatool.ui.confirm import confirm
 from sryatool.ui.present import import_summary
 from sryatool.ui.strings import is_rtl, tr
-from sryatool.ui.workers import start_in_thread
+from sryatool.ui.workers import DriverInstallWorker, start_in_thread
 
 _DRIVERS = (
     ("driver_usbdk", "https://github.com/daynix/UsbDk/releases"),
@@ -130,6 +130,8 @@ class SettingsPage(QWidget):
         self._settings = Settings()
         self._dl_worker = None
         self._dl_thread = None
+        self._drv_worker = None
+        self._drv_thread = None
         self._ota_worker = None
         self._ota_thread = None
         self.user_config_dir = ""  # set by the app
@@ -485,16 +487,25 @@ class SettingsPage(QWidget):
         self.change(enable_write=on)
 
     def _install_drivers(self) -> None:
-        result = install_inf_drivers(self.drivers_dir)
-        parts = []
-        if result.installed:
-            parts.append(tr("drivers_installed") + ": " + ", ".join(result.installed))
-        if result.failed:
-            parts.append(tr("drivers_failed") + ": " + "; ".join(result.failed))
-        text = "\n".join(parts) or tr("drivers_failed")
-        self.drivers_result.setText(text)
+        if self._drv_thread is not None:
+            return
+        self.install_drivers_button.setEnabled(False)
+        self.drivers_result.setText(tr("drivers_installing"))
         self.drivers_result.show()
+        self._drv_worker = DriverInstallWorker(self.drivers_dir)
+        self._drv_worker.finished.connect(self._on_drivers_installed)
+        self._drv_thread = start_in_thread(self._drv_worker, self, self._on_drivers_idle)
+
+    @Slot(object)
+    def _on_drivers_installed(self, result) -> None:
+        text = "\n".join(line for line, _level in describe_install(result))
+        self.drivers_result.setText(text)
         self.logbus.log(text)
+
+    @Slot()
+    def _on_drivers_idle(self) -> None:
+        self._drv_worker = self._drv_thread = None
+        self.install_drivers_button.setEnabled(True)
 
     def trigger_ota_update(self) -> None:
         """Start cloud OTA update in a background thread (safe to call from ModelsPage too)."""

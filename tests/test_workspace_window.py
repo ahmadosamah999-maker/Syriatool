@@ -144,3 +144,35 @@ def test_operation_busy_blocks_a_second_start(qapp):
     assert seen == []
     w.set_operation_busy(False)
     assert w.operation_busy() is False
+
+
+def test_driver_install_worker_reports_and_always_finishes(qapp, monkeypatch):
+    from sryatool.core.drivers import DriverInstallResult
+    from sryatool.ui import workers
+
+    lines, results = [], []
+
+    def run_with(fake):
+        monkeypatch.setattr(workers, "install_all_drivers", fake)
+        worker = workers.DriverInstallWorker("folder")
+        worker.report.connect(lambda text, level: lines.append((text, level)))
+        worker.finished.connect(results.append)
+        worker.run()
+
+    run_with(lambda _folder: DriverInstallResult(True, installed=["UsbDk.msi"]))
+    assert results[-1].ok and lines[0][1] == "OK" and "UsbDk.msi" in lines[0][0]
+
+    def broken(_folder):
+        raise RuntimeError("boom")
+
+    run_with(broken)
+    assert not results[-1].ok and results[-1].failed == ["boom"]
+    assert lines[-1][1] == "WARN"
+
+
+def test_connect_screen_button_asks_for_the_driver_install(qapp):
+    w = WorkspaceWindow()
+    asked = []
+    w.install_drivers.connect(lambda: asked.append(True))
+    w._install_drivers_button.click()
+    assert asked == [True]

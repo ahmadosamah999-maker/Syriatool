@@ -45,7 +45,12 @@ this program.
    Source: https://github.com/ilyakurdyukov/spreadtrum_flash
    Used as an external subprocess when installed or placed in vendor\spd.
 
-6. Other components
+6. UsbDk 1.0.22 - Apache License, Version 2.0 (licenses\Apache-2.0.txt)
+   Source: https://github.com/daynix/UsbDk (tag v1.00-22)
+   The publisher's unmodified installer, in the "_internal\drivers" folder. It is
+   installed only when you ask for the drivers.
+
+7. Other components
    Python (Python Software Foundation License), pyusb, PyYAML, PyCryptodome,
    colorama, pyserial, mfusepy, and the PyInstaller bootloader (GPL with a
    bootloader exception). Each is under the licence published with its source.

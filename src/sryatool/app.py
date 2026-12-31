@@ -597,8 +597,21 @@ def main() -> int:
             for port in ports:
                 workspace.console.say(f"COM: {port.device} — {port.description}", "OK")
 
+        def _install_ws_drivers() -> None:
+            """Install the bundled USB drivers (UsbDk for MTK BROM, any .inf) and
+            report to the workspace console."""
+            from sryatool.ui.workers import DriverInstallWorker
+            if workspace.operation_busy():
+                workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
+                return
+            workspace.console.say("تثبيت تعريفات USB… وافق على نافذة ويندوز إن ظهرت.")
+            worker = DriverInstallWorker(DRIVERS_DIR)
+            worker.report.connect(workspace.console.say)
+            _ws_run_worker(worker)
+
         workspace.adb_scan.connect(_ws_adb_scan)
         workspace.com_scan.connect(_ws_com_scan)
+        workspace.install_drivers.connect(_install_ws_drivers)
         workspace.run_operation.connect(_run_ws)
         window.hide()
         workspace.show()
