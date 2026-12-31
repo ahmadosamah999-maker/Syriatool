@@ -194,7 +194,9 @@ UNVERIFIED_ERASES = {"fastboot_erase_frp", "fastboot_erase_config"}
 
 # What each wired Workspace button does. Unwired ones only show a message.
 WORKSPACE = {
-    "read_info": {p: "info" for p in ("mtk", "spd", "qcom", "adb", "fastboot", "samsung")},
+    "read_info": {p: "info" for p in ("mtk", "spd", "qcom", "adb", "fastboot", "samsung", "mtp")},
+    "open_youtube": {"mtp": "browser", "adb": "browser"},
+    "open_chrome": {"mtp": "browser", "adb": "browser"},
     "flash_firmware": {"mtk": "mtk_flash", "spd": "spd_hub", "qcom": "qcom_flash"},
     "flash_four_files": {"samsung": "samsung_flash"},
     "write_partition": {"mtk": "mtk_flash", "spd": "spd_hub", "qcom": "qcom_flash"},
