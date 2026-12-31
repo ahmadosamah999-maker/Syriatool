@@ -268,9 +268,11 @@ class SettingsPage(QWidget):
         self.theme.addItem("أزرق (Blue)", "blue")
         self.theme.addItem("أسود (Black)", "black")
         self.theme.addItem("فاتح (Light)", "light")
-        theme_box = QGroupBox("السمة / Theme")
+        theme_box = QGroupBox("المظهر / Appearance")
         theme_layout = QVBoxLayout(theme_box)
         theme_layout.addWidget(self.theme)
+        self.english_commands = QCheckBox("أوامر الأزرار بالإنجليزية / English command labels")
+        theme_layout.addWidget(self.english_commands)
 
         drivers = QGroupBox(tr("drivers"))
         drivers_layout = QVBoxLayout(drivers)
@@ -335,11 +337,23 @@ class SettingsPage(QWidget):
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
         self.theme.currentIndexChanged.connect(self._on_theme_changed)
+        self.english_commands.toggled.connect(self._on_english_commands_toggled)
 
     def _on_theme_changed(self, _index: int) -> None:
         name = self.theme.currentData()
         self.change(theme=name)
         self._apply_theme(name)
+
+    def _on_english_commands_toggled(self, on: bool) -> None:
+        self.change(english_commands=on)
+        from sryatool.ui.strings import cmd, set_english_commands
+        set_english_commands(on)
+        app = QApplication.instance()
+        if app is not None:  # relabel every command button already on screen
+            for widget in app.allWidgets():
+                key = widget.property("cmdKey")
+                if key and hasattr(widget, "setText"):
+                    widget.setText(cmd(key))
 
     def _apply_theme(self, name: str) -> None:
         """Re-skin the whole app immediately, so the choice is visible at once."""
@@ -618,6 +632,9 @@ class SettingsPage(QWidget):
         self.theme.blockSignals(True)
         self.theme.setCurrentIndex(self.theme.findData(settings.theme))
         self.theme.blockSignals(False)
+        self.english_commands.blockSignals(True)
+        self.english_commands.setChecked(settings.english_commands)
+        self.english_commands.blockSignals(False)
 
     def change(self, **values) -> None:
         self._settings = replace(self._settings, **values)

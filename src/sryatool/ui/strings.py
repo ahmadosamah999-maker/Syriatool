@@ -578,3 +578,23 @@ def tr(key: str, lang: str | None = None) -> str:
     arabic, english = _STRINGS[key]
     lang = lang or _language
     return arabic if lang == "ar" and arabic else english
+
+
+_english_commands = False
+
+
+def set_english_commands(enabled: bool) -> None:
+    """Call before building the window; command tiles can also refresh live."""
+    global _english_commands
+    _english_commands = bool(enabled)
+
+
+def english_commands() -> bool:
+    return _english_commands
+
+
+def cmd(key: str) -> str:
+    """Label for an operation/command button: English when that mode is on,
+    otherwise the current UI language. Keeps the Chimera look (English command
+    names) over an Arabic interface without a second string table."""
+    return tr(key, "en") if _english_commands else tr(key)

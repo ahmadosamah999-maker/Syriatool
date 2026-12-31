@@ -31,15 +31,22 @@ def info(mode, **extra):
     return DeviceInfo(mode=mode, extra=extra)
 
 
-@pytest.mark.parametrize("mode", [ADB, BROM, PRELOADER])
+@pytest.mark.parametrize("mode", [ADB, BROM, PRELOADER,
+                                  DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL])
 def test_a_supported_phone_is_read_as_soon_as_it_appears(auto, mode):
     assert auto.should_read(mode, changed=True)
 
 
 @pytest.mark.parametrize("mode", [None, DeviceMode.UNKNOWN, DeviceMode.FASTBOOT,
-                                  DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL])
+                                  DeviceMode.SAMSUNG_DOWNLOAD])
 def test_anything_else_is_left_alone(auto, mode):
     assert not auto.should_read(mode, changed=True)
+
+
+@pytest.mark.parametrize("mode", [DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL])
+def test_spd_and_qualcomm_are_read_once_on_appear_not_while_they_stay(auto, mode):
+    assert auto.should_read(mode, changed=True)       # the phone just appeared
+    assert not auto.should_read(mode, changed=False)  # still there: no repeat read
 
 
 def test_nothing_happens_while_it_is_off(auto):

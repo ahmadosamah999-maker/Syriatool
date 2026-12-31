@@ -256,6 +256,8 @@ class AutoConnect:
         if mode is DeviceMode.ADB:
             return changed or (self._retry_at is not None
                                and self._clock() >= self._retry_at)
+        if mode in (DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL):
+            return changed  # one read-only identity read when the phone first appears
         return False
 
     def finished(self, info: DeviceInfo) -> None:
@@ -308,6 +310,10 @@ def engine_for(mode: DeviceMode | None, engines):
     """
     if mode in MTK_MODES:
         return engines.mtk
+    if mode is DeviceMode.SPD_DOWNLOAD:
+        return getattr(engines, "spd", None)
+    if mode is DeviceMode.QUALCOMM_EDL:
+        return getattr(engines, "qcom", None)
     if mode in (None, DeviceMode.UNKNOWN, DeviceMode.ADB):
         return engines.adb
     return None

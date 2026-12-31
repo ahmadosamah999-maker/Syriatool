@@ -65,15 +65,20 @@ def test_presence_prefers_a_known_mode_and_forgets_removed_devices():
 
 
 def test_engine_matches_the_mode():
-    engines = SimpleNamespace(adb="adb", mtk="mtk")
+    engines = SimpleNamespace(adb="adb", mtk="mtk", spd="spd", qcom="qcom")
     assert engine_for(DeviceMode.MTK_BROM, engines) == "mtk"
     assert engine_for(DeviceMode.MTK_PRELOADER, engines) == "mtk"
+    assert engine_for(DeviceMode.SPD_DOWNLOAD, engines) == "spd"
+    assert engine_for(DeviceMode.QUALCOMM_EDL, engines) == "qcom"
     # ADB phones have no listed ids, so unknown and "nothing seen" probe adb.
     for mode in (DeviceMode.ADB, DeviceMode.UNKNOWN, None):
         assert engine_for(mode, engines) == "adb"
-    for mode in (DeviceMode.QUALCOMM_EDL, DeviceMode.SPD_DOWNLOAD,
-                 DeviceMode.SAMSUNG_DOWNLOAD, DeviceMode.FASTBOOT):
+    for mode in (DeviceMode.SAMSUNG_DOWNLOAD, DeviceMode.FASTBOOT):
         assert engine_for(mode, engines) is None
+    # An engine that was not built (None at startup) is reported as absent.
+    bare = SimpleNamespace(adb="adb", mtk="mtk")
+    assert engine_for(DeviceMode.SPD_DOWNLOAD, bare) is None
+    assert engine_for(DeviceMode.QUALCOMM_EDL, bare) is None
 
 
 @pytest.mark.parametrize("status", [

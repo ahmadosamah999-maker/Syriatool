@@ -67,7 +67,7 @@ from sryatool.ui.present import (
     task_result_text,
 )
 from sryatool.ui.save import save_text_as
-from sryatool.ui.strings import is_rtl, tr
+from sryatool.ui.strings import cmd, is_rtl, tr
 from sryatool.ui.workers import InfoWorker, TaskWorker, start_in_thread
 
 
@@ -985,7 +985,8 @@ def _tool(
     key: str, picture: str, action, danger: bool = False, selectable: bool = False,
 ) -> QAbstractButton:
     if selectable:
-        radio = QRadioButton(tr(key))
+        radio = QRadioButton(cmd(key))
+        radio.setProperty("cmdKey", key)  # lets the theme/commands switch relabel live
         radio.setMinimumHeight(32)
         radio.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         radio.setObjectName("Danger" if danger else "Primary")
@@ -993,7 +994,8 @@ def _tool(
         if danger:
             radio.setProperty("opDanger", "true")
         return radio
-    button = QPushButton(icon(picture), tr(key))
+    button = QPushButton(icon(picture), cmd(key))
+    button.setProperty("cmdKey", key)  # lets the commands switch relabel live
     button.setIconSize(QSize(16, 16))
     button.setMinimumHeight(34)
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
