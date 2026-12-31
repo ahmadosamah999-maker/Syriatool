@@ -105,6 +105,19 @@ def test_security_inspector_flags_samsung_bit_lock_and_mtk_fuses() -> None:
     assert rep_mtk.mtk_flags["SLA"] is True
 
 
+def test_security_inspector_flags_qualcomm_vip_auth() -> None:
+    # A VIP/auth Qualcomm model must be flagged caution and must say plainly that a
+    # signed/authorized Firehose may be a vendor lock, not a tool fault.
+    catalog = load_models_db()
+    model = catalog.get("xiaomi_note_11")  # SM6225, auth_mode=firehose_vip_auth
+    assert model is not None and model.security.auth_mode == "firehose_vip_auth"
+    rep = inspect_security(model=model)
+    assert rep.level == "caution"
+    assert any("VIP" in line or "Auth" in line for line in rep.details("en"))
+    assert any("vendor lock" in line for line in rep.recommendations("en"))
+    assert any("الشركة" in line for line in rep.recommendations("ar"))
+
+
 def test_models_page_ui_custom_operations_and_spd_auto_config(tmp_path: Path) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
