@@ -569,6 +569,34 @@ def main() -> int:
             else:
                 _start_profile()
 
+        def _ws_adb_scan() -> None:
+            """Force an ADB read. Running adb is what makes the phone show its
+            'Allow USB debugging (RSA)' prompt, so this is how the technician
+            triggers authorization; the result (incl. an unauthorized state) is
+            reported by set_device_info."""
+            from sryatool.ui.workers import InfoWorker
+            if workspace.operation_busy():
+                workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
+                return
+            workspace.console.say(
+                "فحص ADB… إن ظهرت «السماح بتصحيح USB / RSA» على الهاتف فاقبلها.", "OK")
+            worker = InfoWorker(engines.adb, DeviceMode.ADB)
+            _ws_run_worker(worker, on_finish=workspace.set_device_info)
+
+        def _ws_com_scan() -> None:
+            try:
+                from serial.tools import list_ports
+                ports = list(list_ports.comports())
+            except Exception as exc:
+                workspace.console.say(f"تعذّر فحص المنافذ: {exc}", "WARN")
+                return
+            if not ports:
+                workspace.console.say(
+                    "لا توجد منافذ COM. وصّل الهاتف وثبّت تعريف VCOM/Preloader.", "WARN")
+                return
+            for port in ports:
+                workspace.console.say(f"COM: {port.device} — {port.description}", "OK")
+
         def _install_ws_drivers() -> None:
             """Install the bundled USB drivers (UsbDk for MTK BROM, any .inf) and
             report to the workspace console."""
@@ -581,6 +609,8 @@ def main() -> int:
             worker.report.connect(workspace.console.say)
             _ws_run_worker(worker)
 
+        workspace.adb_scan.connect(_ws_adb_scan)
+        workspace.com_scan.connect(_ws_com_scan)
         workspace.install_drivers.connect(_install_ws_drivers)
         workspace.run_operation.connect(_run_ws)
         window.hide()
