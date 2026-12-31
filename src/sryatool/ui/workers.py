@@ -205,6 +205,26 @@ class SamsungFlashWorker(QObject):
         self.finished.emit(result)
 
 
+class RebootWorker(QObject):
+    """``engine.reboot_normal``; mtk can wait minutes for the phone."""
+
+    line = Signal(str)
+    finished = Signal(object)  # an error text, or None
+
+    def __init__(self, engine):
+        super().__init__()
+        self._engine = engine
+
+    @Slot()
+    def run(self) -> None:
+        error = None
+        try:
+            self._engine.reboot_normal(self.line.emit)
+        except Exception as exc:
+            error = str(exc) or type(exc).__name__
+        self.finished.emit(error)
+
+
 class InfoWorker(QObject):
     """Call ``engine.read_info()``; adb can take many seconds to answer."""
 

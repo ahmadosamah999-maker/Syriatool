@@ -53,3 +53,8 @@ def test_usb_database_provides_extended_modes_labels_and_vendors():
     assert "BROM" in (device_label(0x0E8D, 0x0003) or "")
     assert vendor_name(0x04E8) == "Samsung"
     assert vendor_name(0x1782) == "Unisoc / SPD"
+
+
+@pytest.mark.parametrize("pid", [0xF200, 0xD1E9, 0xD1E2, 0xD1EC, 0xD1DD])
+def test_sony_brom_ids(pid):
+    assert identify_mode(0x0FCE, pid) is DeviceMode.MTK_BROM

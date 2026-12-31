@@ -15,6 +15,11 @@ _BUILTIN_USB_MODES: dict[tuple[int, int], DeviceMode] = {
     (0x0E8D, 0x0003): DeviceMode.MTK_BROM,
     (0x0E8D, 0x2000): DeviceMode.MTK_PRELOADER,
     (0x0E8D, 0x2001): DeviceMode.MTK_PRELOADER,
+    (0x0FCE, 0xF200): DeviceMode.MTK_BROM,  # Sony, from mtkclient's list
+    (0x0FCE, 0xD1E9): DeviceMode.MTK_BROM,
+    (0x0FCE, 0xD1E2): DeviceMode.MTK_BROM,
+    (0x0FCE, 0xD1EC): DeviceMode.MTK_BROM,
+    (0x0FCE, 0xD1DD): DeviceMode.MTK_BROM,
     (0x1782, 0x4D00): DeviceMode.SPD_DOWNLOAD,
     (0x05C6, 0x9008): DeviceMode.QUALCOMM_EDL,
     (0x04E8, 0x685D): DeviceMode.SAMSUNG_DOWNLOAD,

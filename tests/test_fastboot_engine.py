@@ -109,3 +109,41 @@ def test_a_missing_program_is_a_failure_not_a_crash():
         raise FileNotFoundError("fastboot.exe")
     result, _log, _progress = run(missing, "reboot")
     assert not result.ok and "fastboot.exe" in result.error
+
+
+def _reader(answers):
+    import subprocess
+
+    from sryatool.engines.fastboot_engine import FastbootEngine
+
+    def run(cmd, **kwargs):
+        code, out, err = answers[tuple(cmd[1:])]
+        return subprocess.CompletedProcess(cmd, code, out, err)
+
+    return FastbootEngine("fastboot", run=run)
+
+
+def test_read_info_parses_getvar_all():
+    info = _reader({
+        ("devices",): (0, "ABC123\tfastboot\n", ""),
+        ("-s", "ABC123", "getvar", "all"): (0, "", (
+            "(bootloader) max-download-size: 0x8000000\n(bootloader) \tproduct: k65v1_64\n"
+            "(bootloader) unlocked:no\nall: Done!!\nFinished. Total time: 0.01s\n")),
+    }).read_info()
+    assert info.model == "k65v1_64" and "status" not in info.extra
+    assert info.extra == {"serial_no": "ABC123", "bootloader_state": "locked"}
+
+
+def test_read_info_asks_one_by_one_when_all_is_refused():
+    info = _reader({
+        ("devices",): (0, "ABC123\tfastboot\n", ""),
+        ("-s", "ABC123", "getvar", "all"): (1, "", "FAILED (remote: unknown)\n"),
+        ("-s", "ABC123", "getvar", "product"): (0, "", "product: a14\nFinished.\n"),
+        ("-s", "ABC123", "getvar", "unlocked"): (0, "", "unlocked: yes\nFinished.\n"),
+    }).read_info()
+    assert info.model == "a14" and info.extra["bootloader_state"] == "unlocked"
+
+
+def test_read_info_without_a_phone():
+    info = _reader({("devices",): (0, "", "")}).read_info()
+    assert info.extra == {"status": "fastboot_none"}

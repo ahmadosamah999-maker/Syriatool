@@ -6,9 +6,8 @@ centre column of category tabs with the operations as a vertical list of
 buttons, a right action panel (with an ownership-confirmation gate for
 security operations), and a large log console across the bottom.
 
-This window is ADDITIVE. It does not replace ``MainWindow``; ``app.main`` opens
-it only when ``SRYATOOL_UI=workspace`` is set, so the shipping UI and every
-existing test are untouched. Operation dispatch is exposed through the
+``MainWindow`` stays behind it for the settings; ``app.main`` shows
+it unless ``SRYATOOL_UI=classic`` is set. Operation dispatch is exposed through the
 ``run_operation(key)`` signal and the optional ``run`` callback: wire those to
 the existing engines/workers to execute real operations. The operation
 catalogue, platform filtering, model gating and confirmation come from
@@ -17,7 +16,9 @@ catalogue, platform filtering, model gating and confirmation come from
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, Signal
+import time
+
+from PySide6.QtCore import QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -35,7 +36,19 @@ from PySide6.QtWidgets import (
 from sryatool.core.types import DeviceMode
 from sryatool.core.licensing import device_fingerprint, device_fingerprint_for
 from sryatool.ui.console import Console
+from sryatool.ui.present import (
+    MTK_MODES,
+    AutoConnect,
+    DevicePresence,
+    format_soc_display,
+    info_lines,
+)
 from sryatool.ui import workspace_catalog as cat
+
+AUTO_CHECK_MS = 1000
+# Read as soon as they appear. SPD, Qualcomm and Samsung are left to the button: their
+# download session starts once per connection, and a read here would use it up.
+_AUTO_MODES = (*MTK_MODES, DeviceMode.ADB, DeviceMode.FASTBOOT)
 
 # DeviceMode -> catalogue platform code.
 _MODE_TO_PLATFORM = {
@@ -86,6 +99,13 @@ class WorkspaceWindow(QMainWindow):
     adb_scan = Signal()
     com_scan = Signal()
     install_drivers = Signal()  # install bundled USB drivers (UsbDk etc.)
+    read_requested = Signal(object)  # DeviceMode: read this phone now
+    wait_mtk = Signal()  # start mtk before the phone is plugged in
+    stop_requested = Signal()
+    settings_requested = Signal()
+    auto_read_changed = Signal(bool)
+    busy_changed = Signal(bool)
+    closed = Signal()
 
     def __init__(self, engines=None, logbus=None, run=None, runner=None, parent=None):
         super().__init__(parent)
@@ -103,6 +123,15 @@ class WorkspaceWindow(QMainWindow):
         self._category = cat.INFO
         self._op_key: str | None = None
         self._op_busy = False           # an operation (or its authorize) is running
+        self._stoppable = False         # ...and nothing is at risk if it stops
+        self._closing = False
+        self.presence = DevicePresence()
+        self._auto = AutoConnect()
+        self._auto.enabled = True
+        self._follow_later = False      # the phone changed during an operation
+        self._same_phone_until = 0.0    # after an mtk read it returns with the DA's ids
+        self._last_problem = None
+        self._auto_reading = False      # the read in progress was not asked for
 
         self.setWindowTitle("Syriatool")
         self.resize(1320, 860)
@@ -119,10 +148,22 @@ class WorkspaceWindow(QMainWindow):
         self._pages.addWidget(self._build_connect())  # index 0
         self._pages.addWidget(self._build_work())      # index 1
         column.addWidget(self._pages, 1)
+        # Below both screens: the scans, the driver install and the waiting all start
+        # on the connect screen, so their results must be readable there.
+        console_wrap = QFrame()
+        console_wrap.setObjectName("WsConsoleWrap")
+        console_wrap.setFixedHeight(214)
+        cwl = QVBoxLayout(console_wrap)
+        cwl.setContentsMargins(0, 0, 0, 0)
+        cwl.addWidget(self.console)
+        column.addWidget(console_wrap)
         self.setCentralWidget(central)
 
         self._apply_theme()
         self._show_connect()
+        self._timer = QTimer(self)  # an unauthorized phone sends no event when allowed
+        self._timer.timeout.connect(lambda: self._consider(changed=False))
+        self._timer.start(AUTO_CHECK_MS)
 
     # --- header -----------------------------------------------------------
     def _build_header(self) -> QFrame:
@@ -139,8 +180,13 @@ class WorkspaceWindow(QMainWindow):
         self._com_button = QPushButton("COM Scan")
         self._com_button.setObjectName("WsGhost")
         self._com_button.clicked.connect(self.com_scan.emit)
-        settings = QPushButton("Settings")
-        settings.setObjectName("WsGhost")
+        self._settings_button = QPushButton("Settings")
+        self._settings_button.setObjectName("WsGhost")
+        self._settings_button.clicked.connect(self.settings_requested.emit)
+        self._stop_button = QPushButton("Stop")
+        self._stop_button.setObjectName("WsGhost")
+        self._stop_button.clicked.connect(self.stop_requested.emit)
+        self._stop_button.hide()
 
         self._theme_buttons: dict[str, QPushButton] = {}
         theme_group = QButtonGroup(self)
@@ -173,10 +219,11 @@ class WorkspaceWindow(QMainWindow):
         row.addWidget(logo)
         row.addWidget(licence)
         row.addStretch(1)
+        row.addWidget(self._stop_button)
         row.addWidget(self._adb_button)
         row.addWidget(self._com_button)
         row.addLayout(theme_row)
-        row.addWidget(settings)
+        row.addWidget(self._settings_button)
         return header
 
     # --- connect screen ---------------------------------------------------
@@ -201,11 +248,24 @@ class WorkspaceWindow(QMainWindow):
         hint.setWordWrap(True)
         self._install_drivers_button = QPushButton("Install USB drivers / تثبيت تعريفات USB")
         self._install_drivers_button.clicked.connect(self.install_drivers.emit)
+        self._found_label = QLabel()
+        self._found_label.setObjectName("WsGood")
+        self._found_label.setWordWrap(True)
+        self._wait_button = QPushButton("Wait for MediaTek (powered off)")
+        self._wait_button.setObjectName("WsAccent")
+        self._wait_button.clicked.connect(self.wait_mtk.emit)
+        self._auto_box = QCheckBox("Read the phone automatically when it connects")
+        self._auto_box.setObjectName("WsConfirm")
+        self._auto_box.setChecked(True)
+        self._auto_box.toggled.connect(self._toggle_auto)
         box.addWidget(title)
         box.addWidget(intro)
         box.addSpacing(8)
+        box.addWidget(self._found_label)
         box.addWidget(hint)
         box.addSpacing(6)
+        box.addWidget(self._auto_box)
+        box.addWidget(self._wait_button)
         box.addWidget(self._install_drivers_button)
         row = QHBoxLayout()
         row.addStretch(1)
@@ -231,13 +291,6 @@ class WorkspaceWindow(QMainWindow):
         top_row.addWidget(self._build_action_panel())
         column.addWidget(top, 1)
 
-        console_wrap = QFrame()
-        console_wrap.setObjectName("WsConsoleWrap")
-        console_wrap.setFixedHeight(214)
-        cwl = QVBoxLayout(console_wrap)
-        cwl.setContentsMargins(0, 0, 0, 0)
-        cwl.addWidget(self.console)
-        column.addWidget(console_wrap)
         return page
 
     def _build_device_panel(self) -> QFrame:
@@ -253,6 +306,7 @@ class WorkspaceWindow(QMainWindow):
         self._chip_cap.setObjectName("WsMuted")
         self._chip_value = QLabel("—")
         self._chip_value.setObjectName("WsChip")
+        self._chip_value.setWordWrap(True)
         self._rows_box = QVBoxLayout()
         self._rows_box.setSpacing(0)
         self._model_button = QPushButton("Confirm model")
@@ -266,7 +320,7 @@ class WorkspaceWindow(QMainWindow):
         box.addStretch(1)
         disconnect = QPushButton("Disconnect")
         disconnect.setObjectName("WsGhost")
-        disconnect.clicked.connect(self._show_connect)
+        disconnect.clicked.connect(lambda: self._show_connect())
         box.addWidget(disconnect)
         return panel
 
@@ -323,36 +377,114 @@ class WorkspaceWindow(QMainWindow):
 
     # --- state transitions ------------------------------------------------
     def _show_connect(self) -> None:
+        """No phone is being worked on: nothing read from one may stay behind."""
         self._platform = None
+        self._mode = None
+        self._info = None
+        self._device_fp = ""
+        self._model_known = False
+        self._last_problem = None
+        self._auto.should_read(None, changed=True)  # forget pending retries
         self.console.withdraw()
+        mode, vid, pid = self.presence.target or (None, 0, 0)
+        self._found_label.setText(
+            "" if mode is not DeviceMode.UNKNOWN else
+            f"USB {vid:04X}:{pid:04X} connected, but not in a service mode. "
+            "Turn on USB debugging, or enter the download mode.")
+        self._found_label.setVisible(mode is DeviceMode.UNKNOWN)
         self._pages.setCurrentIndex(0)
 
     def _show_work(self) -> None:
         self._pages.setCurrentIndex(1)
 
     def handle_event(self, event) -> None:
-        """Called from the USB poll loop with a Connected event."""
-        mode = getattr(event, "mode", None)
+        self.handle_events([event])
+
+    def handle_events(self, events) -> None:
+        """Take one poll's events together: a phone that changes its ids leaves and
+        returns in the same batch, and must not look unplugged in between."""
+        if any([self.presence.update(event) for event in events]):
+            self._follow()
+
+    @Slot()
+    def _follow(self) -> None:
+        """Show the phone that is connected now, if it is not the one shown."""
+        if self._op_busy:
+            self._follow_later = True
+            return
+        self._follow_later = False
+        mode, vid, pid = self.presence.target or (None, 0, 0)
         platform = _MODE_TO_PLATFORM.get(mode)
         if platform is None:
+            if self._platform is not None:
+                self.console.say("Phone disconnected", "WARN")
             self._show_connect()
             return
+        if (platform == cat.MTK and self._platform == cat.MTK and self._info is not None
+                and time.monotonic() < self._same_phone_until):
+            self._mode = mode
+            self._rebuild_rows(vid, pid)
+            return
+        self._enter(platform, mode, vid, pid)
+        self._consider(changed=True)
+
+    def _enter(self, platform: str, mode, vid: int = 0, pid: int = 0) -> None:
+        """Start afresh on a phone; nothing carries over from the one before."""
         self._platform = platform
         self._mode = mode
-        vid = getattr(event, "vid", 0) or 0
-        pid = getattr(event, "pid", 0) or 0
+        self._info = None
+        self._last_problem = None
         # Coarse binding from the connection; strengthened to IMEI/model after a read.
         self._device_fp = device_fingerprint(
             platform, f"{vid:04x}:{pid:04x}:{getattr(mode, 'name', '')}")
         self._model_known = platform in _MODE_KNOWS_MODEL
         self._chip_value.setText(self._chip_for(mode))
-        self._rebuild_rows(mode, event)
+        self._rebuild_rows(vid, pid)
         self._model_button.setVisible(not self._model_known)
         self._category = cat.categories_for(platform)[0]
         self._rebuild_tabs()
         self._rebuild_ops()
         self._show_work()
-        self.console.say(f"Device ready on {platform.upper()}", "OK")
+        self.console.say(f"Device ready on {platform.upper()} ({mode.name})", "OK")
+
+    def _consider(self, changed: bool) -> None:
+        """Ask for a read when this phone should be read without being told to."""
+        if self._op_busy or self._platform is None:
+            return
+        if self._mode not in _AUTO_MODES:
+            if changed and self._auto.enabled:
+                self.console.say("Press Read Info to read this phone.")
+            return
+        wanted = self._auto.should_read(self._mode, changed)
+        if self._mode is DeviceMode.FASTBOOT:
+            wanted = changed and self._auto.enabled
+        if wanted:
+            self._auto_reading = True
+            self.read_requested.emit(self._mode)
+        elif changed and self._auto.enabled and self._mode in MTK_MODES:
+            self.console.say("Not read automatically: it may be restarting. "
+                             "Press Read Info to read it.")
+
+    def expect_restart(self) -> None:
+        self._auto.expect_restart()
+
+    def set_auto_read(self, enabled: bool) -> None:
+        """From the saved settings."""
+        self._auto_box.setChecked(enabled)
+
+    def _toggle_auto(self, enabled: bool) -> None:
+        self._auto.enabled = enabled
+        self.auto_read_changed.emit(enabled)
+
+    @Slot(object)
+    def show_driver_lines(self, lines) -> None:
+        """(working, text) for each driver Windows reports for a new device."""
+        for working, text in lines:
+            self.console.say(text, "OK" if working else "WARN")
+
+    @Slot(int)
+    def show_progress(self, percent: int) -> None:
+        self.console.say(f"… {percent}%")
 
     def current_device(self) -> str:
         """The current phone's license binding (device fingerprint)."""
@@ -375,38 +507,67 @@ class WorkspaceWindow(QMainWindow):
         return self._confirm_box.isChecked()
 
     def set_device_info(self, info) -> None:
-        """Apply a read result: surface the ADB authorization state clearly, and
-        on a good read bind the license to this exact phone and show its real
-        model (which also unlocks model-gated operations)."""
-        status = (getattr(info, "extra", None) or {}).get("status")
-        if status == "unauthorized":
-            self.console.say(
-                "الهاتف غير مُصرَّح — اقبل «السماح بتصحيح USB / RSA» على شاشة الهاتف "
-                "ثم أعد المحاولة. فعّل «السماح دائماً من هذا الحاسوب».", "WARN")
+        """Apply a read result: say plainly why a read failed, and on a good one show
+        this exact phone and bind the license to it."""
+        mode = getattr(info, "mode", None)
+        extra = getattr(info, "extra", None) or {}
+        status = extra.get("status")
+        if mode is not None:
+            self._auto.finished(info)
+        automatic, self._auto_reading = self._auto_reading, False
+        if status:
+            self._show_problem(info, mode, status, automatic)
             return
-        if status in ("offline", "timeout"):
-            self.console.say(
-                "الهاتف غير جاهز (offline). افصله وأعد توصيله وتأكّد من تفعيل تصحيح USB.", "WARN")
-            return
-        if status == "none":
-            self.console.say(
-                "لا يوجد هاتف ADB مُصرَّح. فعّل «تصحيح USB» على الهاتف واقبل RSA.", "WARN")
-            return
-        if status in ("error", "several"):
-            self.console.say("تعذّرت قراءة الهاتف عبر ADB.", "WARN")
-            return
+        self._last_problem = None
+        platform = _MODE_TO_PLATFORM.get(mode)
+        if platform is not None and platform != self._platform:
+            # Read without being seen on USB (ADB Scan, or waiting for MediaTek).
+            self._enter(platform, mode)
         if self._platform is None:
             return
         self._info = info
         self._device_fp = device_fingerprint_for(self._platform, info)
-        chip = getattr(info, "chipset", None)
+        if self._platform == cat.MTK:
+            self._same_phone_until = time.monotonic() + AutoConnect.SETTLE
+        soc = extra.get("soc_platform")
+        chip = getattr(info, "chipset", None) or (format_soc_display(soc) if soc else None)
         if chip:
             self._chip_value.setText(str(chip))
         if getattr(info, "model", None):
             self._model_known = True
             self._model_button.setVisible(False)
             self._rebuild_ops()
+        self._rebuild_rows(*self._usb_ids)
+        if mode is not None:
+            for line in info_lines(info):
+                self.console.say(line)
+        if extra.get("loader_error"):
+            self.console.say(
+                "عُرف المعالج، لكن لا يوجد ملف DA/Firehose مناسب له. "
+                "أضفه من Settings ثم أعد توصيل الهاتف.", "WARN")
+            return
         self.console.say("Device read; license binding updated", "OK")
+
+    def _show_problem(self, info, mode, status: str, automatic: bool) -> None:
+        advice = {
+            "unauthorized": "الهاتف غير مُصرَّح — اقبل «السماح بتصحيح USB / RSA» على شاشة "
+                            "الهاتف. فعّل «السماح دائماً من هذا الحاسوب».",
+            "offline": "الهاتف غير جاهز (offline). افصله وأعد توصيله وتأكّد من تفعيل "
+                       "تصحيح USB.",
+            "none": "لا يوجد هاتف ADB مُصرَّح. فعّل «تصحيح USB» على الهاتف واقبل RSA.",
+        }
+        # The advice above is about adb; other engines bring their own explanation.
+        if mode in (None, DeviceMode.ADB) and status in advice:
+            lines = [advice[status]]
+        elif status == "none":
+            lines = [str((info.extra or {}).get("error") or "لا يوجد هاتف.")]
+        else:
+            lines = info_lines(info)
+        if automatic and lines == self._last_problem:
+            return  # an automatic retry with the same outcome
+        self._last_problem = lines
+        for line in lines:
+            self.console.say(line, "INFO" if status == "cancelled" else "WARN")
 
     def _chip_for(self, mode) -> str:
         return {
@@ -419,16 +580,25 @@ class WorkspaceWindow(QMainWindow):
             DeviceMode.FASTBOOT: "Fastboot",
         }.get(mode, "—")
 
-    def _rebuild_rows(self, mode, event) -> None:
+    def _rebuild_rows(self, vid: int, pid: int) -> None:
         _clear(self._rows_box)
-        vid = getattr(event, "vid", None)
-        pid = getattr(event, "pid", None)
-        ids = "—"
-        if isinstance(vid, int) and isinstance(pid, int):
-            ids = f"{vid:04X}:{pid:04X}"
-        rows = [("Mode", mode.name if mode else "—"), ("USB id", ids)]
-        if self._model_known:
-            rows.append(("Model", "read from phone"))
+        self._usb_ids = (vid, pid)
+        rows = [("Mode", self._mode.name if self._mode else "—"),
+                ("USB id", f"{vid:04X}:{pid:04X}" if vid else "—")]
+        info = self._info
+        if info is not None:
+            extra = getattr(info, "extra", None) or {}
+            battery = getattr(info, "battery", None)
+            rows += [(name, str(value)) for name, value in (
+                ("Brand", getattr(info, "brand", None)),
+                ("Model", getattr(info, "model", None)),
+                ("Android", getattr(info, "android_version", None)),
+                ("Storage", getattr(info, "storage", None)),
+                ("Battery", None if battery is None else f"{battery}%"),
+                ("Bootloader", extra.get("bootloader_state")),
+                ("Serial", extra.get("serial_no") or extra.get("serial")),
+                ("Port", extra.get("port")),
+            ) if value]
         for key, value in rows:
             line = QFrame()
             line.setObjectName("WsRow")
@@ -556,17 +726,57 @@ class WorkspaceWindow(QMainWindow):
         locked = cat.is_locked(op, self._model_known)
         needs_ok = cat.requires_confirmation(op)
         ok = self._confirm_box.isChecked()
-        self._start_button.setEnabled(not locked and (ok or not needs_ok))
+        self._start_button.setEnabled(
+            not self._op_busy and not locked and (ok or not needs_ok))
         self._start_button.setText(f"Start · {op.label}")
         self._start_button.setProperty("danger", needs_ok)
         self._start_button.style().unpolish(self._start_button)
         self._start_button.style().polish(self._start_button)
 
-    def set_operation_busy(self, busy: bool) -> None:
+    def set_operation_busy(self, busy: bool, stoppable: bool = False) -> None:
         """Lock the window while an operation (or its authorize) runs, so a
         second click can't overwrite the live worker/thread and crash."""
         self._op_busy = busy
-        self._start_button.setEnabled(not busy and self._op_key is not None)
+        self._stoppable = busy and stoppable
+        self._stop_button.setVisible(self._stoppable)
+        self._wait_button.setEnabled(not busy)
+        self._install_drivers_button.setEnabled(not busy)
+        self._refresh_start()  # still locked if the model or the ownership is missing
+        self.busy_changed.emit(busy)
+        if not busy:
+            if self._closing:
+                QTimer.singleShot(0, self.close)
+            elif self._follow_later:
+                QTimer.singleShot(0, self._follow)
+
+    def stop_refused(self) -> None:
+        """The operation is past the point where it may be interrupted."""
+        self._closing = False
+        self.console.say("بدأ العمل على الهاتف ولا يمكن إيقافه الآن.", "WARN")
+
+    def share_with(self, page) -> None:
+        """Let a device page and this window take turns with the phone."""
+        def on_busy(busy: bool) -> None:
+            if not busy:
+                self.expect_restart()
+            self.set_operation_busy(busy)
+
+        page.busy_changed.connect(on_busy)
+        self.busy_changed.connect(
+            lambda busy: None if page.busy else page.set_device_busy(busy))
+
+    def closeEvent(self, event) -> None:
+        """Quitting mid-operation would kill the program while it drives the phone."""
+        if self._op_busy:
+            event.ignore()
+            if self._stoppable:
+                self._closing = True
+                self.stop_requested.emit()
+            else:
+                self.console.say("عملية جارية على الهاتف — انتظر انتهاءها قبل الإغلاق.", "WARN")
+            return
+        event.accept()
+        self.closed.emit()
 
     def operation_busy(self) -> bool:
         return self._op_busy
@@ -596,6 +806,7 @@ class WorkspaceWindow(QMainWindow):
     def _qss(self, t: dict) -> str:
         return f"""
         QWidget {{ background: {t['bg']}; color: {t['text']}; font-family: 'Segoe UI'; font-size: 14px; }}
+        QLabel, QCheckBox {{ background: transparent; }}
         #WsHeader, #WsSide {{ background: {t['panel']}; }}
         #WsHeader {{ border-bottom: 1px solid {t['line']}; }}
         #WsSide {{ border: 1px solid {t['line']}; }}
@@ -603,7 +814,7 @@ class WorkspaceWindow(QMainWindow):
         #WsPill {{ background: {t['card']}; color: {t['muted']}; padding: 5px 12px; border-radius: 12px; }}
         #WsH1 {{ font-size: 28px; font-weight: 800; }}
         #WsH2 {{ font-size: 20px; font-weight: 800; }}
-        #WsChip {{ font-size: 26px; font-weight: 800; }}
+        #WsChip {{ font-size: 22px; font-weight: 800; }}
         #WsMuted {{ color: {t['muted']}; }}
         #WsGood {{ color: {t['good']}; font-weight: 700; }}
         #WsRowValue {{ font-weight: 700; }}

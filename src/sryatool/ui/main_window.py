@@ -649,6 +649,14 @@ class MainWindow(QMainWindow):
             return
         event.accept()
 
+    def follow_workspace(self, workspace) -> None:
+        """Share the phone with the Workspace: one job at a time across both windows."""
+        self.connection.set_passive()
+        for name in _DEVICE_PAGES:
+            workspace.share_with(self.page(name))
+        if self._scan is not None:
+            self._scan.found.connect(workspace.show_driver_lines)
+
     def goto(self, page_name: str) -> None:
         """Show the named page; raise KeyError if there is no such page."""
         self._tabs[page_name].setChecked(True)

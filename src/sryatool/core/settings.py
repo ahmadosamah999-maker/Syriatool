@@ -17,6 +17,7 @@ class Settings:
     da_file: str = ""  # the technician's own DA and preloader; none are shipped
     preloader_file: str = ""
     auto_connect: bool = False  # opt-in Chimera flow: read a phone as soon as it is plugged in
+    auto_read: bool = True  # the Workspace reads a phone when it is plugged in (read-only)
     english_commands: bool = True  # operation/command buttons in English over the Arabic UI
     enable_write: bool = False  # read-only by default until explicitly enabled
     spd_fdl1_file: str = ""  # Unisoc/SPD FDL1 binary

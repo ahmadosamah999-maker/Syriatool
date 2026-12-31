@@ -212,3 +212,18 @@ def test_task_result_text_explains_every_reason_no_phone_was_used():
         text = task_result_text(TaskResult(False, 0, status=status))
         assert tr(f"status_{status}") in text
     assert "boom" in task_result_text(TaskResult(False, 0, "boom"))
+
+
+def test_reader_for_covers_the_modes_the_workspace_reads():
+    from sryatool.ui.present import reader_for
+    engines = SimpleNamespace(adb="adb", mtk="mtk", spd="spd", qcom="qcom",
+                              fastboot="fastboot", samsung="samsung")
+    for mode, name in ((DeviceMode.FASTBOOT, "fastboot"), (DeviceMode.SAMSUNG_DOWNLOAD, "samsung"),
+                       (DeviceMode.MTK_BROM, "mtk"), (DeviceMode.ADB, "adb")):
+        assert reader_for(mode, engines) == name
+
+
+def test_fastboot_info_lines_show_the_product():
+    lines = info_lines(DeviceInfo(mode=DeviceMode.FASTBOOT, model="k65v1",
+                                  extra={"serial_no": "ABC"}))
+    assert any("k65v1" in line for line in lines) and any("ABC" in line for line in lines)

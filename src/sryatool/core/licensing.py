@@ -112,7 +112,7 @@ def device_identity(info) -> str:
     if imei:
         return str(imei)
     extra = getattr(info, "extra", None) or {}
-    serial = extra.get("serial") or extra.get("sn")
+    serial = extra.get("serial") or extra.get("serial_no") or extra.get("sn")
     if serial:
         return str(serial)
     parts = [str(getattr(info, attr, "") or "")
