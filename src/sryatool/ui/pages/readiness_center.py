@@ -231,6 +231,7 @@ class ReadinessCenterPage(QWidget):
         self._brand = "Samsung"
         self._platform = "mtk"
         self._last_driver_report: DriverAuditReport | None = None
+        self._chip: dict = {}  # live-read chip identifiers for per-chip loader resolution
         self._worker = None
         self._thread = None
 
@@ -381,8 +382,31 @@ class ReadinessCenterPage(QWidget):
     def set_context(self, brand: str, platform: str, settings=None) -> None:
         self._brand = brand
         self._platform = platform
+        self._chip = {}  # a new brand/chip selection invalidates any previously read device chip
         if settings is not None:
             self._settings = settings
+        self.refresh_summary()
+
+    def set_device_chip(self, info) -> None:
+        """Remember the chip read live from a device so readiness can check the exact
+        loader for THIS chip (Chimera-style). Safe for any DeviceInfo; never raises."""
+        chip: dict = {}
+        extra = getattr(info, "extra", None) or {}
+        hwcode = extra.get("hwcode")
+        if hwcode:
+            try:
+                chip["chip_hwcode"] = int(str(hwcode), 16)
+            except (ValueError, TypeError):
+                pass
+        if getattr(info, "chipset", None):
+            chip["chip_chipset"] = info.chipset
+        if getattr(info, "model", None):
+            chip["chip_model"] = info.model
+        if extra.get("hwid"):
+            chip["qcom_hwid"] = str(extra["hwid"])
+        if extra.get("pk_hash"):
+            chip["qcom_pk_hash"] = str(extra["pk_hash"])
+        self._chip = chip
         self.refresh_summary()
 
     def refresh_summary(self) -> None:
@@ -393,6 +417,7 @@ class ReadinessCenterPage(QWidget):
             driver_report=self._last_driver_report,
             settings=self._settings,
             engines=self.engines,
+            **self._chip,
         )
         lang = "ar" if is_rtl() else "en"
         for stage in (rep.drivers_stage, rep.files_stage, rep.ops_stage):

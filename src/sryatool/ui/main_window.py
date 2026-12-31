@@ -448,6 +448,8 @@ class MainWindow(QMainWindow):
         self.pipeline.set_stage("detect", "done")
         self.pipeline.set_stage("identify", "done")
         self.pipeline.set_stage("validate", "done" if report.level == "safe" else "active")
+        # Feed the live-read chip to readiness so it checks the loader for THIS chip.
+        self.page("readiness").set_device_chip(info)
 
     def handle_event(self, event) -> None:
         """Pass a monitor event to every page that follows the device."""
