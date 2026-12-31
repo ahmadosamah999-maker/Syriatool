@@ -305,6 +305,7 @@ class WorkspaceWindow(QMainWindow):
         self._chip_cap.setObjectName("WsMuted")
         self._chip_value = QLabel("—")
         self._chip_value.setObjectName("WsChip")
+        self._chip_value.setWordWrap(True)
         self._rows_box = QVBoxLayout()
         self._rows_box.setSpacing(0)
         self._model_button = QPushButton("Confirm model")
@@ -389,6 +390,7 @@ class WorkspaceWindow(QMainWindow):
             "" if mode is not DeviceMode.UNKNOWN else
             f"USB {vid:04X}:{pid:04X} connected, but not in a service mode. "
             "Turn on USB debugging, or enter the download mode.")
+        self._found_label.setVisible(mode is DeviceMode.UNKNOWN)
         self._pages.setCurrentIndex(0)
 
     def _show_work(self) -> None:
@@ -790,6 +792,7 @@ class WorkspaceWindow(QMainWindow):
     def _qss(self, t: dict) -> str:
         return f"""
         QWidget {{ background: {t['bg']}; color: {t['text']}; font-family: 'Segoe UI'; font-size: 14px; }}
+        QLabel, QCheckBox {{ background: transparent; }}
         #WsHeader, #WsSide {{ background: {t['panel']}; }}
         #WsHeader {{ border-bottom: 1px solid {t['line']}; }}
         #WsSide {{ border: 1px solid {t['line']}; }}
@@ -797,7 +800,7 @@ class WorkspaceWindow(QMainWindow):
         #WsPill {{ background: {t['card']}; color: {t['muted']}; padding: 5px 12px; border-radius: 12px; }}
         #WsH1 {{ font-size: 28px; font-weight: 800; }}
         #WsH2 {{ font-size: 20px; font-weight: 800; }}
-        #WsChip {{ font-size: 26px; font-weight: 800; }}
+        #WsChip {{ font-size: 22px; font-weight: 800; }}
         #WsMuted {{ color: {t['muted']}; }}
         #WsGood {{ color: {t['good']}; font-weight: 700; }}
         #WsRowValue {{ font-weight: 700; }}
