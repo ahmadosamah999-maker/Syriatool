@@ -369,8 +369,26 @@ class WorkspaceWindow(QMainWindow):
         return self._confirm_box.isChecked()
 
     def set_device_info(self, info) -> None:
-        """Apply a successful read: bind the license to this exact phone and show
-        its real model, which also unlocks model-gated operations."""
+        """Apply a read result: surface the ADB authorization state clearly, and
+        on a good read bind the license to this exact phone and show its real
+        model (which also unlocks model-gated operations)."""
+        status = (getattr(info, "extra", None) or {}).get("status")
+        if status == "unauthorized":
+            self.console.say(
+                "الهاتف غير مُصرَّح — اقبل «السماح بتصحيح USB / RSA» على شاشة الهاتف "
+                "ثم أعد المحاولة. فعّل «السماح دائماً من هذا الحاسوب».", "WARN")
+            return
+        if status in ("offline", "timeout"):
+            self.console.say(
+                "الهاتف غير جاهز (offline). افصله وأعد توصيله وتأكّد من تفعيل تصحيح USB.", "WARN")
+            return
+        if status == "none":
+            self.console.say(
+                "لا يوجد هاتف ADB مُصرَّح. فعّل «تصحيح USB» على الهاتف واقبل RSA.", "WARN")
+            return
+        if status in ("error", "several"):
+            self.console.say("تعذّرت قراءة الهاتف عبر ADB.", "WARN")
+            return
         if self._platform is None:
             return
         self._info = info
