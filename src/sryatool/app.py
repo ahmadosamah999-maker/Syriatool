@@ -230,6 +230,19 @@ def _self_check(app, window, folder: str, workspace=None) -> int:
             battery=84, extra={"soc_platform": "mt6769", "bootloader_state": "locked"}))
         app.processEvents()
         saved.append(workspace.grab().save(os.path.join(folder, "ws_phone.png")))
+        workspace._show_connect()
+        workspace.set_device_info(DeviceInfo(
+            mode=DeviceMode.MTP, brand="TECNO", model="TECNO KL4",
+            extra={"usb": "0E8D:201D"}))
+        app.processEvents()
+        saved.append(workspace.grab().save(os.path.join(folder, "ws_mtp.png")))
+        # Settings opens as its own window; the old tabbed MainWindow never shows.
+        workspace.settings_requested.emit()
+        app.processEvents()
+        settings_page = window.page("settings")
+        saved.append(settings_page.isVisible()
+                     and settings_page.grab().save(os.path.join(folder, "ws_settings.png")))
+        saved.append(not window.isVisible())  # the classic interface is gone for good
     write_text(os.path.join(folder, "support.txt"), window.page("logs").make_report())
     return 0 if all(saved) and not app.windowIcon().isNull() else 1
 
@@ -313,15 +326,11 @@ def main() -> int:
     window.page("device_info").set_loaders_dir(LOADERS_DIR)
     window.page("readiness").configure(LOADERS_DIR, DRIVERS_DIR, BUNDLE_DIR, settings)
     window.page("spd_hub").load_presets(LOADERS_DIR, BUNDLE_DIR)
-    # Workspace is the default shipping UI (approved auto-detect single-screen
-    # layout). SRYATOOL_UI=classic restores the classic MainWindow. MainWindow is
-    # still created above as the USB/event + busy-state backbone the poll loop
-    # relies on; it is only shown in classic mode.
-    classic = os.environ.get("SRYATOOL_UI") == "classic"
-    if classic:
-        window.show()
+    # The Workspace is the only interface. MainWindow is still built above as the
+    # pages + USB/event + busy-state backbone the Workspace and poll loop reuse,
+    # but it is never shown; Settings opens its settings page as its own window.
     workspace = None
-    if not classic:
+    if True:
         from sryatool.ui.workspace import WorkspaceWindow
         from sryatool.ui.workspace_runner import WorkspaceRunner
         from sryatool.ui.workers import (
@@ -534,6 +543,24 @@ def main() -> int:
             say("طلب تفويض الفلاش…")
             _authorize_then("flash_firmware", _start)
 
+        from PySide6.QtCore import QObject as _QObject, Signal as _Signal, Slot as _Slot
+
+        class _CallWorker(_QObject):
+            line = _Signal(str)
+            finished = _Signal(object)
+
+            def __init__(self, call):
+                super().__init__()
+                self._call = call
+
+            @_Slot()
+            def run(self):
+                try:
+                    self._call()
+                except Exception as exc:  # the console already has the detail lines
+                    self.line.emit(str(exc) or type(exc).__name__)
+                self.finished.emit(None)
+
         def _ws_read(mode) -> None:
             """Read this phone; every way to start a read ends up here."""
             if workspace.operation_busy():
@@ -562,10 +589,15 @@ def main() -> int:
                 workspace.stop_refused()
 
         def _ws_settings() -> None:
-            window.goto("settings")
-            window.show()
-            window.raise_()
-            window.activateWindow()
+            page = window.page("settings")
+            if page.parent() is not None:  # detach once from the hidden MainWindow
+                page.setParent(None)
+                page.setWindowFlag(Qt.WindowType.Window, True)
+                page.setWindowTitle(tr("settings"))
+                page.resize(720, 760)
+            page.show()
+            page.raise_()
+            page.activateWindow()
 
         def _run_ws_builtin(key: str) -> None:
             from sryatool.ui.workspace_builtins import resolve_builtin
@@ -573,6 +605,14 @@ def main() -> int:
             action = resolve_builtin(key, workspace.current_platform())
             if action.kind == "info":
                 _ws_read(workspace.current_mode())
+            elif action.kind == "browser":
+                from sryatool.engines.service_tools import (
+                    CHROME_URL, YOUTUBE_URL, open_youtube_or_chrome)
+                url = YOUTUBE_URL if action.reason == "open_youtube" else CHROME_URL
+                worker = _CallWorker(
+                    lambda: open_youtube_or_chrome(url, engines.adb, say))
+                worker.line.connect(say)
+                _ws_run_worker(worker)
             elif action.kind == "reboot":
                 engine = getattr(engines, action.engine_attr, None)
                 if engine is None or not hasattr(engine, "reboot_normal"):
@@ -643,6 +683,12 @@ def main() -> int:
                 "فحص ADB… إن ظهرت «السماح بتصحيح USB / RSA» على الهاتف فاقبلها.", "OK")
             _ws_read(DeviceMode.ADB)
 
+        def _ws_mtp_scan() -> None:
+            workspace.console.say(
+                "فحص MTP (نقل الملفات)… افتح قفل الشاشة واختر «نقل الملفات» من إشعار USB "
+                "إن لم يظهر الهاتف.", "OK")
+            _ws_read(DeviceMode.MTP)
+
         def _ws_com_scan() -> None:
             try:
                 from serial.tools import list_ports
@@ -670,6 +716,7 @@ def main() -> int:
 
         workspace.adb_scan.connect(_ws_adb_scan)
         workspace.com_scan.connect(_ws_com_scan)
+        workspace.mtp_scan.connect(_ws_mtp_scan)
         workspace.install_drivers.connect(_install_ws_drivers)
         workspace.run_operation.connect(_run_ws)
         workspace.read_requested.connect(_ws_read)
@@ -681,7 +728,6 @@ def main() -> int:
             lambda on: window.page("settings").change(auto_read=on))
         workspace.closed.connect(window.close)
         window.follow_workspace(workspace)
-        window.hide()
         workspace.show()
     def report_usb_error(text: str) -> None:
         logbus.log(text)

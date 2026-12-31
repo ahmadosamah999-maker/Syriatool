@@ -12,7 +12,7 @@ def test_every_operation_is_well_formed():
     for op in w.OPERATIONS:
         assert op.category in w.CATEGORIES, op.key
         assert op.platforms, op.key
-        assert op.platforms <= set(w.PLATFORMS), op.key
+        assert op.platforms <= set(w.ALL_PLATFORMS), op.key
         assert op.level in (w.SAFE, w.CAUTION, w.CONFIRM), op.key
         assert op.tag() == w.LEVEL_TAGS[op.level]
 
@@ -71,3 +71,11 @@ def test_catalogue_excludes_forbidden_identity_operations():
     for forbidden in ("write_imei", "imei_write", "repair_imei",
                       "write_nvram", "nvram_write", "preloader", "proinfo"):
         assert forbidden not in blob, forbidden
+
+
+def test_mtp_reads_and_opens_a_browser_but_cannot_reboot_or_flash():
+    mtp = {op.key for op in w.operations_for(w.MTP)}
+    assert {"read_info", "save_report", "open_youtube", "open_chrome"} <= mtp
+    # A running phone with no debugging cannot be rebooted or flashed over MTP.
+    assert not ({"reboot_system", "factory_reset", "flash_firmware", "remove_frp"} & mtp)
+    assert w.categories_for(w.MTP) == (w.INFO,)

@@ -336,6 +336,8 @@ def reader_for(mode: DeviceMode | None, engines):
         return getattr(engines, "fastboot", None)
     if mode is DeviceMode.SAMSUNG_DOWNLOAD:
         return getattr(engines, "samsung", None)
+    if mode is DeviceMode.MTP:
+        return getattr(engines, "mtp", None)
     return engine_for(mode, engines)
 
 

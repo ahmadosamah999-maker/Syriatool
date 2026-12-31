@@ -59,9 +59,10 @@ _MODE_TO_PLATFORM = {
     DeviceMode.SPD_DOWNLOAD: cat.SPD,
     DeviceMode.QUALCOMM_EDL: cat.QCOM,
     DeviceMode.SAMSUNG_DOWNLOAD: cat.SAMSUNG,
+    DeviceMode.MTP: cat.MTP,
 }
 # Modes that already expose the exact model (so no "Confirm model" is needed).
-_MODE_KNOWS_MODEL = {cat.ADB, cat.FASTBOOT, cat.SAMSUNG}
+_MODE_KNOWS_MODEL = {cat.ADB, cat.FASTBOOT, cat.SAMSUNG, cat.MTP}
 
 # Three colour themes, matching the approved design.
 THEMES = {
@@ -98,6 +99,7 @@ class WorkspaceWindow(QMainWindow):
     run_operation = Signal(str)  # operation key
     adb_scan = Signal()
     com_scan = Signal()
+    mtp_scan = Signal()
     install_drivers = Signal()  # install bundled USB drivers (UsbDk etc.)
     read_requested = Signal(object)  # DeviceMode: read this phone now
     wait_mtk = Signal()  # start mtk before the phone is plugged in
@@ -180,6 +182,11 @@ class WorkspaceWindow(QMainWindow):
         self._com_button = QPushButton("COM Scan")
         self._com_button.setObjectName("WsGhost")
         self._com_button.clicked.connect(self.com_scan.emit)
+        self._mtp_button = QPushButton("MTP Scan")
+        self._mtp_button.setObjectName("WsGhost")
+        self._mtp_button.setToolTip("Read a running phone that has USB debugging off "
+                                    "(File transfer / MTP).")
+        self._mtp_button.clicked.connect(self.mtp_scan.emit)
         self._settings_button = QPushButton("Settings")
         self._settings_button.setObjectName("WsGhost")
         self._settings_button.clicked.connect(self.settings_requested.emit)
@@ -222,6 +229,7 @@ class WorkspaceWindow(QMainWindow):
         row.addWidget(self._stop_button)
         row.addWidget(self._adb_button)
         row.addWidget(self._com_button)
+        row.addWidget(self._mtp_button)
         row.addLayout(theme_row)
         row.addWidget(self._settings_button)
         return header
@@ -390,7 +398,8 @@ class WorkspaceWindow(QMainWindow):
         self._found_label.setText(
             "" if mode is not DeviceMode.UNKNOWN else
             f"USB {vid:04X}:{pid:04X} connected, but not in a service mode. "
-            "Turn on USB debugging, or enter the download mode.")
+            "If this is a running phone, press MTP Scan to read it over File transfer, "
+            "or turn on USB debugging, or enter the download mode.")
         self._found_label.setVisible(mode is DeviceMode.UNKNOWN)
         self._pages.setCurrentIndex(0)
 
@@ -450,6 +459,11 @@ class WorkspaceWindow(QMainWindow):
     def _consider(self, changed: bool) -> None:
         """Ask for a read when this phone should be read without being told to."""
         if self._op_busy or self._platform is None:
+            return
+        if self._mode is DeviceMode.MTP:
+            if changed and self._auto.enabled:
+                self._auto_reading = True
+                self.read_requested.emit(DeviceMode.MTP)
             return
         if self._mode not in _AUTO_MODES:
             if changed and self._auto.enabled:
@@ -578,6 +592,7 @@ class WorkspaceWindow(QMainWindow):
             DeviceMode.SAMSUNG_DOWNLOAD: "Samsung (Download)",
             DeviceMode.ADB: "ADB",
             DeviceMode.FASTBOOT: "Fastboot",
+            DeviceMode.MTP: "MTP (File transfer)",
         }.get(mode, "—")
 
     def _rebuild_rows(self, vid: int, pid: int) -> None:
@@ -598,6 +613,7 @@ class WorkspaceWindow(QMainWindow):
                 ("Bootloader", extra.get("bootloader_state")),
                 ("Serial", extra.get("serial_no") or extra.get("serial")),
                 ("Port", extra.get("port")),
+                ("USB id", extra.get("usb") if not vid else None),  # avoid a 2nd USB-id row
             ) if value]
         for key, value in rows:
             line = QFrame()

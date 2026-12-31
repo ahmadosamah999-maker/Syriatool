@@ -22,8 +22,12 @@ QCOM = "qcom"
 ADB = "adb"
 FASTBOOT = "fastboot"
 SAMSUNG = "samsung"
+MTP = "mtp"  # a running phone, USB debugging off (Windows WPD / PTP)
 
 PLATFORMS = (MTK, SPD, QCOM, ADB, FASTBOOT, SAMSUNG)
+# MTP is a running phone with no debugging: it reads and opens a browser, but it
+# cannot reboot or flash, so it stays out of PLATFORMS (the full-control set).
+ALL_PLATFORMS = (*PLATFORMS, MTP)
 
 # --- Categories (tab order) ------------------------------------------------
 INFO = "info"
@@ -81,14 +85,18 @@ _ALL_FLASHABLE = (MTK, QCOM, SPD, FASTBOOT)
 
 OPERATIONS: tuple[Operation, ...] = (
     # Info ------------------------------------------------------------------
-    _op("read_info", "Read Info", INFO, PLATFORMS, SAFE),
+    _op("read_info", "Read Info", INFO, (*PLATFORMS, MTP), SAFE),
     _op("partition_map", "Partition Map", INFO, _ALL_FLASHABLE, SAFE),
     _op("memory_test", "Memory Test", INFO, (MTK, QCOM, SPD), SAFE),
     _op("bootloader_status", "Bootloader Status", INFO, (MTK, QCOM, FASTBOOT, ADB), SAFE),
     _op("read_imei", "Read IMEI", INFO, (MTK, QCOM, SPD, ADB), SAFE,
         note="Reads the IMEI. Read-only; Syriatool never modifies it."),
     _op("battery_health", "Battery Health", INFO, (ADB,), SAFE),
-    _op("save_report", "Save Report", INFO, PLATFORMS, SAFE),
+    _op("save_report", "Save Report", INFO, (*PLATFORMS, MTP), SAFE),
+    _op("open_youtube", "Open YouTube", INFO, (MTP, ADB), SAFE,
+        note="Opens YouTube on the phone (for a locked phone, to reach settings for FRP)."),
+    _op("open_chrome", "Open Chrome", INFO, (MTP, ADB), SAFE,
+        note="Opens Chrome on the phone (for a locked phone, to reach settings for FRP)."),
 
     # Flash -----------------------------------------------------------------
     _op("flash_firmware", "Flash Firmware", FLASH, (MTK, QCOM, SPD), CAUTION, needs_model=True,
