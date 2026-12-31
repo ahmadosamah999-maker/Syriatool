@@ -237,6 +237,7 @@ class AutoConnect:
     RETRY_AFTER = 3  # seconds, while the phone shows its "Allow USB debugging?" box
     MAX_RETRIES = 20
     MAX_ABSENT = 3  # adb needs a moment to list a phone that USB already shows
+    RESTART = 60  # seconds a phone may take from the command to its preloader
     SETTLE = 15  # after a read the phone runs the DA and may reappear with other ids
 
     def __init__(self, clock=time.monotonic):
@@ -260,6 +261,11 @@ class AutoConnect:
         if mode in (DeviceMode.SPD_DOWNLOAD, DeviceMode.QUALCOMM_EDL):
             return changed  # one read-only identity read when the phone first appears
         return False
+
+    def expect_restart(self) -> None:
+        """An operation may restart the phone. A MediaTek phone passes through its
+        preloader on the way, and reading it there would keep it from starting."""
+        self._quiet_until = max(self._quiet_until, self._clock() + self.RESTART)
 
     def finished(self, info: DeviceInfo) -> None:
         """Tell the outcome of a read."""

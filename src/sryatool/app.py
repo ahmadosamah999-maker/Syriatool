@@ -324,7 +324,12 @@ def main() -> int:
     if not classic:
         from sryatool.ui.workspace import WorkspaceWindow
         from sryatool.ui.workspace_runner import WorkspaceRunner
-        from sryatool.ui.workers import MaintenanceWorker, start_in_thread
+        from sryatool.ui.workers import (
+            DriverInstallWorker,
+            InfoWorker,
+            MaintenanceWorker,
+            start_in_thread,
+        )
         from sryatool.core.maintenance_service import MaintenanceService
         from sryatool.core.maintenance_profiles import load_profiles as _load_profiles
         try:
@@ -367,6 +372,8 @@ def main() -> int:
             workspace.set_operation_busy(True, stoppable=stop is not None)
 
             def _done() -> None:
+                if not isinstance(worker, (InfoWorker, DriverInstallWorker)):
+                    workspace.expect_restart()
                 workspace.set_operation_busy(False)
                 try:
                     live.remove(worker)
@@ -529,7 +536,6 @@ def main() -> int:
 
         def _ws_read(mode) -> None:
             """Read this phone; every way to start a read ends up here."""
-            from sryatool.ui.workers import InfoWorker
             if workspace.operation_busy():
                 workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
                 return
@@ -654,7 +660,6 @@ def main() -> int:
         def _install_ws_drivers() -> None:
             """Install the bundled USB drivers (UsbDk for MTK BROM, any .inf) and
             report to the workspace console."""
-            from sryatool.ui.workers import DriverInstallWorker
             if workspace.operation_busy():
                 workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
                 return

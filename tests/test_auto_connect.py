@@ -89,6 +89,15 @@ def test_a_phone_adb_has_not_listed_yet_is_tried_a_few_times(auto, clock):
     assert reads == AutoConnect.MAX_ABSENT
 
 
+def test_a_mediatek_phone_that_restarts_is_left_to_start(auto, clock):
+    auto.expect_restart()
+    clock.now += 20  # its preloader shows up on the way to Android
+    assert not auto.should_read(PRELOADER, changed=True)
+    assert auto.should_read(ADB, changed=True)
+    clock.now += 60
+    assert auto.should_read(PRELOADER, changed=True)
+
+
 def test_retrying_gives_up_after_a_while(auto, clock):
     reads = 0
     for _ in range(100):

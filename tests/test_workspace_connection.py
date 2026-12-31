@@ -102,9 +102,12 @@ def test_a_failed_read_says_why_and_a_retry_does_not_repeat_it(w):
     w.handle_event(BROM)
     failed = DeviceInfo(mode=DeviceMode.MTK_BROM,
                         extra={"status": "error", "error": "mtk gpt exited with 1"})
-    w.set_device_info(failed)
+    w.set_device_info(failed)  # the automatic read of a new phone
+    w._auto_reading = True
     w.set_device_info(failed)
     assert log(w).count("mtk gpt exited with 1") == 1
+    w.set_device_info(failed)  # asked for by hand: always answered
+    assert log(w).count("mtk gpt exited with 1") == 2
     assert "ADB" not in log(w) and w.current_info() is None
 
 
@@ -182,6 +185,15 @@ def test_a_device_page_and_the_workspace_take_turns(w):
     page.busy = False
     page.busy_changed.emit(False)
     assert not w.operation_busy()
+
+
+def test_a_phone_we_restarted_is_not_caught_in_its_preloader(w):
+    w.handle_event(BROM)
+    w.expect_restart()
+    w.asked.clear()
+    w.handle_event(Disconnected(0x0E8D, 0x0003))
+    w.handle_event(Connected(DeviceMode.MTK_PRELOADER, 0x0E8D, 0x2000))
+    assert w.asked == [] and "Press Read Info" in log(w)
 
 
 def test_unknown_phone_gets_a_hint_on_the_connect_screen(w):

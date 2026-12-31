@@ -131,6 +131,7 @@ class WorkspaceWindow(QMainWindow):
         self._follow_later = False      # the phone changed during an operation
         self._same_phone_until = 0.0    # after an mtk read it returns with the DA's ids
         self._last_problem = None
+        self._auto_reading = False      # the read in progress was not asked for
 
         self.setWindowTitle("Syriatool")
         self.resize(1320, 860)
@@ -458,7 +459,14 @@ class WorkspaceWindow(QMainWindow):
         if self._mode is DeviceMode.FASTBOOT:
             wanted = changed and self._auto.enabled
         if wanted:
+            self._auto_reading = True
             self.read_requested.emit(self._mode)
+        elif changed and self._auto.enabled and self._mode in MTK_MODES:
+            self.console.say("Not read automatically: it may be restarting. "
+                             "Press Read Info to read it.")
+
+    def expect_restart(self) -> None:
+        self._auto.expect_restart()
 
     def set_auto_read(self, enabled: bool) -> None:
         """From the saved settings."""
@@ -506,8 +514,9 @@ class WorkspaceWindow(QMainWindow):
         status = extra.get("status")
         if mode is not None:
             self._auto.finished(info)
+        automatic, self._auto_reading = self._auto_reading, False
         if status:
-            self._show_problem(info, mode, status)
+            self._show_problem(info, mode, status, automatic)
             return
         self._last_problem = None
         platform = _MODE_TO_PLATFORM.get(mode)
@@ -539,7 +548,7 @@ class WorkspaceWindow(QMainWindow):
             return
         self.console.say("Device read; license binding updated", "OK")
 
-    def _show_problem(self, info, mode, status: str) -> None:
+    def _show_problem(self, info, mode, status: str, automatic: bool) -> None:
         advice = {
             "unauthorized": "الهاتف غير مُصرَّح — اقبل «السماح بتصحيح USB / RSA» على شاشة "
                             "الهاتف. فعّل «السماح دائماً من هذا الحاسوب».",
@@ -554,7 +563,7 @@ class WorkspaceWindow(QMainWindow):
             lines = [str((info.extra or {}).get("error") or "لا يوجد هاتف.")]
         else:
             lines = info_lines(info)
-        if lines == self._last_problem:
+        if automatic and lines == self._last_problem:
             return  # an automatic retry with the same outcome
         self._last_problem = lines
         for line in lines:
@@ -747,7 +756,12 @@ class WorkspaceWindow(QMainWindow):
 
     def share_with(self, page) -> None:
         """Let a device page and this window take turns with the phone."""
-        page.busy_changed.connect(lambda busy: self.set_operation_busy(busy))
+        def on_busy(busy: bool) -> None:
+            if not busy:
+                self.expect_restart()
+            self.set_operation_busy(busy)
+
+        page.busy_changed.connect(on_busy)
         self.busy_changed.connect(
             lambda busy: None if page.busy else page.set_device_busy(busy))
 
