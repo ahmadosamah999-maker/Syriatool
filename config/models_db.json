@@ -8861,6 +8861,235 @@
         "mtk_fix_logo_hang"
       ],
       "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "samsung_sm_m055",
+      "brand": "Samsung",
+      "model": "SM-M055F",
+      "name": "Galaxy M05 (Helio G85)",
+      "aliases": [
+        "SM-M055F",
+        "M055F",
+        "Galaxy M05"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "preloader_only",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": 2,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6768 — يتصل عبر وضع Preloader/EMI مع DA V5 حديث.",
+        "notes_en": "MT6768 — connects via Preloader/EMI mode with a recent DA V5."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "samsung_sm_m045",
+      "brand": "Samsung",
+      "model": "SM-M045F",
+      "name": "Galaxy M04 (Helio P35)",
+      "aliases": [
+        "SM-M045F",
+        "M045F",
+        "Galaxy M04"
+      ],
+      "platform": "mtk",
+      "soc": "MT6765",
+      "hw_code": "0x0766",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "bit_dependent",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": 3,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6765 — مدعوم عبر BROM في مستويات BIT المنخفضة؛ في الأعلى استخدم وضع Preloader.",
+        "notes_en": "MT6765 — BROM-capable at low BIT levels; use Preloader mode at higher BIT."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "samsung_sm_a207f",
+      "brand": "Samsung",
+      "model": "SM-A207F",
+      "name": "Galaxy A20s (Snapdragon 450)",
+      "aliases": [
+        "SM-A207F",
+        "A207F",
+        "Galaxy A20s"
+      ],
+      "platform": "qcom",
+      "soc": "SDM450",
+      "hw_code": "0x0009a0e1",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 450 (SDM450) بذاكرة eMMC. مدعوم جيدًا في وضع EDL 9008 عبر نقاط Test Point.",
+        "notes_en": "Snapdragon 450 (SDM450) eMMC. Well supported in EDL 9008 via Test Point."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "emmc",
+        "firehose_hint": "prog_emmc_firehose_8953_a115f.mbn"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "samsung_sm_x110",
+      "brand": "Samsung",
+      "model": "SM-X110",
+      "name": "Galaxy Tab A9 (Helio G99)",
+      "aliases": [
+        "SM-X110",
+        "SM-X115",
+        "Tab A9"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": 3,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6789 (Helio G99/G100) — DA V6 وحماية Preloader/EMI. تحقق من رقم BIT قبل أي كتابة.",
+        "notes_en": "MT6789 (Helio G99/G100) — DA V6 with Preloader/EMI auth. Check the BIT level before any write."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "samsung_sm_a013",
+      "brand": "Samsung",
+      "model": "SM-A013F",
+      "name": "Galaxy A01 Core (Unisoc SC9863A)",
+      "aliases": [
+        "SM-A013F",
+        "SM-A013G",
+        "A013",
+        "A01 Core"
+      ],
+      "platform": "spd",
+      "soc": "SC9863A",
+      "hw_code": null,
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "signed_fdl",
+        "auth_mode": "signed_fdl",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج SC9863A؛ استخدم عنوان FDL1=0x5000 وFDL2=0x9efffe00 مع ملفات FDL الموقّعة لسامسونج.",
+        "notes_en": "SC9863A SoC; use FDL1=0x5000 and FDL2=0x9efffe00 with Samsung signed FDL binaries."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) أو (خفض الصوت) ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Down (or Volume Down), then plug USB.",
+      "loader": {
+        "fdl1_addr": "0x5000",
+        "fdl2_addr": "0x9efffe00"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "spd_erase_frp",
+        "spd_clear_cache",
+        "spd_reset_data",
+        "adb_frp_reset"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "samsung_sm_m156",
+      "brand": "Samsung",
+      "model": "SM-M156B",
+      "name": "Galaxy M15 5G (Dimensity 6100+)",
+      "aliases": [
+        "SM-M156B",
+        "M156B",
+        "Galaxy M15 5G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6835",
+      "hw_code": "0x1209",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": 3,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6835 (Dimensity 6100+/6300) — DA V6 مع ملف Preloader مطابق.",
+        "notes_en": "MT6835 (Dimensity 6100+/6300) — DA V6 with a matching Preloader."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
     }
   ]
 }
