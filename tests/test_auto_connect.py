@@ -78,6 +78,17 @@ def test_an_adb_phone_is_retried_until_it_is_authorized(auto, clock, status):
     assert not auto.should_read(ADB, changed=False)
 
 
+def test_a_phone_adb_has_not_listed_yet_is_tried_a_few_times(auto, clock):
+    reads = 0
+    for _ in range(20):
+        auto.finished(info(ADB, status="none"))
+        clock.now += 4
+        if not auto.should_read(ADB, changed=False):
+            break
+        reads += 1
+    assert reads == AutoConnect.MAX_ABSENT
+
+
 def test_retrying_gives_up_after_a_while(auto, clock):
     reads = 0
     for _ in range(100):

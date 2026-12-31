@@ -236,6 +236,7 @@ class AutoConnect:
 
     RETRY_AFTER = 3  # seconds, while the phone shows its "Allow USB debugging?" box
     MAX_RETRIES = 20
+    MAX_ABSENT = 3  # adb needs a moment to list a phone that USB already shows
     SETTLE = 15  # after a read the phone runs the DA and may reappear with other ids
 
     def __init__(self, clock=time.monotonic):
@@ -266,6 +267,10 @@ class AutoConnect:
         self._retry_at = None
         if status in ("unauthorized", "offline"):
             if self._retries < self.MAX_RETRIES:
+                self._retries += 1
+                self._retry_at = self._clock() + self.RETRY_AFTER
+        elif status in ("none", "timeout") and info.mode is DeviceMode.ADB:
+            if self._retries < self.MAX_ABSENT:
                 self._retries += 1
                 self._retry_at = self._clock() + self.RETRY_AFTER
         elif status is None and info.mode in MTK_MODES:
@@ -317,6 +322,15 @@ def engine_for(mode: DeviceMode | None, engines):
     if mode in (None, DeviceMode.UNKNOWN, DeviceMode.ADB):
         return engines.adb
     return None
+
+
+def reader_for(mode: DeviceMode | None, engines):
+    """Like ``engine_for``, with the modes that only the Workspace reads."""
+    if mode is DeviceMode.FASTBOOT:
+        return getattr(engines, "fastboot", None)
+    if mode is DeviceMode.SAMSUNG_DOWNLOAD:
+        return getattr(engines, "samsung", None)
+    return engine_for(mode, engines)
 
 
 def driver_lines(devices) -> list[tuple[bool, str]]:
@@ -393,6 +407,8 @@ def info_lines(info: DeviceInfo) -> list[str]:
         return _append_extra_telemetry(
             [f"{tr(key)}: {value or '—'}" for key, value in fields], info
         )
+    if info.mode is DeviceMode.FASTBOOT:
+        return _append_extra_telemetry([f"{tr('model')}: {info.model or '—'}"], info)
     lines = [f"{tr('chipset')}: {info.chipset or '—'}",
              f"{tr('storage')}: {info.storage or '—'}"]
     labels = {key: tr(key) for key in ("hwcode", "hwid", "pk_hash", "loader_files", "loader_error")}

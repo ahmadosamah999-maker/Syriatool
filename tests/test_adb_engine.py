@@ -334,3 +334,12 @@ def test_adb_frp_reset_commands_reach_the_phone():
 @pytest.mark.parametrize("command", [REBOOT_SYSTEM, REBOOT_RECOVERY])
 def test_fastboot_accepts_the_same_restarts(command):
     assert fastboot_engine.is_allowed(command)
+
+
+@pytest.mark.parametrize("stderr,status", [
+    ("error: more than one device/emulator\n", "several"),
+    ("error: device still authorizing\n", "unauthorized"),
+])
+def test_read_info_tells_several_phones_and_a_pending_authorization(stderr, status):
+    eng = AdbEngine("adb", run=make_run({("get-state",): (1, "", stderr)}))
+    assert eng.read_info().extra["status"] == status

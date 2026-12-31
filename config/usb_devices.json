@@ -5,6 +5,7 @@
     "0x1782": "Unisoc / SPD",
     "0x05C6": "Qualcomm",
     "0x04E8": "Samsung",
+    "0x0FCE": "Sony",
     "0x18D1": "Google / Android",
     "0x2717": "Xiaomi",
     "0x22D9": "OPPO / Realme",
@@ -35,6 +36,36 @@
       "pid": "0x2001",
       "mode": "MTK_PRELOADER",
       "label": "MediaTek DA USB VCOM"
+    },
+    {
+      "vid": "0x0FCE",
+      "pid": "0xF200",
+      "mode": "MTK_BROM",
+      "label": "Sony MediaTek BROM"
+    },
+    {
+      "vid": "0x0FCE",
+      "pid": "0xD1E9",
+      "mode": "MTK_BROM",
+      "label": "Sony MediaTek BROM"
+    },
+    {
+      "vid": "0x0FCE",
+      "pid": "0xD1E2",
+      "mode": "MTK_BROM",
+      "label": "Sony MediaTek BROM"
+    },
+    {
+      "vid": "0x0FCE",
+      "pid": "0xD1EC",
+      "mode": "MTK_BROM",
+      "label": "Sony MediaTek BROM"
+    },
+    {
+      "vid": "0x0FCE",
+      "pid": "0xD1DD",
+      "mode": "MTK_BROM",
+      "label": "Sony MediaTek BROM"
     },
     {
       "vid": "0x1782",

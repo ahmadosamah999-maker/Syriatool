@@ -2,6 +2,7 @@
 
 import os
 import sys
+import time
 from types import SimpleNamespace
 
 from PySide6.QtCore import Qt, QTimer
@@ -24,7 +25,7 @@ from sryatool.core.support import (
 from sryatool.core.settings import Settings, load_settings, save_settings
 from sryatool.detect.monitor import Connected, UsbMonitor
 from sryatool.detect.pnp import PnpDevices
-from sryatool.core.types import DeviceMode
+from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import AdbEngine
 from sryatool.engines.fastboot_engine import FastbootEngine
 from sryatool.engines.mtk_backend import MtkBackend, default_command
@@ -36,7 +37,7 @@ from sryatool.engines.samsung_engine import SamsungDownloadBackend, SamsungEngin
 from sryatool.engines.spd_backend import SpdBackend, default_spd_command
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
-from sryatool.ui.present import EventFilter, describe_event
+from sryatool.ui.present import EventFilter, describe_event, reader_for
 from sryatool.ui.strings import is_rtl, set_english_commands, set_language, tr
 from sryatool.ui.theme import RTL_EXTRA, stylesheet
 
@@ -170,7 +171,12 @@ def _enumerate_usb(backend=None) -> list[tuple]:
     import usb.core
 
     devices = []
-    for device in usb.core.find(find_all=True, backend=backend):
+    try:
+        found = list(usb.core.find(find_all=True, backend=backend))
+    except usb.core.NoBackendError:
+        # No libusb at all: Windows' COM ports still show the flash modes.
+        return _enumerate_ports()
+    for device in found:
         try:
             interfaces = tuple(
                 (i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol)
@@ -182,7 +188,14 @@ def _enumerate_usb(backend=None) -> list[tuple]:
     return devices
 
 
-def _self_check(app, window, folder: str) -> int:
+def _enumerate_ports() -> list[tuple]:
+    from serial.tools import list_ports
+
+    return [(port.vid, port.pid, None, ()) for port in list_ports.comports()
+            if port.vid is not None and port.pid is not None]
+
+
+def _self_check(app, window, folder: str, workspace=None) -> int:
     """Picture every page, so a build can be checked where nobody can look at it."""
     os.makedirs(folder, exist_ok=True)
     saved = []
@@ -199,6 +212,24 @@ def _self_check(app, window, folder: str) -> int:
     window.console.ask(tr("ask_reboot"), lambda: None)
     app.processEvents()
     saved.append(window.grab().save(os.path.join(folder, "sample.png")))
+    if workspace is not None:
+        workspace._auto.enabled = False
+        app.processEvents()
+        saved.append(workspace.grab().save(os.path.join(folder, "ws_connect.png")))
+        # The whole path of a read, with the real adb: button, thread, answer, console.
+        workspace._adb_button.click()
+        deadline = time.monotonic() + 60
+        while workspace.operation_busy() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
+        saved.append(not workspace.operation_busy()
+                     and workspace.grab().save(os.path.join(folder, "ws_adb_scan.png")))
+        workspace.handle_event(Connected(DeviceMode.ADB, 0x04E8, 0x6860))
+        workspace.set_device_info(DeviceInfo(
+            mode=DeviceMode.ADB, brand="samsung", model="SM-A145F", android_version="14",
+            battery=84, extra={"soc_platform": "mt6769", "bootloader_state": "locked"}))
+        app.processEvents()
+        saved.append(workspace.grab().save(os.path.join(folder, "ws_phone.png")))
     write_text(os.path.join(folder, "support.txt"), window.page("logs").make_report())
     return 0 if all(saved) and not app.windowIcon().isNull() else 1
 
@@ -313,9 +344,10 @@ def main() -> int:
         _ws_runner = WorkspaceRunner(_ws_service, _ws_profiles, gate=_ws_client)
         workspace = WorkspaceWindow(engines=engines, logbus=logbus, runner=_ws_runner)
 
-        def _ws_run_worker(worker, on_finish=None) -> None:
+        def _ws_run_worker(worker, on_finish=None, stop=None) -> None:
             """Start a worker under the busy guard; hold its reference until the
-            thread ends, so a second operation can't destroy a running thread."""
+            thread ends, so a second operation can't destroy a running thread.
+            ``stop`` ends it early, and is only given when that can't harm the phone."""
             # worker.line -> console.say is a bound method of a main-thread QObject,
             # so Qt delivers it queued (safe). on_finish, however, is often a lambda
             # that updates widgets; connecting it straight to the cross-thread
@@ -331,7 +363,8 @@ def main() -> int:
             live = getattr(workspace, "_ws_live", [])
             live.append(worker)
             workspace._ws_live = live
-            workspace.set_operation_busy(True)
+            workspace._ws_stop = stop
+            workspace.set_operation_busy(True, stoppable=stop is not None)
 
             def _done() -> None:
                 workspace.set_operation_busy(False)
@@ -375,6 +408,13 @@ def main() -> int:
             if cls is None:
                 return None
             page = cls(engines, logbus)
+            platform = workspace.current_platform()
+            if name == "backup" and platform in ("mtk", "spd", "qcom"):
+                page.set_platform(platform)
+            info = workspace.current_info()
+            if name == "mtk_flash" and info is not None:
+                page.set_chip((info.extra or {}).get("hwcode"))
+            workspace.share_with(page)
             page.setWindowTitle(name)
             page.resize(960, 680)
             page.show()
@@ -479,7 +519,7 @@ def main() -> int:
             def _start(voucher):
                 flow.license_token = voucher
                 worker = QcomFlashWorker(flow)
-                worker.progress.connect(lambda pct: say(f"… {pct}%"))
+                worker.progress.connect(workspace.show_progress)  # queued; a lambda is not
                 _ws_run_worker(worker, on_finish=lambda res: say(
                     "تمّ الفلاش" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', res)}",
                     "OK" if getattr(res, "ok", False) else "WARN"))
@@ -487,37 +527,56 @@ def main() -> int:
             say("طلب تفويض الفلاش…")
             _authorize_then("flash_firmware", _start)
 
+        def _ws_read(mode) -> None:
+            """Read this phone; every way to start a read ends up here."""
+            from sryatool.ui.workers import InfoWorker
+            if workspace.operation_busy():
+                workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
+                return
+            engine = reader_for(mode, engines)
+            if engine is None:
+                workspace.console.say(
+                    f"{mode.name if mode else '?'}: محرّك هذا الوضع غير موجود في هذه النسخة.",
+                    "WARN")
+                return
+            # adb and fastboot answer or time out by themselves within seconds.
+            _ws_run_worker(InfoWorker(engine, mode), on_finish=workspace.set_device_info,
+                           stop=getattr(engine, "cancel_read", None))
+
+        def _ws_wait_mtk() -> None:
+            """Preloader mode lasts a few seconds, so mtk must already be running."""
+            workspace.console.say(
+                "بانتظار هاتف ميدياتك: أطفئه، ثم اضغط رفع+خفض الصوت ووصّل الكابل "
+                "(أو وصّله دون أزرار لوضع Preloader). للإلغاء اضغط Stop.", "OK")
+            _ws_read(DeviceMode.MTK_BROM)
+
+        def _ws_stop() -> None:
+            stop = getattr(workspace, "_ws_stop", None)
+            if stop is not None and stop() is False:
+                workspace.stop_refused()
+
+        def _ws_settings() -> None:
+            window.goto("settings")
+            window.show()
+            window.raise_()
+            window.activateWindow()
+
         def _run_ws_builtin(key: str) -> None:
             from sryatool.ui.workspace_builtins import resolve_builtin
             say = workspace.console.say
             action = resolve_builtin(key, workspace.current_platform())
             if action.kind == "info":
-                from sryatool.ui.workers import InfoWorker
-                mode = workspace.current_mode()
-                # Pick the engine by platform so read_info works for SPD/QCOM/
-                # Samsung too (shared engine_for only covers MTK/ADB); fall back
-                # to engine_for when the platform engine isn't present.
-                engine = {"mtk": engines.mtk, "spd": engines.spd,
-                          "qcom": engines.qcom, "samsung": engines.samsung
-                          }.get(workspace.current_platform())
-                if engine is None:
-                    from sryatool.ui.present import engine_for
-                    engine = engine_for(mode, engines)
-                if engine is None:
-                    say("Read Info: no engine for this mode", "WARN")
-                    return
-                worker = InfoWorker(engine, mode)
-                _ws_run_worker(worker, on_finish=workspace.set_device_info)
+                _ws_read(workspace.current_mode())
             elif action.kind == "reboot":
                 engine = getattr(engines, action.engine_attr, None)
                 if engine is None or not hasattr(engine, "reboot_normal"):
                     say("Reboot: engine unavailable", "WARN")
                     return
                 say("جارٍ إعادة تشغيل النظام…")
-                try:
-                    engine.reboot_normal(say)
-                except Exception as exc:
-                    say(f"Reboot failed: {exc}", "WARN")
+                from sryatool.ui.workers import RebootWorker
+                _ws_run_worker(
+                    RebootWorker(engine), stop=getattr(engine, "cancel_read", None),
+                    on_finish=lambda error: error and say(f"Reboot failed: {error}", "WARN"))
             elif action.kind == "adb_reboot":
                 from sryatool.ui.workers import TaskWorker
                 from sryatool.engines.adb_engine import AdbTask
@@ -557,7 +616,7 @@ def main() -> int:
                 # Bound method of a main-thread QObject -> Qt delivers it queued.
                 # A lambda here would run on the worker thread and crash Qt.
                 worker.phase.connect(workspace.console.say)
-                _ws_run_worker(worker, on_finish=lambda res: workspace.console.say(
+                _ws_run_worker(worker, stop=worker.cancel, on_finish=lambda res: workspace.console.say(
                     "done" if getattr(res, "ok", False) else "failed",
                     "OK" if getattr(res, "ok", False) else "WARN"))
 
@@ -574,14 +633,9 @@ def main() -> int:
             'Allow USB debugging (RSA)' prompt, so this is how the technician
             triggers authorization; the result (incl. an unauthorized state) is
             reported by set_device_info."""
-            from sryatool.ui.workers import InfoWorker
-            if workspace.operation_busy():
-                workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
-                return
             workspace.console.say(
                 "فحص ADB… إن ظهرت «السماح بتصحيح USB / RSA» على الهاتف فاقبلها.", "OK")
-            worker = InfoWorker(engines.adb, DeviceMode.ADB)
-            _ws_run_worker(worker, on_finish=workspace.set_device_info)
+            _ws_read(DeviceMode.ADB)
 
         def _ws_com_scan() -> None:
             try:
@@ -613,9 +667,23 @@ def main() -> int:
         workspace.com_scan.connect(_ws_com_scan)
         workspace.install_drivers.connect(_install_ws_drivers)
         workspace.run_operation.connect(_run_ws)
+        workspace.read_requested.connect(_ws_read)
+        workspace.wait_mtk.connect(_ws_wait_mtk)
+        workspace.stop_requested.connect(_ws_stop)
+        workspace.settings_requested.connect(_ws_settings)
+        workspace.set_auto_read(settings.auto_read)
+        workspace.auto_read_changed.connect(
+            lambda on: window.page("settings").change(auto_read=on))
+        workspace.closed.connect(window.close)
+        window.follow_workspace(workspace)
         window.hide()
         workspace.show()
-    backend = _load_libusb(logbus.log)  # after the window, so a failure shows
+    def report_usb_error(text: str) -> None:
+        logbus.log(text)
+        if workspace is not None:
+            workspace.console.say(text, "WARN")
+
+    backend = _load_libusb(report_usb_error)  # after the window, so a failure shows
 
     visible = EventFilter()
     last_error = None
@@ -623,22 +691,25 @@ def main() -> int:
     def poll() -> None:
         nonlocal last_error
         # Pause libusb descriptor polling while an active phone job owns USB/UsbDk.
-        if window._busy():
+        if window._busy() or (workspace is not None and workspace.operation_busy()):
             return
         try:
             events = monitor.poll()
         except Exception as exc:
             error = f"{tr('usb_error')}: {str(exc) or type(exc).__name__}"
             if error != last_error:  # once, not every second
-                logbus.log(error)
+                report_usb_error(error)
             last_error = error
             return
         last_error = None
-        for event in visible(events):
+        shown = visible(events)
+        for event in shown:
             logbus.log(describe_event(event))
             window.handle_event(event)
             if workspace is not None:
-                workspace.handle_event(event)
+                _ws_service.on_event(event)  # SPD and Qualcomm tasks wait for this
+        if workspace is not None and shown:
+            workspace.handle_events(shown)
 
     poll()
     timer = QTimer(window)
@@ -646,7 +717,7 @@ def main() -> int:
     timer.start(POLL_INTERVAL_MS)
 
     if "--self-check" in sys.argv:
-        return _self_check(app, window, sys.argv[-1])
+        return _self_check(app, window, sys.argv[-1], workspace)
     return app.exec()
 
 

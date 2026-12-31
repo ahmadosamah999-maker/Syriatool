@@ -9,6 +9,7 @@ import re
 import subprocess
 from collections.abc import Callable
 
+from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import AdbTask, TaskResult
 
 INPUT = "{input}"  # where the technician's key or token goes in an OEM command
@@ -20,6 +21,8 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"erase (frp|config|persist|persistent|cache|userdata)",
     r"oem (device-info|get-bootinfo|get-product-model|get-build-number|reboot-recovery|frp-unlock|unlock|lock)( \{input\})?",
 ))
+# "(bootloader) product:k65v1" from "getvar all", "product: k65v1" from one getvar.
+_VAR = re.compile(r"^(?:\(bootloader\))?\s*([\w.-]+)\s*:[ \t]*(.*?)\s*$", re.MULTILINE)
 _VALUE = re.compile(r"[A-Za-z0-9+/=_.:][A-Za-z0-9+/=_.:-]{0,511}")  # never an option
 
 
@@ -57,6 +60,38 @@ class FastbootEngine:
         if len(serials) == 1:
             return serials[0], "device"
         return None, "several" if serials else "none"
+
+    def read_info(self) -> DeviceInfo:
+        """Read-only: product, serial and lock state; ``extra["status"]`` if it fails."""
+        info = DeviceInfo(mode=DeviceMode.FASTBOOT)
+        try:
+            serial, status = self._only_device()
+        except subprocess.TimeoutExpired:
+            serial, status = None, "none"
+        if serial is None:
+            info.extra["status"] = f"fastboot_{status}"
+            return info
+        values = self._variables(serial, "all")
+        for name in ("product", "unlocked"):  # some bootloaders refuse "all"
+            if name not in values:
+                values.update(self._variables(serial, name))
+        info.model = values.get("product") or None
+        info.extra["serial_no"] = serial
+        unlocked = values.get("unlocked", "").lower()
+        if unlocked in ("yes", "true", "1"):
+            info.extra["bootloader_state"] = "unlocked"
+        elif unlocked in ("no", "false", "0"):
+            info.extra["bootloader_state"] = "locked"
+        return info
+
+    def _variables(self, serial: str, name: str) -> dict[str, str]:
+        try:
+            result = self._fastboot("-s", serial, "getvar", name)
+        except subprocess.TimeoutExpired:
+            return {}
+        if result.returncode != 0:
+            return {}
+        return dict(_VAR.findall(f"{result.stderr}\n{result.stdout}"))
 
     def run_task(self, task: AdbTask, on_line: Callable[[str], None],
                  on_progress: Callable[[int], None] = lambda pct: None,

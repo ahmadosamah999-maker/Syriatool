@@ -99,7 +99,10 @@ class AdbEngine:
             return "none"
 
     def _query_state(self) -> str:
-        result = self._adb("get-state")
+        return self._state_of(self._adb("get-state"))
+
+    @staticmethod
+    def _state_of(result) -> str:
         if result.returncode == 0:
             state = result.stdout.strip()
             return state if state in ("device", "unauthorized", "offline") else "none"
@@ -107,6 +110,8 @@ class AdbEngine:
         for state in ("unauthorized", "offline"):
             if state in result.stderr:
                 return state
+        if "authorizing" in result.stderr:  # the phone is about to ask
+            return "unauthorized"
         return "none"
 
     def status(self) -> str:
@@ -125,9 +130,11 @@ class AdbEngine:
 
     def _query_info(self) -> DeviceInfo:
         info = DeviceInfo(mode=DeviceMode.ADB)
-        state = self._query_state()
+        answer = self._adb("get-state")
+        state = self._state_of(answer)
         if state != "device":
-            info.extra["status"] = state
+            several = "more than one" in answer.stderr
+            info.extra["status"] = "several" if several else state
             return info
 
         getprop = self._adb("shell", "getprop")

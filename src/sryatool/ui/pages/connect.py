@@ -46,6 +46,7 @@ class ConnectPage(QWidget):
         self._worker = None
         self._thread = None
         self._device_busy = False
+        self._passive = False
         self.waiting = False  # mtk is waiting for the phone or reading it
 
         title = QLabel(tr("connect"))
@@ -104,6 +105,11 @@ class ConnectPage(QWidget):
         """Another page owns the device, so nothing here may talk to it."""
         self._device_busy = busy
 
+    def set_passive(self) -> None:
+        """The Workspace reads the phone; two readers would fight over it."""
+        self._passive = True
+        self.auto.hide()
+
     def on_event(self, event) -> None:
         if not self.presence.update(event):
             return
@@ -120,6 +126,8 @@ class ConnectPage(QWidget):
         self._consider(changed=enabled)  # a phone that is already here counts as new
 
     def _consider(self, changed: bool) -> None:
+        if self._passive:
+            return
         mode = self.presence.mode
         wanted = self._auto.should_read(mode, changed)
         if not wanted or self.busy or self._device_busy:
