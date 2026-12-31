@@ -8586,6 +8586,281 @@
         "mtk_fix_logo_hang"
       ],
       "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "xiaomi_poco_m6_pro_4g",
+      "brand": "Xiaomi",
+      "model": "POCO M6 Pro 4G",
+      "name": "POCO M6 Pro 4G (Helio G99 Ultra)",
+      "aliases": [
+        "POCO M6 Pro 4G",
+        "23122PCD1G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6789",
+      "hw_code": "0x1208",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": 3,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6789 (Helio G99/G100) — DA V6 وحماية Preloader/EMI. تحقق من رقم BIT قبل أي كتابة.",
+        "notes_en": "MT6789 (Helio G99/G100) — DA V6 with Preloader/EMI auth. Check the BIT level before any write."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "xiaomi_poco_m4_5g",
+      "brand": "Xiaomi",
+      "model": "POCO M4 5G",
+      "name": "POCO M4 5G / Redmi Note 11R (Dimensity 700)",
+      "aliases": [
+        "POCO M4 5G",
+        "Redmi Note 11R",
+        "22041219PG"
+      ],
+      "platform": "mtk",
+      "soc": "MT6833",
+      "hw_code": "0x0989",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6833 (Dimensity 700/6080) — DA V6 وقسم Preloader.",
+        "notes_en": "MT6833 (Dimensity 700/6080) — DA V6 with the Preloader partition."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "xiaomi_poco_m5s",
+      "brand": "Xiaomi",
+      "model": "POCO M5s",
+      "name": "POCO M5s (Helio G95)",
+      "aliases": [
+        "POCO M5s",
+        "2207117BPG"
+      ],
+      "platform": "mtk",
+      "soc": "MT6785",
+      "hw_code": "0x0813",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6785 (Helio G95/G90T) — DA V5 وقسم Preloader.",
+        "notes_en": "MT6785 (Helio G95/G90T) — DA V5 with the Preloader partition."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "xiaomi_note_10_4g",
+      "brand": "Xiaomi",
+      "model": "Redmi Note 10 4G",
+      "name": "Redmi Note 10 4G (mojito / SD678)",
+      "aliases": [
+        "mojito",
+        "sunny",
+        "Note 10 4G",
+        "M2101K7AG"
+      ],
+      "platform": "qcom",
+      "soc": "SM6115",
+      "hw_code": "0x0014d0e1",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "firehose_no_auth",
+        "auth_mode": "firehose_no_auth",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج Snapdragon 662 (SM6115)؛ يدعم Firehose No-Auth في وضع EDL 9008.",
+        "notes_en": "Snapdragon 662 (SM6115); supports No-Auth Firehose in EDL 9008."
+      },
+      "connect_hint_ar": "أدخل الهاتف وضع Qualcomm EDL 9008 (عبر نقاط Test Point أو كابل EDL أو adb reboot edl).",
+      "connect_hint_en": "Enter Qualcomm EDL 9008 mode (via Test Point, EDL cable, or adb reboot edl).",
+      "loader": {
+        "memory": "ufs",
+        "firehose_hint": "prog_firehose_ddr_sm6115_lime.elf"
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "qcom_erase_frp",
+        "qcom_clear_cache",
+        "qcom_reset_data",
+        "adb_frp_reset",
+        "fastboot_erase_frp",
+        "fastboot_unlock_bootloader"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "xiaomi_redmi_13c_5g",
+      "brand": "Xiaomi",
+      "model": "Redmi 13C 5G",
+      "name": "Redmi 13C 5G / POCO C65 5G (Dimensity 6100+)",
+      "aliases": [
+        "Redmi 13C 5G",
+        "13c 5g",
+        "24040RA98G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6835",
+      "hw_code": "0x1209",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "auth_v6",
+        "auth_mode": "da_v6_auth",
+        "max_supported_bit": 3,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6835 (Dimensity 6100+/6300) — DA V6 مع ملف Preloader مطابق.",
+        "notes_en": "MT6835 (Dimensity 6100+/6300) — DA V6 with a matching Preloader."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v6",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "xiaomi_redmi_10_prime",
+      "brand": "Xiaomi",
+      "model": "Redmi 10 Prime",
+      "name": "Redmi 10 Prime / 10 Prime 2022 (Helio G88)",
+      "aliases": [
+        "Redmi 10 Prime",
+        "21061119BI"
+      ],
+      "platform": "mtk",
+      "soc": "MT6768",
+      "hw_code": "0x0707",
+      "storage": "eMMC",
+      "security": {
+        "brom_status": "open",
+        "auth_mode": "brom_exploit",
+        "max_supported_bit": null,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6768 — يتصل عبر وضع Preloader/EMI مع DA V5 حديث.",
+        "notes_en": "MT6768 — connects via Preloader/EMI mode with a recent DA V5."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang",
+        "mtk_unlock_bootloader",
+        "mtk_lock_bootloader",
+        "adb_frp_reset"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
+    },
+    {
+      "id": "xiaomi_note_9t_5g",
+      "brand": "Xiaomi",
+      "model": "Redmi Note 9T 5G",
+      "name": "Redmi Note 9T 5G (cannon / Dimensity 800U)",
+      "aliases": [
+        "cannon",
+        "Note 9T",
+        "M2007J22G"
+      ],
+      "platform": "mtk",
+      "soc": "MT6853",
+      "hw_code": "0x0996",
+      "storage": "UFS",
+      "security": {
+        "brom_status": "bit_dependent",
+        "auth_mode": "preloader_emi",
+        "max_supported_bit": 4,
+        "secure_boot": true,
+        "notes_ar": "معالج MT6853 (Dimensity 800U/720) — DA V5/V6 وقسم Preloader.",
+        "notes_en": "MT6853 (Dimensity 800U/720) — DA V5/V6 with the Preloader partition."
+      },
+      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (رفع الصوت + خفض الصوت) معًا ثم صِل الكابل.",
+      "connect_hint_en": "Power off completely, hold Volume Up + Volume Down together, then plug USB.",
+      "loader": {
+        "da_mode": "v5",
+        "preloader_hint": ""
+      },
+      "operations": [
+        "read_info",
+        "backup_partitions",
+        "mtk_flash_scatter",
+        "mtk_erase_frp",
+        "mtk_clear_cache",
+        "mtk_fix_logo_hang"
+      ],
+      "technician_notes": "أُضيف من مواصفات عامة منشورة؛ غير مُختبَر على جهاز بعد — تحقّق من الـ loader على الجهاز."
     }
   ]
 }
