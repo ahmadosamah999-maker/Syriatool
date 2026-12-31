@@ -111,14 +111,14 @@ def test_a_failed_read_says_why_and_a_retry_does_not_repeat_it(w):
 def test_a_cancelled_wait_is_not_a_read(w):
     w.handle_event(BROM)
     w.set_device_info(DeviceInfo(mode=DeviceMode.MTK_BROM, extra={"status": "cancelled"}))
-    assert w.current_info() is None and "Device read" not in log(w)
+    assert w.current_info() is None and "license binding" not in log(w)
 
 
 def test_a_chip_without_a_da_is_shown_with_a_warning(w):
     w.handle_event(BROM)
     w.set_device_info(mtk_info(loader_error="no DA for 0x707"))
     assert w._chip_value.text() == "MT6769"
-    assert "DA" in log(w) and "Device read" not in log(w)
+    assert "DA" in log(w) and "license binding" not in log(w)
 
 
 def test_start_stays_locked_after_another_operation(w):
