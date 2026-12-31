@@ -236,6 +236,13 @@ def _self_check(app, window, folder: str, workspace=None) -> int:
             extra={"usb": "0E8D:201D"}))
         app.processEvents()
         saved.append(workspace.grab().save(os.path.join(folder, "ws_mtp.png")))
+        # Settings opens as its own window; the old tabbed MainWindow never shows.
+        workspace.settings_requested.emit()
+        app.processEvents()
+        settings_page = window.page("settings")
+        saved.append(settings_page.isVisible()
+                     and settings_page.grab().save(os.path.join(folder, "ws_settings.png")))
+        saved.append(not window.isVisible())  # the classic interface is gone for good
     write_text(os.path.join(folder, "support.txt"), window.page("logs").make_report())
     return 0 if all(saved) and not app.windowIcon().isNull() else 1
 
@@ -319,15 +326,11 @@ def main() -> int:
     window.page("device_info").set_loaders_dir(LOADERS_DIR)
     window.page("readiness").configure(LOADERS_DIR, DRIVERS_DIR, BUNDLE_DIR, settings)
     window.page("spd_hub").load_presets(LOADERS_DIR, BUNDLE_DIR)
-    # Workspace is the default shipping UI (approved auto-detect single-screen
-    # layout). SRYATOOL_UI=classic restores the classic MainWindow. MainWindow is
-    # still created above as the USB/event + busy-state backbone the poll loop
-    # relies on; it is only shown in classic mode.
-    classic = os.environ.get("SRYATOOL_UI") == "classic"
-    if classic:
-        window.show()
+    # The Workspace is the only interface. MainWindow is still built above as the
+    # pages + USB/event + busy-state backbone the Workspace and poll loop reuse,
+    # but it is never shown; Settings opens its settings page as its own window.
     workspace = None
-    if not classic:
+    if True:
         from sryatool.ui.workspace import WorkspaceWindow
         from sryatool.ui.workspace_runner import WorkspaceRunner
         from sryatool.ui.workers import (
@@ -586,10 +589,15 @@ def main() -> int:
                 workspace.stop_refused()
 
         def _ws_settings() -> None:
-            window.goto("settings")
-            window.show()
-            window.raise_()
-            window.activateWindow()
+            page = window.page("settings")
+            if page.parent() is not None:  # detach once from the hidden MainWindow
+                page.setParent(None)
+                page.setWindowFlag(Qt.WindowType.Window, True)
+                page.setWindowTitle(tr("settings"))
+                page.resize(720, 760)
+            page.show()
+            page.raise_()
+            page.activateWindow()
 
         def _run_ws_builtin(key: str) -> None:
             from sryatool.ui.workspace_builtins import resolve_builtin
@@ -720,7 +728,6 @@ def main() -> int:
             lambda on: window.page("settings").change(auto_read=on))
         workspace.closed.connect(window.close)
         window.follow_workspace(workspace)
-        window.hide()
         workspace.show()
     def report_usb_error(text: str) -> None:
         logbus.log(text)
