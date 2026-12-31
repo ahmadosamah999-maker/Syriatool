@@ -32,6 +32,7 @@ from sryatool.core.pac_extractor import load_spd_profiles
 from sryatool.core.qcom_loaders import QCOM_SOC_HWIDS, normalize_hwid
 from sryatool.core.types import Partition
 from sryatool.engines.adb_engine import FRP_RESET_COMMANDS, AdbTask
+from sryatool.engines.service_tools import CHROME_URL, YOUTUBE_URL, open_youtube_or_chrome
 from sryatool.ui import workspace_catalog
 from sryatool.ui.workspace_builtins import resolve_builtin
 
@@ -137,6 +138,10 @@ def test_every_platform_has_a_simulated_phone():
     assert set(maintenance_profiles.PLATFORMS) == simulated
     # Samsung download mode has no processor registry; its flow is tested on its own.
     assert set(workspace_catalog.PLATFORMS) == simulated | {"samsung"}
+    # MTP is a running phone with debugging off: read and browser only. It may not
+    # gain a maintenance profile or a full-control slot without a simulated phone here.
+    assert "mtp" in workspace_catalog.ALL_PLATFORMS and "mtp" not in workspace_catalog.PLATFORMS
+    assert "mtp" not in {p.platform for p in PROFILES.values()}
 
 
 # --- Operations --------------------------------------------------------------------------
@@ -442,6 +447,28 @@ def test_reboot_button(key, platform, tmp_path):
         else:
             assert result.ok == (fault is None)
             assert bench.phone.changes == [("command", *command)]
+
+
+BROWSER_URLS = {"open_youtube": YOUTUBE_URL, "open_chrome": CHROME_URL}
+
+
+def test_browser_button_opens_the_url_over_adb(tmp_path):
+    """The browser buttons, run for real over ADB. Their MTP path is Windows WPD /
+    raw USB, which is not simulated, so only the ADB seam runs here."""
+    assert {key for key, places in WORKSPACE.items()
+            if "browser" in places.values()} == set(BROWSER_URLS)
+    for key, url in BROWSER_URLS.items():
+        assert WORKSPACE[key] == {"adb": "browser", "mtp": "browser"}
+        view = ("command", "shell", "am", "start", "-a",
+                "android.intent.action.VIEW", "-d", url)
+        for fault in (None, "tool_error"):
+            bench = make_bench(tmp_path / f"{key}-{fault}", "adb", fault=fault)
+            result = open_youtube_or_chrome(
+                url, bench.engine, ignore,
+                mtp_send_fn=lambda _u: False,               # never touch real USB
+                wpd_send_fn=lambda _u, _emit: (False, ""))  # never touch real WPD
+            assert result.ok == (fault is None)
+            assert bench.phone.changes == [view]
 
 
 def test_mtk_reboot_button(tmp_path):
