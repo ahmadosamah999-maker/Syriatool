@@ -6,6 +6,7 @@ from dataclasses import replace
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -263,6 +264,14 @@ class SettingsPage(QWidget):
         language_layout.addWidget(self.language)
         language_layout.addWidget(language_hint)
 
+        self.theme = QComboBox()
+        self.theme.addItem("أزرق (Blue)", "blue")
+        self.theme.addItem("أسود (Black)", "black")
+        self.theme.addItem("فاتح (Light)", "light")
+        theme_box = QGroupBox("السمة / Theme")
+        theme_layout = QVBoxLayout(theme_box)
+        theme_layout.addWidget(self.theme)
+
         drivers = QGroupBox(tr("drivers"))
         drivers_layout = QVBoxLayout(drivers)
         drivers_hint = QLabel(tr("drivers_hint"))
@@ -293,7 +302,7 @@ class SettingsPage(QWidget):
         content = QWidget()
         boxes = QVBoxLayout(content)
         boxes.setContentsMargins(0, 0, 8, 0)
-        for box in (ota_box, files, spd_box, qcom_box, write_box, language_box, drivers):
+        for box in (ota_box, files, spd_box, qcom_box, write_box, language_box, theme_box, drivers):
             boxes.addWidget(box)
         boxes.addStretch()
         scroll = QScrollArea()  # a small window must not squeeze the texts
@@ -325,6 +334,20 @@ class SettingsPage(QWidget):
         self.enable_write.toggled.connect(self._on_enable_write_toggled)
         self.language.currentIndexChanged.connect(
             lambda _index: self.change(language=self.language.currentData()))
+        self.theme.currentIndexChanged.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, _index: int) -> None:
+        name = self.theme.currentData()
+        self.change(theme=name)
+        self._apply_theme(name)
+
+    def _apply_theme(self, name: str) -> None:
+        """Re-skin the whole app immediately, so the choice is visible at once."""
+        from sryatool.ui.strings import is_rtl
+        from sryatool.ui.theme import RTL_EXTRA, stylesheet
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(stylesheet(name) + (RTL_EXTRA if is_rtl() else ""))
 
     def load_spd_presets(self, loaders_dir: str = "", bundle_dir: str = "") -> None:
         """Populate SPD chip presets from ``spd_profiles.json`` without changing current settings."""
@@ -592,6 +615,9 @@ class SettingsPage(QWidget):
         self.language.blockSignals(True)
         self.language.setCurrentIndex(self.language.findData(settings.language))
         self.language.blockSignals(False)
+        self.theme.blockSignals(True)
+        self.theme.setCurrentIndex(self.theme.findData(settings.theme))
+        self.theme.blockSignals(False)
 
     def change(self, **values) -> None:
         self._settings = replace(self._settings, **values)

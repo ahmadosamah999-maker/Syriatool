@@ -38,7 +38,7 @@ from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
 from sryatool.ui.strings import is_rtl, set_language, tr
-from sryatool.ui.theme import RTL_EXTRA, STYLESHEET
+from sryatool.ui.theme import RTL_EXTRA, stylesheet
 
 POLL_INTERVAL_MS = 1000
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "settings.json")
@@ -209,7 +209,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
     app.setWindowIcon(QIcon(ICON_PATH))
-    app.setStyleSheet(STYLESHEET + (RTL_EXTRA if is_rtl() else ""))
+    app.setStyleSheet(stylesheet(settings.theme) + (RTL_EXTRA if is_rtl() else ""))
     app.setLayoutDirection(  # dialogs included
         Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight)
 
