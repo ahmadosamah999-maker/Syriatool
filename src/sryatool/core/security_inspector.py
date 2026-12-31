@@ -119,6 +119,8 @@ def inspect_security(
             details_en.append(f"Qualcomm EDL VIP / Auth ({model.soc}): requires PK_HASH-matched Firehose.")
             rec_ar.append("تحقق من مطابقة HWID وPK_HASH في الإعدادات واحفظ نسخة احتياطية من modemst1/2 وfsg وpersist أولًا.")
             rec_en.append("Verify HWID & PK_HASH match in Settings and back up modemst1/2, fsg and persist first.")
+            rec_ar.append("ملاحظة: بعض الشركات (مثل شاومي) تقفل EDL خلف Firehose موقّع/حساب مصرّح؛ بدونه لا يمكن الخدمة عبر EDL — وهذا قفل من الشركة لا عيب في الأداة.")
+            rec_en.append("Note: some vendors (e.g. Xiaomi) gate EDL behind a signed Firehose / authorized account; without it, EDL servicing is not possible — a vendor lock, not a tool fault.")
         elif brom_status == "firehose_no_auth" or auth_mode == "firehose_no_auth":
             details_ar.append(f"معالج كوالكوم ({model.soc}) يدعم Firehose قياسي بدون مصادقة سحابية (No-Auth).")
             details_en.append(f"Qualcomm SoC ({model.soc}) supports standard No-Auth Firehose programmer.")
