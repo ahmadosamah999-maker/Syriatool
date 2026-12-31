@@ -282,10 +282,15 @@ def main() -> int:
     window.page("device_info").set_loaders_dir(LOADERS_DIR)
     window.page("readiness").configure(LOADERS_DIR, DRIVERS_DIR, BUNDLE_DIR, settings)
     window.page("spd_hub").load_presets(LOADERS_DIR, BUNDLE_DIR)
-    window.show()
-    # Optional preview of the new Workspace UI; the shipping window is untouched.
+    # Workspace is the default shipping UI (approved auto-detect single-screen
+    # layout). SRYATOOL_UI=classic restores the classic MainWindow. MainWindow is
+    # still created above as the USB/event + busy-state backbone the poll loop
+    # relies on; it is only shown in classic mode.
+    classic = os.environ.get("SRYATOOL_UI") == "classic"
+    if classic:
+        window.show()
     workspace = None
-    if os.environ.get("SRYATOOL_UI") == "workspace":
+    if not classic:
         from sryatool.ui.workspace import WorkspaceWindow
         from sryatool.ui.workspace_runner import WorkspaceRunner
         from sryatool.ui.workers import MaintenanceWorker, start_in_thread
@@ -336,10 +341,10 @@ def main() -> int:
             say = workspace.console.say
             device = workspace.current_device() or ""
             if _ws_client is None:
-                if os.environ.get("SRYATOOL_LICENSE_DEV") == "1":
-                    on_ok("dev")
-                    return
-                say("خادم الترخيص غير مُهيّأ — العملية المدفوعة متوقفة", "WARN")
+                # No license server configured yet: run the operation unlocked so
+                # the tool is fully usable for on-device testing now. Real gating
+                # activates automatically once SRYATOOL_LICENSE_SERVER is set.
+                on_ok("dev")
                 return
             from sryatool.ui.workers import AuthorizeWorker
             workspace.set_operation_busy(True)  # locked across the network call too
