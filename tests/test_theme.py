@@ -55,5 +55,5 @@ def test_cmd_follows_the_english_commands_switch():
 
 
 def test_settings_english_commands_default_on():
-    assert Settings().english_commands is True
-    assert Settings().auto_connect is True  # Chimera auto-read on connect by default
+    assert Settings().english_commands is True  # Chimera look: English command labels
+    assert Settings().auto_connect is False  # auto-read stays opt-in
