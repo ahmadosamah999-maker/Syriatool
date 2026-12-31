@@ -355,6 +355,59 @@ def install_inf_drivers(
     )
 
 
+def install_driver_installers(
+    folder: str,
+    run: Callable = subprocess.run,
+    platform_name: str | None = None,
+) -> DriverInstallResult:
+    """Run bundled ``.msi``/``.exe`` driver installers (e.g. UsbDk) and wait.
+
+    UsbDk — the libusb filter MediaTek BROM/Preloader reads need on Windows — is
+    an MSI, so ``install_inf_drivers`` (pnputil, .inf only) cannot deploy it. This
+    runs each installer: MSI via ``msiexec /i … /passive /norestart`` (a progress
+    window plus the UAC elevation prompt), silent ``.exe`` with ``/S``.
+    """
+    plat = sys.platform if platform_name is None else platform_name
+    if plat != "win32":
+        return DriverInstallResult(
+            False, failed=["running driver installers is only supported on Windows"])
+    packages = [pkg for pkg in scan_driver_folder(folder) if pkg.kind == "installer"]
+    if not packages:
+        return DriverInstallResult(False, failed=["no .msi/.exe driver installers found"])
+
+    installed: list[str] = []
+    failed: list[str] = []
+    output: list[str] = []
+    for pkg in packages:
+        try:
+            if pkg.path.lower().endswith(".msi"):
+                cmd = ["msiexec", "/i", pkg.path, "/passive", "/norestart"]
+            else:
+                cmd = [pkg.path, "/S"]
+            proc = run(
+                cmd, capture_output=True, encoding="utf-8",
+                errors="replace", timeout=300,
+            )
+            detail = (proc.stdout or proc.stderr or "").strip()
+            if detail:
+                output.append(f"{pkg.name}: {detail}")
+            if proc.returncode in (0, 1641, 3010):
+                # 0 = installed, 1641 = reboot initiated, 3010 = reboot required
+                installed.append(pkg.name)
+            elif proc.returncode == 1602:
+                failed.append(f"{pkg.name} (ألغى المستخدم التثبيت)")
+            else:
+                failed.append(f"{pkg.name} (exit {proc.returncode})")
+        except Exception as exc:
+            failed.append(f"{pkg.name}: {str(exc) or type(exc).__name__}")
+    return DriverInstallResult(
+        ok=bool(installed) and not failed,
+        installed=installed,
+        failed=failed,
+        output=output,
+    )
+
+
 def launch_driver_installer(path: str, platform_name: str | None = None) -> tuple[bool, str]:
     """Launch a local Windows .exe/.msi driver installer safely."""
     plat = sys.platform if platform_name is None else platform_name

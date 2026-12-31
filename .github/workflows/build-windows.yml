@@ -109,6 +109,34 @@ jobs:
             Copy-Item $target vendor/spd/spd_dump.exe
           }
 
+      # UsbDk — the libusb filter MediaTek BROM/Preloader reads need on Windows.
+      # Bundled into drivers/ so the app can install it (Settings -> Install
+      # drivers, or the Workspace connect screen). Verified by MSI magic + size;
+      # set the repo variable USBDK_SHA256 to also pin the hash.
+      - name: Fetch and verify UsbDk (MTK BROM USB driver)
+        shell: pwsh
+        env:
+          USBDK_VERSION: '1.0.22'
+          USBDK_SHA256: ${{ vars.USBDK_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $v = $env:USBDK_VERSION
+          $file = "UsbDk_${v}_x64.msi"
+          $url = "https://github.com/daynix/UsbDk/releases/download/v$v/$file"
+          New-Item -ItemType Directory -Force drivers | Out-Null
+          Invoke-WebRequest $url -OutFile "drivers/$file"
+          $size = (Get-Item "drivers/$file").Length
+          if ($size -lt 500000) { throw "UsbDk download too small ($size bytes)" }
+          $bytes = [System.IO.File]::ReadAllBytes("drivers/$file")[0..7]
+          $magic = (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+          if ($magic -ne 'd0cf11e0a1b11ae1') { throw "UsbDk is not a valid MSI (magic $magic)" }
+          $sha = (Get-FileHash -Algorithm SHA256 "drivers/$file").Hash
+          if ($env:USBDK_SHA256 -and $sha -ne $env:USBDK_SHA256) {
+            throw "UsbDk SHA-256 mismatch: expected $($env:USBDK_SHA256), got $sha"
+          }
+          Write-Host "UsbDk $v bundled ($size bytes, sha256 $sha)"
+
       # The spec ends with a loader check that fails the build; do not soften it.
       - name: Build the application folder (dist/Syriatool)
         run: pyinstaller --noconfirm packaging/sryatool.spec

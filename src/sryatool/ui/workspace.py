@@ -85,6 +85,7 @@ class WorkspaceWindow(QMainWindow):
     run_operation = Signal(str)  # operation key
     adb_scan = Signal()
     com_scan = Signal()
+    install_drivers = Signal()  # install bundled USB drivers (UsbDk etc.)
 
     def __init__(self, engines=None, logbus=None, run=None, runner=None, parent=None):
         super().__init__(parent)
@@ -185,13 +186,18 @@ class WorkspaceWindow(QMainWindow):
         intro = QLabel("Syriatool detects the phone, reads it, and opens the tasks it supports.")
         intro.setObjectName("WsMuted")
         intro.setWordWrap(True)
-        hint = QLabel("USB drivers are installed. If a phone does not appear, use ADB Scan or COM Scan above.")
+        hint = QLabel("First time? Install the USB drivers below (needed for MediaTek BROM). "
+                      "If a phone does not appear, use ADB Scan or COM Scan above.")
         hint.setObjectName("WsMuted")
         hint.setWordWrap(True)
+        self._install_drivers_button = QPushButton("Install USB drivers / تثبيت تعريفات USB")
+        self._install_drivers_button.clicked.connect(self.install_drivers.emit)
         box.addWidget(title)
         box.addWidget(intro)
         box.addSpacing(8)
         box.addWidget(hint)
+        box.addSpacing(6)
+        box.addWidget(self._install_drivers_button)
         row = QHBoxLayout()
         row.addStretch(1)
         row.addWidget(card, 2)

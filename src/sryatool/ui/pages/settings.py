@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from sryatool.core.drivers import install_inf_drivers
+from sryatool.core.drivers import install_driver_installers, install_inf_drivers
 from sryatool.core.loader_downloader import download_mtk_loaders
 from sryatool.core.loaders import LoaderError, import_da_folder
 from sryatool.core.qcom_loaders import QcomLoaderError, import_firehose_folder
@@ -485,12 +485,17 @@ class SettingsPage(QWidget):
         self.change(enable_write=on)
 
     def _install_drivers(self) -> None:
-        result = install_inf_drivers(self.drivers_dir)
+        inf = install_inf_drivers(self.drivers_dir)
+        msi = install_driver_installers(self.drivers_dir)  # UsbDk etc. (MTK BROM)
+        installed = inf.installed + msi.installed
+        # Drop the "nothing of this kind found" sentinels so one empty category
+        # doesn't look like a failure when the other installed fine.
+        failed = [f for f in (inf.failed + msi.failed) if not f.startswith("no .")]
         parts = []
-        if result.installed:
-            parts.append(tr("drivers_installed") + ": " + ", ".join(result.installed))
-        if result.failed:
-            parts.append(tr("drivers_failed") + ": " + "; ".join(result.failed))
+        if installed:
+            parts.append(tr("drivers_installed") + ": " + ", ".join(installed))
+        if failed:
+            parts.append(tr("drivers_failed") + ": " + "; ".join(failed))
         text = "\n".join(parts) or tr("drivers_failed")
         self.drivers_result.setText(text)
         self.drivers_result.show()
