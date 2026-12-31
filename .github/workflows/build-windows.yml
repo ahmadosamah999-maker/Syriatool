@@ -109,6 +109,27 @@ jobs:
             Copy-Item $target vendor/spd/spd_dump.exe
           }
 
+      # UsbDk: the driver libusb needs on Windows for MediaTek BROM/Preloader.
+      # Goes into drivers/, which the build packs and the app installs from. The tag
+      # (v1.00-22) and the file (1.0.22) are numbered differently upstream.
+      - name: Fetch and verify UsbDk (MTK BROM USB driver)
+        shell: pwsh
+        env:
+          USBDK_TAG: 'v1.00-22'
+          USBDK_FILE: 'UsbDk_1.0.22_x64.msi'
+          USBDK_SHA256: '91f6f695e1e13c656024e6d3b55620bf08d8835ef05ee0496935ba6bb62466a5'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $target = "drivers/$env:USBDK_FILE"
+          Invoke-WebRequest "https://github.com/daynix/UsbDk/releases/download/$env:USBDK_TAG/$env:USBDK_FILE" -OutFile $target
+          $actual = (Get-FileHash -Algorithm SHA256 $target).Hash
+          if ($actual -ne $env:USBDK_SHA256) {
+            throw "SHA-256 mismatch for ${target}: expected $env:USBDK_SHA256, got $actual"
+          }
+          $signature = Get-AuthenticodeSignature $target
+          Write-Output "UsbDk signature: $($signature.Status), $($signature.SignerCertificate.Subject)"
+
       # The spec ends with a loader check that fails the build; do not soften it.
       - name: Build the application folder (dist/Syriatool)
         run: pyinstaller --noconfirm packaging/sryatool.spec
@@ -136,6 +157,9 @@ jobs:
           }
           if (-not (Test-Path dist/Syriatool/_internal/config/ota_manifest.json)) {
             throw 'ota_manifest.json was not packed'
+          }
+          if (-not (Test-Path dist/Syriatool/_internal/drivers/UsbDk_*_x64.msi)) {
+            throw 'the UsbDk installer was not packed'
           }
           if ($app.ExitCode -ne 0) { throw "Syriatool.exe failed with $($app.ExitCode)" }
 
@@ -179,6 +203,19 @@ jobs:
           name: Syriatool-Setup
           path: dist/installer/Syriatool-Setup-*.exe
           if-no-files-found: error
+
+      # Last, because it changes the runner's USB stack: the code behind the app's
+      # button installs the packed UsbDk for real, then must find it installed.
+      - name: Install the packed UsbDk with the app's own code
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          PYTHONPATH: src
+          PYTHONIOENCODING: utf-8
+        run: |
+          python scripts/check_driver_install.py dist/Syriatool/_internal/drivers
+          if ($LASTEXITCODE -ne 0) { throw "driver install check failed with $LASTEXITCODE" }
+          sc.exe query UsbDk
 
   # وسم v* فقط: ينشر Release ويرفق المثبّت. Only this job can write to the repo.
   release:

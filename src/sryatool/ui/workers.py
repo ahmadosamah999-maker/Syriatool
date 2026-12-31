@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
+from sryatool.core.drivers import DriverInstallResult, describe_install, install_all_drivers
 from sryatool.core.maintenance_service import CancelToken
 from sryatool.core.types import DeviceInfo, DeviceMode
 from sryatool.engines.adb_engine import TaskResult
@@ -45,6 +46,27 @@ def start_in_thread(worker: QObject, owner: QObject,
     thread.finished.connect(_Ending(owner, thread, on_done).run)
     thread.start()
     return thread
+
+
+class DriverInstallWorker(QObject):
+    """Install the drivers in a folder; the installers can take minutes."""
+
+    report = Signal(str, str)  # text, console level
+    finished = Signal(object)  # DriverInstallResult
+
+    def __init__(self, drivers_dir: str):
+        super().__init__()
+        self._drivers_dir = drivers_dir
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result = install_all_drivers(self._drivers_dir)
+        except Exception as exc:  # ``finished`` must always come, or the page stays locked
+            result = DriverInstallResult(False, failed=[str(exc) or type(exc).__name__])
+        for text, level in describe_install(result):
+            self.report.emit(text, level)
+        self.finished.emit(result)
 
 
 class TaskWorker(QObject):

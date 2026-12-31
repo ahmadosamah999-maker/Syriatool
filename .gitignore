@@ -9,6 +9,8 @@ build/
 # Third-party binaries the builder drops in.
 vendor/**/*.exe
 vendor/**/*.dll
+drivers/**/*.msi
+drivers/**/*.exe
 # The technician's DA and preloader files must never reach this repository.
 /loaders/*
 !/loaders/compatibility.json

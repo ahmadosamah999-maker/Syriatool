@@ -959,3 +959,25 @@ def test_phase4_pro_ui_controls_and_spd_tab_wiring(qapp, fake_monitor, logbus):
     assert settings_page.install_drivers_button.isEnabled()
     assert settings_page.download_loaders_button.isEnabled()
     assert settings_page.mtk_transport.currentData() == "auto"
+
+
+def test_settings_installs_drivers_off_the_ui_thread(qapp, fake_monitor, logbus, monkeypatch):
+    from sryatool.core.drivers import DriverInstallResult
+    from sryatool.ui import workers
+
+    seen = []
+
+    def fake(folder):
+        seen.append((folder, QThread.currentThread() is qapp.thread()))
+        return DriverInstallResult(True, installed=["UsbDk.msi"])
+
+    monkeypatch.setattr(workers, "install_all_drivers", fake)
+    w = MainWindow(engines=SimpleNamespace(adb=None, mtk=None), monitor=fake_monitor,
+                   logbus=logbus, settings=Settings())
+    page = w.page("settings")
+    page.drivers_dir = "folder"
+    page.install_drivers_button.click()
+    assert not page.install_drivers_button.isEnabled()
+    run_until(lambda: page.install_drivers_button.isEnabled())
+    assert seen == [("folder", False)]
+    assert "UsbDk.msi" in page.drivers_result.text()
