@@ -316,10 +316,18 @@ def main() -> int:
         def _ws_run_worker(worker, on_finish=None) -> None:
             """Start a worker under the busy guard; hold its reference until the
             thread ends, so a second operation can't destroy a running thread."""
+            # worker.line -> console.say is a bound method of a main-thread QObject,
+            # so Qt delivers it queued (safe). on_finish, however, is often a lambda
+            # that updates widgets; connecting it straight to the cross-thread
+            # finished signal would run it on the WORKER thread and crash Qt. So we
+            # only capture the result on the worker thread (a dict write is safe)
+            # and invoke on_finish from _done, which runs on the main thread.
             if hasattr(worker, "line"):
                 worker.line.connect(workspace.console.say)
-            if on_finish is not None and hasattr(worker, "finished"):
-                worker.finished.connect(on_finish)
+            result: dict = {}
+            if hasattr(worker, "finished"):
+                worker.finished.connect(
+                    lambda *a: result.__setitem__("value", a[0] if a else None))
             live = getattr(workspace, "_ws_live", [])
             live.append(worker)
             workspace._ws_live = live
@@ -331,6 +339,8 @@ def main() -> int:
                     live.remove(worker)
                 except ValueError:
                     pass
+                if on_finish is not None and "value" in result:
+                    on_finish(result["value"])
 
             workspace._ws_thread = start_in_thread(worker, workspace, _done)
 
@@ -497,8 +507,7 @@ def main() -> int:
                     say("Read Info: no engine for this mode", "WARN")
                     return
                 worker = InfoWorker(engine, mode)
-                worker.finished.connect(lambda info: workspace.set_device_info(info))
-                _ws_run_worker(worker)
+                _ws_run_worker(worker, on_finish=workspace.set_device_info)
             elif action.kind == "reboot":
                 engine = getattr(engines, action.engine_attr, None)
                 if engine is None or not hasattr(engine, "reboot_normal"):
@@ -545,7 +554,9 @@ def main() -> int:
 
             def _start_profile(_voucher=None):
                 worker = MaintenanceWorker(_ws_service, profile, "")
-                worker.phase.connect(lambda p: workspace.console.say(f"phase: {p}"))
+                # Bound method of a main-thread QObject -> Qt delivers it queued.
+                # A lambda here would run on the worker thread and crash Qt.
+                worker.phase.connect(workspace.console.say)
                 _ws_run_worker(worker, on_finish=lambda res: workspace.console.say(
                     "done" if getattr(res, "ok", False) else "failed",
                     "OK" if getattr(res, "ok", False) else "WARN"))

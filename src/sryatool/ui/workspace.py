@@ -131,7 +131,7 @@ class WorkspaceWindow(QMainWindow):
         header.setFixedHeight(52)
         logo = QLabel("Syriatool")
         logo.setObjectName("WsLogo")
-        licence = QLabel("Licensed · 312 days")
+        licence = QLabel("Trial · وضع تجريبي")
         licence.setObjectName("WsPill")
         self._adb_button = QPushButton("ADB Scan")
         self._adb_button.setObjectName("WsGhost")
@@ -153,6 +153,15 @@ class WorkspaceWindow(QMainWindow):
             dot.setCheckable(True)
             dot.setFixedSize(QSize(26, 26))
             dot.setChecked(name == self._theme)
+            dot.setToolTip(name)
+            # Each dot wears its own theme's colour so the switcher reads at a
+            # glance (the shared qss can only paint them all one colour).
+            swatch = THEMES[name]["swatch"]
+            dot.setStyleSheet(
+                f"#WsSwatch {{ background: {swatch}; border-radius: 13px;"
+                f" border: 2px solid rgba(255,255,255,0.35); }}"
+                f"#WsSwatch:checked {{ border: 3px solid #FFFFFF; }}"
+            )
             dot.clicked.connect(lambda _checked=False, n=name: self._set_theme(n))
             theme_group.addButton(dot)
             theme_row.addWidget(dot)
@@ -491,7 +500,7 @@ class WorkspaceWindow(QMainWindow):
             inner.addWidget(name)
             inner.addStretch(1)
             inner.addWidget(tag)
-            button.setFixedHeight(58)
+            button.setFixedHeight(46)  # tighter, denser list (less empty space)
             button.clicked.connect(lambda _c=False, k=op.key: self._select(k))
             self._ops_box.addWidget(button)
             self._op_buttons[op.key] = button
