@@ -395,14 +395,16 @@ def install_driver_installers(
             continue
         try:
             if pkg.path.lower().endswith(".msi"):
-                cmd = ["msiexec", "/i", pkg.path, "/passive", "/norestart"]
+                # msiexec reads "/" as a switch; abspath gives backslashes on Windows.
+                cmd = ["msiexec", "/i", os.path.abspath(pkg.path), "/passive", "/norestart"]
             else:
                 cmd = [pkg.path, "/S"]
             proc = run(
                 cmd, capture_output=True, encoding="utf-8",
                 errors="replace", timeout=300,
             )
-            detail = (proc.stdout or proc.stderr or "").strip()
+            # msiexec writes UTF-16
+            detail = (proc.stdout or proc.stderr or "").replace("\0", "").strip()
             if detail:
                 output.append(f"{pkg.name}: {detail}")
             if proc.returncode in (0, 1641, 3010):

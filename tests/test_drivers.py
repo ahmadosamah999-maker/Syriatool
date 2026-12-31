@@ -104,6 +104,21 @@ def test_install_all_drivers_installs_inf_and_usbdk_and_reports_reboot(tmp_path)
     assert any("أعد تشغيل" in text for text, _level in describe_install(res))
 
 
+def test_msi_path_is_absolute_and_native(tmp_path, monkeypatch):
+    """msiexec takes "/" for a switch and answers 1619."""
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "UsbDk.msi").write_bytes(b"msi")
+    monkeypatch.chdir(tmp_path)
+    paths = []
+
+    def run(argv, **kwargs):
+        paths.append(argv[2])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    install_driver_installers("./sub", run=run, platform_name="win32")
+    assert paths == [os.path.abspath(os.path.join("sub", "UsbDk.msi"))]
+
+
 def test_install_all_drivers_skips_usbdk_when_already_installed(tmp_path):
     (tmp_path / "UsbDk_1.0.22_x64.msi").write_bytes(b"msi")
     calls = []
