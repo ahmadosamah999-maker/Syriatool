@@ -613,7 +613,7 @@ class WorkspaceWindow(QMainWindow):
                 ("Bootloader", extra.get("bootloader_state")),
                 ("Serial", extra.get("serial_no") or extra.get("serial")),
                 ("Port", extra.get("port")),
-                ("USB id", extra.get("usb")),
+                ("USB id", extra.get("usb") if not vid else None),  # avoid a 2nd USB-id row
             ) if value]
         for key, value in rows:
             line = QFrame()
