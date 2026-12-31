@@ -105,6 +105,6 @@ class LogsPage(QWidget):
                 self.audit_table.setItem(row, col, QTableWidgetItem(val))
 
     def _save(self) -> None:
-        name = f"SryaTool-support-{datetime.now():%Y%m%d-%H%M}.txt"
+        name = f"Syriatool-support-{datetime.now():%Y%m%d-%H%M}.txt"
         save_text_as(self, tr("save_support"), name, self.make_report(),
                      self.logbus.log)

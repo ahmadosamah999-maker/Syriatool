@@ -1,8 +1,8 @@
-# SryaTool — Phase 1 Implementation Plan
+# Syriatool — Phase 1 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A Windows 11 desktop tool (SryaTool) that auto-detects a connected phone's mode, reads device info, performs guarded service/FRP resets, and flashes official firmware while strictly protecting IMEI and boot identity partitions.
+**Goal:** A Windows 11 desktop tool (Syriatool) that auto-detects a connected phone's mode, reads device info, performs guarded service/FRP resets, and flashes official firmware while strictly protecting IMEI and boot identity partitions.
 
 **Architecture:** A PySide6 (Qt6) desktop app. Pure logic (USB mode identification, scatter parsing, info parsing, protected-partition guarding, flash orchestration) lives in plain Python modules that are unit-tested without hardware. Device I/O is isolated behind thin engine wrappers (`AdbEngine` over the `adb` CLI; `MtkEngine` over the `mtkclient` library) injected into the UI so they can be mocked in tests. Real USB/flash behavior is integration-tested by the technician on real hardware.
 
@@ -343,7 +343,7 @@ def test_run_flash_streams_progress_and_result(firmware_dir, mtk_parts):
 
 - [ ] **Step 1: Pin dependencies** in `requirements.txt`/`pyproject.toml` (PySide6, mtkclient, pyusb, pyyaml, pytest) and point the app at `vendor/adb/adb.exe`.
 - [ ] **Step 2: Write `sryatool.spec`** bundling `src/sryatool`, `vendor/adb`, and any mtkclient data files; one-folder build for easier driver/debug.
-- [ ] **Step 3: Build on Windows 11** — `pyinstaller packaging/sryatool.spec` — Expected: `dist/SryaTool/SryaTool.exe` launches and shows the UI.
+- [ ] **Step 3: Build on Windows 11** — `pyinstaller packaging/sryatool.spec` — Expected: `dist/Syriatool/Syriatool.exe` launches and shows the UI.
 - [ ] **Step 4: Driver + hardware validation (technician).** Install UsbDk/MTK VCOM per `README-drivers.md`; confirm detection of the A145 in BROM/Preloader and info read; **test flashing an official scatter on the A145** end to end. Record results.
 - [ ] **Step 5: Commit** — `git add -A && git commit -m "add packaging spec, bundled adb, and driver/validation guide"`
 

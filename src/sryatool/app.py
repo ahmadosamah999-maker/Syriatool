@@ -41,15 +41,15 @@ from sryatool.ui.strings import is_rtl, set_language, tr
 from sryatool.ui.theme import RTL_EXTRA, STYLESHEET
 
 POLL_INTERVAL_MS = 1000
-SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "settings.json")
+SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "settings.json")
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
-LOG_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "logs", "sryatool.log")
-REPORTS_PATH = os.path.join(os.path.expanduser("~"), "SryaTool", "reports", "operations.jsonl")
-USER_CONFIG_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "config")
-LOADERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "loaders")
-DRIVERS_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "drivers")
-SESSION_DIR = os.path.join(os.path.expanduser("~"), "SryaTool", "session")
+LOG_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "logs", "sryatool.log")
+REPORTS_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "reports", "operations.jsonl")
+USER_CONFIG_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "config")
+LOADERS_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "loaders")
+DRIVERS_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "drivers")
+SESSION_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "session")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -215,7 +215,7 @@ def main() -> int:
 
     logbus = LogBus()
     session_log = SessionLog(LOG_PATH)
-    session_log.write(f"=== SryaTool {sryatool.__version__} started ===")
+    session_log.write(f"=== Syriatool {sryatool.__version__} started ===")
     logbus.message.connect(session_log.write)
     install_crash_hooks(
         session_log, lambda error: logbus.log(f"{tr('unexpected_error')}: {error}"))

@@ -134,7 +134,7 @@ def parse_gpt(data: bytes) -> GptLayout:
 def default_command() -> list[str] | None:
     """How to start the mtk CLI here, or None if it is not available."""
     if getattr(sys, "frozen", False):
-        # Built by packaging/sryatool.spec next to SryaTool.exe.
+        # Built by packaging/sryatool.spec next to Syriatool.exe.
         exe = os.path.join(os.path.dirname(sys.executable), "mtk.exe")
         return [exe] if os.path.isfile(exe) else None
     if importlib.util.find_spec("mtkclient") is None:

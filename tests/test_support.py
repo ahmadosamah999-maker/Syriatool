@@ -106,7 +106,7 @@ def test_report_has_what_support_needs(tmp_path):
     log = make_log(tmp_path)
     log.write("mtk gpt exited with 1")
     report = support_report(log.tail(), {"Flash engine": "yes"}, now=NOW)
-    assert f"SryaTool {sryatool.__version__}" in report
+    assert f"Syriatool {sryatool.__version__}" in report
     assert "2026-12-28 19:45:06" in report
     assert "Windows" in report or "Linux" in report
     assert "PySide6: " in report and "mtkclient: " in report
@@ -117,7 +117,7 @@ def test_report_has_what_support_needs(tmp_path):
 def test_report_hides_what_identifies_the_customer_or_the_technician():
     home = r"C:\Users\Ahmad"
     log = ("IMEI: 356938035643809\n"
-           r"saved C:\Users\Ahmad\SryaTool\backups and c:/users/ahmad/x" "\n"
+           r"saved C:\Users\Ahmad\Syriatool\backups and c:/users/ahmad/x" "\n"
            "ME_ID:\t\t\t0123456789ABCDEF0123456789ABCDEF\n"
            "SOC_ID: 00112233445566778899AABBCCDDEEFF\n"
            "sector 1234567890123456 HW code: 0x707\n")
