@@ -5,6 +5,7 @@ import os
 from dataclasses import asdict, dataclass
 
 LANGUAGES = ("ar", "en")
+THEMES = ("blue", "black", "light")
 MTK_TRANSPORTS = ("auto", "serial", "usb")
 QCOM_MEMORIES = ("auto", "ufs", "emmc")
 
@@ -12,6 +13,7 @@ QCOM_MEMORIES = ("auto", "ufs", "emmc")
 @dataclass(frozen=True)
 class Settings:
     language: str = "ar"
+    theme: str = "blue"  # UI color theme: "blue" (default), "black", or "light"
     da_file: str = ""  # the technician's own DA and preloader; none are shipped
     preloader_file: str = ""
     auto_connect: bool = False  # read a phone as soon as it is plugged in
@@ -39,6 +41,8 @@ def load_settings(path: str) -> Settings:
              if type(data.get(key)) is type(default)}
     if known.get("language") not in LANGUAGES:
         known.pop("language", None)
+    if known.get("theme") not in THEMES:
+        known.pop("theme", None)
     if known.get("mtk_transport") not in MTK_TRANSPORTS:
         known.pop("mtk_transport", None)
     if known.get("qcom_memory") not in QCOM_MEMORIES:

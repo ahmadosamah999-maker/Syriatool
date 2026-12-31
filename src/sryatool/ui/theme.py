@@ -1,4 +1,11 @@
-"""Exact DFT Pro Dark Obsidian theme: Segoe UI 10pt typography, pure radio operation lists & zero overlap."""
+"""Exact DFT Pro Dark Obsidian theme: Segoe UI 10pt typography, pure radio operation lists & zero overlap.
+
+Three themes share one source: "blue" is this base verbatim; "black" and "light" are
+generated from it by a deterministic per-colour transform (no second stylesheet to drift).
+"""
+
+import colorsys
+import re
 
 _BG_DARK = "#0f141b"
 _TOPBAR = "#0a0e14"
@@ -21,7 +28,7 @@ def _down(top: str, bottom: str) -> str:
     return f"qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {top}, stop:1 {bottom})"
 
 
-STYLESHEET = f"""
+_BASE = f"""
 * {{ font-family: "Segoe UI", "Tahoma", "Noto Sans Arabic", sans-serif; font-size: 10pt; color: {_TEXT}; }}
 QMainWindow, QDialog, #Body {{ background-color: {_BG_DARK}; }}
 QLabel, QCheckBox, QRadioButton {{ background: transparent; }}
@@ -310,5 +317,36 @@ QScrollBar::handle:vertical {{ background: #334155; border-radius: 4px; min-heig
 QScrollBar::handle:vertical:hover {{ background: #475569; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 """
+
+THEMES = ("blue", "black", "light")
+_HEX = re.compile(r"#([0-9a-fA-F]{6})")
+
+
+def _shift(hex6: str, theme: str) -> str:
+    """Transform one #rrggbb for the chosen theme; 'blue' returns it unchanged."""
+    r = int(hex6[0:2], 16) / 255
+    g = int(hex6[2:4], 16) / 255
+    b = int(hex6[4:6], 16) / 255
+    h, lightness, s = colorsys.rgb_to_hls(r, g, b)
+    if theme == "light":
+        lightness = 1.0 - lightness          # invert: dark panels -> light, light text -> dark
+    elif theme == "black":
+        if lightness < 0.35:                 # push only dark backgrounds toward pure black
+            lightness *= 0.40
+    # 'blue' (default): no change
+    lightness = min(1.0, max(0.0, lightness))
+    nr, ng, nb = colorsys.hls_to_rgb(h, lightness, s)
+    return "#%02x%02x%02x" % (round(nr * 255), round(ng * 255), round(nb * 255))
+
+
+def stylesheet(theme: str = "blue") -> str:
+    """The full app stylesheet for the given theme (blue | black | light)."""
+    if theme not in THEMES or theme == "blue":
+        return _BASE
+    return _HEX.sub(lambda m: _shift(m.group(1), theme), _BASE)
+
+
+# Backward-compatible default (blue), kept for existing imports.
+STYLESHEET = _BASE
 
 RTL_EXTRA = "QGroupBox::title { subcontrol-position: top right; right: 10px; left: auto; }"
