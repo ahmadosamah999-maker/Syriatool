@@ -109,33 +109,26 @@ jobs:
             Copy-Item $target vendor/spd/spd_dump.exe
           }
 
-      # UsbDk — the libusb filter MediaTek BROM/Preloader reads need on Windows.
-      # Bundled into drivers/ so the app can install it (Settings -> Install
-      # drivers, or the Workspace connect screen). Verified by MSI magic + size;
-      # set the repo variable USBDK_SHA256 to also pin the hash.
+      # UsbDk: the driver libusb needs on Windows for MediaTek BROM/Preloader.
+      # Goes into drivers/, which the build packs and the app installs from. The tag
+      # (v1.00-22) and the file (1.0.22) are numbered differently upstream.
       - name: Fetch and verify UsbDk (MTK BROM USB driver)
         shell: pwsh
         env:
-          USBDK_VERSION: '1.0.22'
-          USBDK_SHA256: ${{ vars.USBDK_SHA256 }}
+          USBDK_TAG: 'v1.00-22'
+          USBDK_FILE: 'UsbDk_1.0.22_x64.msi'
+          USBDK_SHA256: '91f6f695e1e13c656024e6d3b55620bf08d8835ef05ee0496935ba6bb62466a5'
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
-          $v = $env:USBDK_VERSION
-          $file = "UsbDk_${v}_x64.msi"
-          $url = "https://github.com/daynix/UsbDk/releases/download/v$v/$file"
-          New-Item -ItemType Directory -Force drivers | Out-Null
-          Invoke-WebRequest $url -OutFile "drivers/$file"
-          $size = (Get-Item "drivers/$file").Length
-          if ($size -lt 500000) { throw "UsbDk download too small ($size bytes)" }
-          $bytes = [System.IO.File]::ReadAllBytes("drivers/$file")[0..7]
-          $magic = (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
-          if ($magic -ne 'd0cf11e0a1b11ae1') { throw "UsbDk is not a valid MSI (magic $magic)" }
-          $sha = (Get-FileHash -Algorithm SHA256 "drivers/$file").Hash
-          if ($env:USBDK_SHA256 -and $sha -ne $env:USBDK_SHA256) {
-            throw "UsbDk SHA-256 mismatch: expected $($env:USBDK_SHA256), got $sha"
+          $target = "drivers/$env:USBDK_FILE"
+          Invoke-WebRequest "https://github.com/daynix/UsbDk/releases/download/$env:USBDK_TAG/$env:USBDK_FILE" -OutFile $target
+          $actual = (Get-FileHash -Algorithm SHA256 $target).Hash
+          if ($actual -ne $env:USBDK_SHA256) {
+            throw "SHA-256 mismatch for ${target}: expected $env:USBDK_SHA256, got $actual"
           }
-          Write-Host "UsbDk $v bundled ($size bytes, sha256 $sha)"
+          $signature = Get-AuthenticodeSignature $target
+          Write-Output "UsbDk signature: $($signature.Status), $($signature.SignerCertificate.Subject)"
 
       # The spec ends with a loader check that fails the build; do not soften it.
       - name: Build the application folder (dist/Syriatool)
@@ -164,6 +157,9 @@ jobs:
           }
           if (-not (Test-Path dist/Syriatool/_internal/config/ota_manifest.json)) {
             throw 'ota_manifest.json was not packed'
+          }
+          if (-not (Test-Path dist/Syriatool/_internal/drivers/UsbDk_*_x64.msi)) {
+            throw 'the UsbDk installer was not packed'
           }
           if ($app.ExitCode -ne 0) { throw "Syriatool.exe failed with $($app.ExitCode)" }
 
@@ -207,6 +203,19 @@ jobs:
           name: Syriatool-Setup
           path: dist/installer/Syriatool-Setup-*.exe
           if-no-files-found: error
+
+      # Last, because it changes the runner's USB stack: the code behind the app's
+      # button installs the packed UsbDk for real, then must find it installed.
+      - name: Install the packed UsbDk with the app's own code
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          PYTHONPATH: src
+          PYTHONIOENCODING: utf-8
+        run: |
+          python scripts/check_driver_install.py dist/Syriatool/_internal/drivers
+          if ($LASTEXITCODE -ne 0) { throw "driver install check failed with $LASTEXITCODE" }
+          sc.exe query UsbDk
 
   # وسم v* فقط: ينشر Release ويرفق المثبّت. Only this job can write to the repo.
   release:

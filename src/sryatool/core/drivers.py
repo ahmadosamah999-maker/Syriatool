@@ -101,6 +101,8 @@ class DriverInstallResult:
     installed: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     output: list[str] = field(default_factory=list)
+    already: list[str] = field(default_factory=list)  # present before, left alone
+    reboot: bool = False  # Windows asked for a restart to finish
 
 
 @dataclass(frozen=True)
@@ -179,6 +181,19 @@ _PNP_PROBLEM_SCRIPT = (
 )
 
 
+def usbdk_installed(run: Callable = subprocess.run) -> bool:
+    """True when Windows knows the UsbDk driver service."""
+    try:
+        proc = run(
+            ["sc", "query", "UsbDk"],
+            capture_output=True, encoding="utf-8", errors="replace",
+            timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0
+
+
 def audit_windows_drivers(
     drivers_dir: str = "",
     run: Callable = subprocess.run,
@@ -204,7 +219,6 @@ def audit_windows_drivers(
 
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     driver_store_text = ""
-    usbdk_service_ok = False
     problems: list[ProblemDevice] = []
 
     try:
@@ -217,16 +231,7 @@ def audit_windows_drivers(
     except Exception as exc:
         report.error = f"pnputil: {str(exc) or type(exc).__name__}"
 
-    try:
-        sc = run(
-            ["sc", "query", "UsbDk"],
-            capture_output=True, encoding="utf-8", errors="replace",
-            timeout=10, creationflags=flags,
-        )
-        out = (sc.stdout or "").lower()
-        usbdk_service_ok = sc.returncode == 0 and ("running" in out or "stopped" in out or "usbdk" in out)
-    except Exception:
-        usbdk_service_ok = False
+    usbdk_service_ok = usbdk_installed(run)
 
     try:
         ps = run(
@@ -325,6 +330,7 @@ def install_inf_drivers(
 
     installed: list[str] = []
     failed: list[str] = []
+    reboot = False
     output: list[str] = []
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     for pkg in packages:
@@ -343,6 +349,7 @@ def install_inf_drivers(
             if proc.returncode in (0, 259, 3010):
                 # 0 = installed, 259 = already up to date, 3010 = reboot required
                 installed.append(pkg.name)
+                reboot = reboot or proc.returncode in (1641, 3010)
             else:
                 failed.append(f"{pkg.name} (exit {proc.returncode})")
         except Exception as exc:
@@ -352,6 +359,7 @@ def install_inf_drivers(
         installed=installed,
         failed=failed,
         output=output,
+        reboot=reboot,
     )
 
 
@@ -359,6 +367,7 @@ def install_driver_installers(
     folder: str,
     run: Callable = subprocess.run,
     platform_name: str | None = None,
+    skip: Callable[[DriverPackage], bool] = lambda _pkg: False,
 ) -> DriverInstallResult:
     """Run bundled ``.msi``/``.exe`` driver installers (e.g. UsbDk) and wait.
 
@@ -377,8 +386,13 @@ def install_driver_installers(
 
     installed: list[str] = []
     failed: list[str] = []
+    reboot = False
     output: list[str] = []
+    already: list[str] = []
     for pkg in packages:
+        if skip(pkg):
+            already.append(pkg.name)
+            continue
         try:
             if pkg.path.lower().endswith(".msi"):
                 cmd = ["msiexec", "/i", pkg.path, "/passive", "/norestart"]
@@ -394,18 +408,72 @@ def install_driver_installers(
             if proc.returncode in (0, 1641, 3010):
                 # 0 = installed, 1641 = reboot initiated, 3010 = reboot required
                 installed.append(pkg.name)
+                reboot = reboot or proc.returncode in (1641, 3010)
             elif proc.returncode == 1602:
                 failed.append(f"{pkg.name} (ألغى المستخدم التثبيت)")
+            elif proc.returncode == 1618:
+                failed.append(f"{pkg.name} (تثبيت آخر قيد التنفيذ في ويندوز، أعد المحاولة بعده)")
             else:
                 failed.append(f"{pkg.name} (exit {proc.returncode})")
         except Exception as exc:
             failed.append(f"{pkg.name}: {str(exc) or type(exc).__name__}")
     return DriverInstallResult(
-        ok=bool(installed) and not failed,
+        ok=bool(installed or already) and not failed,
+        already=already,
         installed=installed,
         failed=failed,
         output=output,
+        reboot=reboot,
     )
+
+
+def install_all_drivers(
+    folder: str,
+    run: Callable = subprocess.run,
+    platform_name: str | None = None,
+) -> DriverInstallResult:
+    """Install every driver in ``folder``: .inf packages, then UsbDk and other installers.
+
+    Blocks until the installers end, so call it off the UI thread. A UsbDk that is
+    already there is left alone rather than asking for elevation again.
+    """
+    plat = sys.platform if platform_name is None else platform_name
+    if plat != "win32":
+        return DriverInstallResult(
+            False, failed=["driver installation is only supported on Windows"])
+    kinds = {pkg.kind for pkg in scan_driver_folder(folder)}
+    has_usbdk = usbdk_installed(run)
+    parts = []
+    if "inf" in kinds:
+        parts.append(install_inf_drivers(folder, run, plat))
+    if "installer" in kinds:
+        parts.append(install_driver_installers(
+            folder, run, plat,
+            skip=lambda pkg: has_usbdk and "usbdk" in pkg.name.lower()))
+    return DriverInstallResult(
+        ok=bool(parts) and all(part.ok for part in parts),
+        installed=[name for part in parts for name in part.installed],
+        failed=[name for part in parts for name in part.failed],
+        output=[line for part in parts for line in part.output],
+        already=[name for part in parts for name in part.already],
+        reboot=any(part.reboot for part in parts),
+    )
+
+
+def describe_install(result: DriverInstallResult) -> list[tuple[str, str]]:
+    """The outcome as (text, console level) lines."""
+    lines = []
+    if result.installed:
+        lines.append(("تم تثبيت: " + ", ".join(result.installed), "OK"))
+    if result.already:
+        lines.append(("مثبّت مسبقًا: " + ", ".join(result.already), "OK"))
+    if result.failed:
+        lines.append(("تعذّر تثبيت: " + "; ".join(result.failed), "WARN"))
+    if result.reboot:
+        lines.append(("أعد تشغيل الكمبيوتر لإكمال تثبيت التعريفات.", "WARN"))
+    elif any("usbdk" in name.lower() for name in result.installed):
+        lines.append(("إن لم يظهر هاتف ميدياتك فأعد تشغيل الكمبيوتر.", "INFO"))
+    return lines or [("لا توجد ملفات تعريف في مجلد التعريفات.", "WARN")]
 
 
 def launch_driver_installer(path: str, platform_name: str | None = None) -> tuple[bool, str]:

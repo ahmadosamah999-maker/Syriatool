@@ -7,8 +7,9 @@
 
 1. **تعريف MediaTek VCOM / Preloader:** ثبّت "MTK Serial Port driver" من مصدر تثق به،
    أو اترك تعريف COM الافتراضي في ويندوز. يجب ألا تظهر علامة تعجب في إدارة الأجهزة.
-2. **UsbDk (لوضع BROM عبر libusb):** نزّل ملف `.msi` ‏(x64) من
-   <https://github.com/daynix/UsbDk/releases> وثبّته ثم أعد التشغيل.
+2. **UsbDk (لوضع BROM عبر libusb):** مرفق مع المثبّت المبني في CI: اضغط **Install USB drivers**
+   في شاشة الاتصال أو زر التثبيت في الإعدادات. في البناء المحلي نزّل ملف `.msi` ‏(x64) من
+   <https://github.com/daynix/UsbDk/releases> إلى مجلد `drivers` قبل البناء. أعد التشغيل بعد التثبيت.
    للتأكد: شغّل `UsbDkController -n` والهاتف موصول، ويجب أن يظهر `0E8D` ‏(BROM = ‏`0E8D:0003`).
 3. **تعريف Google USB (لـ adb):** من
    <https://developer.android.com/studio/run/win-usb>. هواتف سامسونج قد تحتاج

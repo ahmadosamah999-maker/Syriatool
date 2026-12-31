@@ -30,7 +30,7 @@ from sryatool.core.brand_loaders import import_brand_loaders
 from sryatool.core.drivers import (
     DriverAuditReport,
     audit_windows_drivers,
-    install_inf_drivers,
+    describe_install,
     launch_driver_installer,
     open_device_manager,
 )
@@ -42,7 +42,7 @@ from sryatool.ui.confirm import confirm
 from sryatool.ui.icons import icon
 from sryatool.ui.present import result_lines, size_text
 from sryatool.ui.strings import is_rtl, tr
-from sryatool.ui.workers import start_in_thread
+from sryatool.ui.workers import DriverInstallWorker, start_in_thread
 
 
 class _DriverAuditWorker(QObject):
@@ -55,18 +55,6 @@ class _DriverAuditWorker(QObject):
     @Slot()
     def run(self) -> None:
         self.finished.emit(audit_windows_drivers(self._drivers_dir))
-
-
-class _DriverInstallWorker(QObject):
-    finished = Signal(object)
-
-    def __init__(self, drivers_dir: str):
-        super().__init__()
-        self._drivers_dir = drivers_dir
-
-    @Slot()
-    def run(self) -> None:
-        self.finished.emit(install_inf_drivers(self._drivers_dir))
 
 
 class QcomXmlFlashDialog(QDialog):
@@ -487,18 +475,13 @@ class ReadinessCenterPage(QWidget):
         if self._thread is not None:
             return
         self.install_inf_button.setEnabled(False)
-        self._worker = _DriverInstallWorker(self.drivers_dir)
+        self._worker = DriverInstallWorker(self.drivers_dir)
         self._worker.finished.connect(self._on_driver_install)
         self._thread = start_in_thread(self._worker, self, self._on_worker_idle)
 
     @Slot(object)
     def _on_driver_install(self, res) -> None:
-        parts = []
-        if res.installed:
-            parts.append(f"✔ {tr('drivers_installed')}: {', '.join(res.installed)}")
-        if res.failed:
-            parts.append(f"✖ {tr('drivers_failed')}: {'; '.join(res.failed)}")
-        self.logbus.log(" | ".join(parts) or tr("drivers_failed"))
+        self.logbus.log(" | ".join(text for text, _level in describe_install(res)))
         self.scan_drivers()
 
     def _run_selected_installer(self) -> None:

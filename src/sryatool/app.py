@@ -561,19 +561,14 @@ def main() -> int:
         def _install_ws_drivers() -> None:
             """Install the bundled USB drivers (UsbDk for MTK BROM, any .inf) and
             report to the workspace console."""
-            from sryatool.core.drivers import install_driver_installers, install_inf_drivers
-            say = workspace.console.say
-            say("تثبيت تعريفات USB…")
-            inf = install_inf_drivers(DRIVERS_DIR)
-            msi = install_driver_installers(DRIVERS_DIR)
-            done = inf.installed + msi.installed
-            fail = [f for f in (inf.failed + msi.failed) if not f.startswith("no .")]
-            if done:
-                say("تم تثبيت: " + ", ".join(done), "OK")
-            if fail:
-                say("تعذّر: " + "; ".join(fail), "WARN")
-            if not done and not fail:
-                say("لا توجد ملفات تعريف مرفقة للتثبيت.", "WARN")
+            from sryatool.ui.workers import DriverInstallWorker
+            if workspace.operation_busy():
+                workspace.console.say("عملية جارية — انتظر انتهاءها", "WARN")
+                return
+            workspace.console.say("تثبيت تعريفات USB… وافق على نافذة ويندوز إن ظهرت.")
+            worker = DriverInstallWorker(DRIVERS_DIR)
+            worker.report.connect(workspace.console.say)
+            _ws_run_worker(worker)
 
         workspace.install_drivers.connect(_install_ws_drivers)
         workspace.run_operation.connect(_run_ws)

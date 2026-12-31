@@ -141,9 +141,9 @@ _STRINGS: dict[str, tuple[str, str]] = {
                      "UsbDk — for powered-off MediaTek phones (BROM)"),
     "driver_google": ("Google USB — لوضع ADB", "Google USB — for ADB mode"),
     "open_drivers": ("فتح مجلد التعريفات", "Open drivers folder"),
-    "install_drivers": ("تثبيت التعريفات المحلية (.inf)", "Install local drivers (.inf)"),
-    "drivers_installed": ("تم تثبيت التعريفات", "Drivers installed"),
-    "drivers_failed": ("تعذّر تثبيت التعريفات", "Driver installation failed"),
+    "install_drivers": ("تثبيت التعريفات (UsbDk و .inf)", "Install drivers (UsbDk and .inf)"),
+    "drivers_installing": ("جارٍ تثبيت التعريفات… وافق على نافذة ويندوز إن ظهرت.",
+                           "Installing drivers… accept the Windows prompt if it appears."),
     # Reports
     "save_support": ("حفظ تقرير للدعم الفني…", "Save a report for support…"),
     "support_hint": ("عند أي خطأ احفظ التقرير وأرسله للدعم. لا يحتوي IMEI ولا اسم المستخدم.",
