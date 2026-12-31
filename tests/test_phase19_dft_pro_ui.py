@@ -16,8 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_dft_pro_dark_theme_and_diag_codes_reference() -> None:
-    assert "#0f141b" in STYLESHEET
-    assert "#StartBtn" in STYLESHEET and "#16a34a" in STYLESHEET
+    # Indigo Nebula redesign identity: deep slate background + indigo accent.
+    assert "#0b0f1a" in STYLESHEET and "#6366f1" in STYLESHEET
+    assert "#StartBtn" in STYLESHEET and "#16a34a" in STYLESHEET  # Start stays signature green
     assert 'opTile="true"' in STYLESHEET
 
     # Pure-Python check (works even without PySide6 installed in headless CI/Cloud Shell)
