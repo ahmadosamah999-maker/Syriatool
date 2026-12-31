@@ -25,7 +25,7 @@ MTP = (0x06, 0x01, 0x01)
     ([MTP, ADB], DeviceMode.ADB),  # composite: adb is rarely the only interface
     ([FASTBOOT], DeviceMode.FASTBOOT),
     ([(0xFF, 0x42, 0x02)], DeviceMode.UNKNOWN),
-    ([MTP], DeviceMode.UNKNOWN),
+    ([MTP], DeviceMode.MTP),  # a phone in photo-transfer, debugging off
     ([], DeviceMode.UNKNOWN),
 ])
 def test_identify_mode_by_interface(interfaces, expected):
@@ -58,3 +58,9 @@ def test_usb_database_provides_extended_modes_labels_and_vendors():
 @pytest.mark.parametrize("pid", [0xF200, 0xD1E9, 0xD1E2, 0xD1EC, 0xD1DD])
 def test_sony_brom_ids(pid):
     assert identify_mode(0x0FCE, pid) is DeviceMode.MTK_BROM
+
+
+def test_ptp_phone_is_mtp_but_adb_wins_when_both_interfaces_are_present():
+    assert identify_mode(0x2717, 0xFF48, 0x00, [MTP]) is DeviceMode.MTP
+    assert identify_mode(0x2717, 0xFF48, 0x00, [MTP, ADB]) is DeviceMode.ADB
+    assert identify_mode(0x18D1, 0x4EE1, 0x00, []) is DeviceMode.UNKNOWN  # no interface to go on

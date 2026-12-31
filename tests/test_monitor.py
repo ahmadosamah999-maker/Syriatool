@@ -49,15 +49,15 @@ def test_device_identified_by_interface():
 
 
 def test_present_device_is_reported_again_when_its_interfaces_change_mode():
-    mtp = ((0x06, 0x01, 0x01),)
+    cam = ((0x0E, 0x01, 0x00),)  # a video device: still UNKNOWN
     snaps = iter([
-        [(1, 2, 0, mtp)],
+        [(1, 2, 0, cam)],
         [(1, 2, 0, ADB_IF)],  # debugging switched on, same ids
         [(1, 2, 0, ())],      # descriptors unreadable: keep what is known
         [(1, 2, 0, ADB_IF)],
     ])
     mon = UsbMonitor(enumerate_fn=lambda: next(snaps))
-    assert mon.poll() == [Connected(DeviceMode.UNKNOWN, 1, 2, 0, mtp)]
+    assert mon.poll() == [Connected(DeviceMode.UNKNOWN, 1, 2, 0, cam)]
     assert mon.poll() == [Connected(DeviceMode.ADB, 1, 2, 0, ADB_IF)]
     assert mon.poll() == []
     assert mon.poll() == []

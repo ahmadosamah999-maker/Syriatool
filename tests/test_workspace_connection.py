@@ -212,3 +212,36 @@ def test_reboot_worker_reports_an_error(qapp):
     worker.finished.connect(seen.append)
     worker.run()
     assert seen == ["boom"]
+
+
+MTP_EV = Connected(DeviceMode.MTP, 0x0E8D, 0x201D)
+
+
+def test_a_ptp_phone_connects_and_is_read_once(w):
+    w.handle_event(MTP_EV)
+    assert w._pages.currentIndex() == 1 and w.current_platform() == cat.MTP
+    assert w.asked == [DeviceMode.MTP]  # one read, not a repeat loop
+    w.handle_event(MTP_EV)  # same phone, unchanged
+    assert w.asked == [DeviceMode.MTP]
+
+
+def test_mtp_scan_reads_a_phone_usb_never_identified(w):
+    scanned = []
+    w.mtp_scan.connect(lambda: scanned.append(True))
+    w._mtp_button.click()
+    assert scanned == [True]
+    # The read result alone (no USB event) still opens the work screen.
+    w.set_device_info(DeviceInfo(mode=DeviceMode.MTP, brand="TECNO", model="TECNO KL4",
+                                 extra={"usb": "0E8D:201D"}))
+    assert w._pages.currentIndex() == 1 and w.current_platform() == cat.MTP
+    assert w.current_info().model == "TECNO KL4"
+    rows = w._rows_box
+    texts = [rows.itemAt(i).widget().findChild(type(w._chip_value)) for i in range(rows.count())]
+    assert w._model_known is True  # the WPD name is the model; ops are not locked
+
+
+def test_no_phone_in_mtp_says_how_to_fix_it(w):
+    from sryatool.ui.strings import tr
+    w.set_device_info(DeviceInfo(mode=DeviceMode.MTP, extra={"status": "mtp_none"}))
+    assert w._pages.currentIndex() == 0  # nothing to work on
+    assert tr("status_mtp_none").split(".")[0] in log(w)

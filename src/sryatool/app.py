@@ -230,6 +230,12 @@ def _self_check(app, window, folder: str, workspace=None) -> int:
             battery=84, extra={"soc_platform": "mt6769", "bootloader_state": "locked"}))
         app.processEvents()
         saved.append(workspace.grab().save(os.path.join(folder, "ws_phone.png")))
+        workspace._show_connect()
+        workspace.set_device_info(DeviceInfo(
+            mode=DeviceMode.MTP, brand="TECNO", model="TECNO KL4",
+            extra={"usb": "0E8D:201D"}))
+        app.processEvents()
+        saved.append(workspace.grab().save(os.path.join(folder, "ws_mtp.png")))
     write_text(os.path.join(folder, "support.txt"), window.page("logs").make_report())
     return 0 if all(saved) and not app.windowIcon().isNull() else 1
 
@@ -534,6 +540,24 @@ def main() -> int:
             say("طلب تفويض الفلاش…")
             _authorize_then("flash_firmware", _start)
 
+        from PySide6.QtCore import QObject as _QObject, Signal as _Signal, Slot as _Slot
+
+        class _CallWorker(_QObject):
+            line = _Signal(str)
+            finished = _Signal(object)
+
+            def __init__(self, call):
+                super().__init__()
+                self._call = call
+
+            @_Slot()
+            def run(self):
+                try:
+                    self._call()
+                except Exception as exc:  # the console already has the detail lines
+                    self.line.emit(str(exc) or type(exc).__name__)
+                self.finished.emit(None)
+
         def _ws_read(mode) -> None:
             """Read this phone; every way to start a read ends up here."""
             if workspace.operation_busy():
@@ -573,6 +597,14 @@ def main() -> int:
             action = resolve_builtin(key, workspace.current_platform())
             if action.kind == "info":
                 _ws_read(workspace.current_mode())
+            elif action.kind == "browser":
+                from sryatool.engines.service_tools import (
+                    CHROME_URL, YOUTUBE_URL, open_youtube_or_chrome)
+                url = YOUTUBE_URL if action.reason == "open_youtube" else CHROME_URL
+                worker = _CallWorker(
+                    lambda: open_youtube_or_chrome(url, engines.adb, say))
+                worker.line.connect(say)
+                _ws_run_worker(worker)
             elif action.kind == "reboot":
                 engine = getattr(engines, action.engine_attr, None)
                 if engine is None or not hasattr(engine, "reboot_normal"):
@@ -643,6 +675,12 @@ def main() -> int:
                 "فحص ADB… إن ظهرت «السماح بتصحيح USB / RSA» على الهاتف فاقبلها.", "OK")
             _ws_read(DeviceMode.ADB)
 
+        def _ws_mtp_scan() -> None:
+            workspace.console.say(
+                "فحص MTP (نقل الملفات)… افتح قفل الشاشة واختر «نقل الملفات» من إشعار USB "
+                "إن لم يظهر الهاتف.", "OK")
+            _ws_read(DeviceMode.MTP)
+
         def _ws_com_scan() -> None:
             try:
                 from serial.tools import list_ports
@@ -670,6 +708,7 @@ def main() -> int:
 
         workspace.adb_scan.connect(_ws_adb_scan)
         workspace.com_scan.connect(_ws_com_scan)
+        workspace.mtp_scan.connect(_ws_mtp_scan)
         workspace.install_drivers.connect(_install_ws_drivers)
         workspace.run_operation.connect(_run_ws)
         workspace.read_requested.connect(_ws_read)

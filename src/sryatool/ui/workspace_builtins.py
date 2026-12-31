@@ -39,7 +39,7 @@ _FLASH_PAGE = {cat.MTK: "mtk_flash", cat.SPD: "spd_hub"}
 
 @dataclass(frozen=True)
 class BuiltinAction:
-    kind: str                 # reboot | adb_reboot | samsung_flash | qcom_flash | open_page | info | unavailable
+    kind: str                 # reboot | adb_reboot | samsung_flash | qcom_flash | open_page | info | browser | unavailable
     engine_attr: str = ""     # for reboot: which engine on the engines namespace
     page: str = ""            # for open_page: mtk_flash | spd_hub | backup
     message: str = ""         # for unavailable/info: a technician-facing line
@@ -55,6 +55,9 @@ def resolve_builtin(key: str, platform: str | None) -> BuiltinAction:
 
     if key == "read_info":
         return BuiltinAction("info")
+
+    if key in ("open_youtube", "open_chrome"):
+        return BuiltinAction("browser", reason=key)
 
     if key == "power_off" or key in _ADB_REBOOT_CMD:
         # reboot_system on a BROM/Download phone uses the engine's own reboot.

@@ -61,3 +61,11 @@ def test_backup_ops_open_the_backup_page():
 def test_unknown_key_is_unavailable():
     a = resolve_builtin("teleport", cat.MTK)
     assert a.kind == "unavailable" and a.reason == "not_wired"
+
+
+def test_browser_keys_resolve_to_a_browser_action():
+    from sryatool.ui.workspace_builtins import resolve_builtin
+    from sryatool.ui import workspace_catalog as cat
+    for key in ("open_youtube", "open_chrome"):
+        action = resolve_builtin(key, cat.MTP)
+        assert action.kind == "browser" and action.reason == key

@@ -34,6 +34,8 @@ _BUILTIN_PRELOADER_LIKE: frozenset[tuple[int, int]] = frozenset({
 
 # (bInterfaceClass, bInterfaceSubClass, bInterfaceProtocol) of Android's own
 # interfaces; every vendor uses them, whatever its vid/pid.
+_PTP_INTERFACE = (0x06, 0x01, 0x01)  # USB Still Image / PTP (phone in photo-transfer)
+
 _INTERFACE_MODES: dict[tuple[int, int, int], DeviceMode] = {
     (0xFF, 0x42, 0x01): DeviceMode.ADB,
     (0xFF, 0x42, 0x03): DeviceMode.FASTBOOT,
@@ -116,10 +118,15 @@ def identify_mode(
     if (vid, pid) in _USB_MODES:
         return _USB_MODES[(vid, pid)]
     for triple in interfaces:
-        if triple in _INTERFACE_MODES:
+        if triple in _INTERFACE_MODES:  # ADB/Fastboot win over everything below
             return _INTERFACE_MODES[triple]
     if (vid, pid) in _PRELOADER_LIKE:
         return DeviceMode.MTK_PRELOADER
+    # A running phone with USB debugging off, in PTP ("Photo transfer") mode. True
+    # MTP ("File transfer") is a vendor-specific interface that Windows reads over
+    # WPD (the MTP Scan button); this only catches the PTP case libusb can see.
+    if _PTP_INTERFACE in interfaces:
+        return DeviceMode.MTP
     return DeviceMode.UNKNOWN
 
 
