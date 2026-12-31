@@ -451,6 +451,13 @@ class MainWindow(QMainWindow):
         self.pipeline.set_stage("validate", "done" if report.level == "safe" else "active")
         # Feed the live-read chip to readiness so it checks the loader for THIS chip.
         self.page("readiness").set_device_chip(info)
+        # Chimera flow: after an automatic read, surface the operations for the
+        # common ADB/MTK cases so the command tiles appear without a manual tab
+        # switch. SPD/Qualcomm keep their own hub pages, so they are not moved.
+        if self.connection.auto.isChecked() and (
+            info.mode is DeviceMode.ADB or info.mode in MTK_MODES
+        ):
+            self.goto("device_info")
 
     def handle_event(self, event) -> None:
         """Pass a monitor event to every page that follows the device."""

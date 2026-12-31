@@ -37,7 +37,7 @@ from sryatool.engines.spd_backend import SpdBackend, default_spd_command
 from sryatool.engines.spd_engine import SpdEngine
 from sryatool.ui.main_window import MainWindow
 from sryatool.ui.present import EventFilter, describe_event
-from sryatool.ui.strings import is_rtl, set_language, tr
+from sryatool.ui.strings import is_rtl, set_english_commands, set_language, tr
 from sryatool.ui.theme import RTL_EXTRA, stylesheet
 
 POLL_INTERVAL_MS = 1000
@@ -206,6 +206,7 @@ def _self_check(app, window, folder: str) -> int:
 def main() -> int:
     settings = load_settings(SETTINGS_PATH)
     set_language(settings.language)
+    set_english_commands(settings.english_commands)
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
     app.setWindowIcon(QIcon(ICON_PATH))

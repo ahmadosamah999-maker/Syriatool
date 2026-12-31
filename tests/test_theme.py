@@ -37,3 +37,23 @@ def test_settings_theme_default_and_validation(tmp_path):
     assert load_settings(str(p)).theme == "blue"  # invalid -> default
     p.write_text('{"theme": "light"}', encoding="utf-8")
     assert load_settings(str(p)).theme == "light"
+
+
+# --- English command labels (Chimera look over the Arabic UI) ---------------
+def test_cmd_follows_the_english_commands_switch():
+    from sryatool.ui import strings
+    strings.set_language("ar")
+    try:
+        strings.set_english_commands(True)
+        # a key with both texts comes back English when the switch is on...
+        assert strings.cmd("read_info") == strings.tr("read_info", "en")
+        strings.set_english_commands(False)
+        # ...and follows the Arabic UI when it is off.
+        assert strings.cmd("read_info") == strings.tr("read_info")
+    finally:
+        strings.set_english_commands(False)
+
+
+def test_settings_english_commands_default_on():
+    assert Settings().english_commands is True
+    assert Settings().auto_connect is True  # Chimera auto-read on connect by default
