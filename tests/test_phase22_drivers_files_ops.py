@@ -196,3 +196,44 @@ def test_readiness_center_tab_and_qcom_xml_flash_dialog_in_ui(tmp_path: Path) ->
         dlg.close()
     finally:
         w.close()
+
+
+def _mtk_loaders_with_da(tmp_path: Path) -> str:
+    """A loaders dir holding a valid DA for MT6765 (0x0766) and its index."""
+    loaders = tmp_path / "loaders"
+    da = loaders / "MT6765" / "DA_6765.bin"
+    da.parent.mkdir(parents=True)
+    da.write_bytes(b"MTK_DOWNLOAD_AGENT" + b"\x00" * 4096)
+    (loaders / "compatibility.json").write_text(
+        json.dumps({"entries": [{"platform": "MT6765", "da": "MT6765/DA_6765.bin"}]}),
+        encoding="utf-8",
+    )
+    return str(loaders)
+
+
+def test_readiness_per_chip_loader_ready_and_missing(tmp_path: Path) -> None:
+    loaders = _mtk_loaders_with_da(tmp_path)
+
+    # Chip read live -> the loader for THIS chip (MT6765 / 0x766) is present -> files ready.
+    r_ready = evaluate_readiness(
+        brand="Xiaomi", platform="mtk", loaders_dir=loaders, chip_hwcode=0x0766,
+    )
+    assert r_ready.loader_resolution == "ready"
+    assert r_ready.files_stage.state == "ready"
+    assert "0x766" in r_ready.files_stage.title("ar")
+
+    # A different chip with no matching loader -> files stage flips to missing per-chip.
+    r_missing = evaluate_readiness(
+        brand="Xiaomi", platform="mtk", loaders_dir=loaders, chip_hwcode=0x0707,
+    )
+    assert r_missing.loader_resolution == "missing"
+    assert r_missing.files_stage.state == "missing"
+    assert any("0x707" in h for h in r_missing.action_hints)
+
+
+def test_readiness_without_chip_info_is_unchanged(tmp_path: Path) -> None:
+    # Backward compatibility: no chip identifiers -> no per-chip override, status stays "".
+    loaders = _mtk_loaders_with_da(tmp_path)
+    r = evaluate_readiness(brand="Xiaomi", platform="mtk", loaders_dir=loaders)
+    assert r.loader_resolution == ""
+    assert r.files_stage.state == "ready"  # falls back to the broad DA-count logic
