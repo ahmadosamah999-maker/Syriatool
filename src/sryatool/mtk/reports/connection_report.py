@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -209,9 +209,12 @@ def save_connection_report(report: ConnectionReport, out_dir: str) -> tuple[str,
     """Save JSON + TXT reports atomically without deleting previous historical reports."""
     os.makedirs(out_dir, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    uniq = f"{stamp}_{time.monotonic_ns() % 1_000_000:06d}"
-    json_path = os.path.join(out_dir, f"connection_report_{uniq}.json")
-    txt_path = os.path.join(out_dir, f"connection_report_{uniq}.txt")
+    while True:
+        uniq = f"{stamp}_{uuid.uuid4().hex[:8]}"
+        json_path = os.path.join(out_dir, f"connection_report_{uniq}.json")
+        txt_path = os.path.join(out_dir, f"connection_report_{uniq}.txt")
+        if not os.path.exists(json_path) and not os.path.exists(txt_path):
+            break
 
     tmp_json = f"{json_path}.tmp"
     tmp_txt = f"{txt_path}.tmp"
