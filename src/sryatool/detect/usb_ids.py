@@ -120,13 +120,13 @@ def identify_mode(
     for triple in interfaces:
         if triple in _INTERFACE_MODES:  # ADB/Fastboot win over everything below
             return _INTERFACE_MODES[triple]
-    if (vid, pid) in _PRELOADER_LIKE:
-        return DeviceMode.MTK_PRELOADER
-    # A running phone with USB debugging off, in PTP ("Photo transfer") mode. True
-    # MTP ("File transfer") is a vendor-specific interface that Windows reads over
-    # WPD (the MTP Scan button); this only catches the PTP case libusb can see.
+    # A running phone with USB debugging off in MTP/PTP mode (detected via USB
+    # descriptor or Windows WPD). Checked before _PRELOADER_LIKE so a booted
+    # MediaTek phone (e.g. 0E8D:201D in MTP) is not misread as a Preloader.
     if _PTP_INTERFACE in interfaces:
         return DeviceMode.MTP
+    if (vid, pid) in _PRELOADER_LIKE:
+        return DeviceMode.MTK_PRELOADER
     return DeviceMode.UNKNOWN
 
 

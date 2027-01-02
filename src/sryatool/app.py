@@ -167,35 +167,38 @@ def _load_libusb(log):
         return None
 
 
-def _enumerate_usb(backend=None) -> list[tuple]:
+def _enumerate_usb(backend=None, devices=None) -> list[tuple]:
     # Imported here so that a missing pyusb or libusb is logged, not fatal.
     import usb.core
+    from sryatool.detect.usb_merge import merge_usb_sources
 
-    devices = []
+    libusb_found: list[tuple] = []
     try:
-        found = list(usb.core.find(find_all=True, backend=backend))
+        for device in usb.core.find(find_all=True, backend=backend):
+            try:
+                interfaces = tuple(
+                    (i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol)
+                    for configuration in device for i in configuration)
+            except Exception:  # one unreadable device must not hide the others
+                interfaces = ()
+            libusb_found.append(
+                (device.idVendor, device.idProduct, device.bDeviceClass, interfaces))
     except usb.core.NoBackendError:
-        # No libusb at all: Windows' COM ports still show the flash modes.
-        return _enumerate_ports()
-    for device in found:
-        try:
-            interfaces = tuple(
-                (i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol)
-                for configuration in device for i in configuration)
-        except Exception:  # one unreadable device must not hide the others
-            interfaces = ()
-        devices.append(
-            (device.idVendor, device.idProduct, device.bDeviceClass, interfaces))
-    # Merge active Windows COM ports so VCOM/SPD/QCOM/Odin devices are never missed.
-    seen = {(d[0], d[1]) for d in devices}
+        libusb_found = []
+
     try:
-        for port_entry in _enumerate_ports():
-            if (port_entry[0], port_entry[1]) not in seen:
-                devices.append(port_entry)
-                seen.add((port_entry[0], port_entry[1]))
+        port_found = _enumerate_ports()
     except Exception:
-        pass
-    return devices
+        port_found = []
+
+    wpd_found = []
+    if devices is not None and getattr(devices, "_use_native", False):
+        try:
+            wpd_found = devices.portable()
+        except Exception:
+            wpd_found = []
+
+    return merge_usb_sources(libusb_found, port_found, wpd_found)
 
 
 def _enumerate_ports() -> list[tuple]:
@@ -318,7 +321,7 @@ def main() -> int:
             logbus.log(tr("save_failed") + f": {exc}")
 
     backend = None
-    monitor = UsbMonitor(lambda: _enumerate_usb(backend))
+    monitor = UsbMonitor(lambda: _enumerate_usb(backend, devices))
 
     window = MainWindow(
         engines=engines, monitor=monitor, logbus=logbus,
