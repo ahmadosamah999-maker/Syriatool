@@ -417,7 +417,9 @@ def main() -> int:
             workspace.set_operation_busy(True, stoppable=stop is not None)
 
             def _done() -> None:
-                if not isinstance(worker, (InfoWorker, DriverInstallWorker)):
+                if not isinstance(worker, (InfoWorker, DriverInstallWorker)) and type(worker).__name__ not in (
+                    "SmartDriverWorker", "AppUpdateWorker"
+                ):
                     workspace.expect_restart()
                 workspace.set_operation_busy(False)
                 try:
@@ -684,6 +686,24 @@ def main() -> int:
                     say(f"تم حفظ التقرير: {dest}", "OK")
                 except OSError as exc:
                     say(f"تعذّر حفظ التقرير: {exc}", "WARN")
+            elif action.kind == "service_tool":
+                from sryatool.engines.service_tools import (
+                    mtk_meta_enable_adb,
+                    mtk_meta_read_info,
+                    mtk_meta_reboot_normal,
+                    samsung_testmode_enable_adb,
+                )
+                dispatch = {
+                    "samsung_enable_adb": samsung_testmode_enable_adb,
+                    "mtk_meta_info": mtk_meta_read_info,
+                    "mtk_meta_adb": mtk_meta_enable_adb,
+                    "mtk_meta_reboot": mtk_meta_reboot_normal,
+                }
+                fn = dispatch.get(action.reason)
+                if fn is None:
+                    say(f"{key}: service tool unavailable", "WARN")
+                    return
+                _ws_run_worker(_CallWorker(lambda emit, _fn=fn: _fn(on_line=emit)))
             elif action.kind == "browser":
                 from sryatool.engines.service_tools import (
                     CHROME_URL, YOUTUBE_URL, open_youtube_or_chrome)

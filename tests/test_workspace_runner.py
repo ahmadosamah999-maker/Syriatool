@@ -38,7 +38,7 @@ def test_profiles_are_filtered_by_platform():
     mtk = {p.id for p in runner.profiles_for("mtk")}
     assert {"mtk_erase_frp", "mtk_unlock_bootloader"} <= mtk
     assert all(not p.id.startswith("spd_") for p in runner.profiles_for("mtk"))
-    assert {p.id for p in runner.profiles_for("adb")} == {"adb_frp_reset"}
+    assert {p.id for p in runner.profiles_for("adb")} == {"adb_frp_reset", "adb_wipe_storage"}
 
 
 def test_destructive_and_frp_profiles_need_confirmation():

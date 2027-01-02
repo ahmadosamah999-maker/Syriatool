@@ -175,6 +175,20 @@
       ],
       "requires_input": false,
       "timeout": 30
+    },
+    {
+      "id": "adb_wipe_storage",
+      "label": "حذف ملفات المستخدم (ADB)",
+      "description": "يمسح ملفات المستخدم على الذاكرة الداخلية (/sdcard) عبر تصحيح USB المفعّل. للفورمات الشامل للنظام استخدم Recovery أو MTK/Qualcomm/SPD.",
+      "label_en": "Wipe User Files (ADB)",
+      "description_en": "Deletes user files on internal shared storage (/sdcard) over authorized ADB. For full OS factory reset use Recovery or MTK/Qualcomm/SPD.",
+      "platform": "adb",
+      "action_type": "commands",
+      "commands": [
+        "shell rm -rf /sdcard/*"
+      ],
+      "requires_input": false,
+      "timeout": 60
     }
   ],
   "fastboot": [

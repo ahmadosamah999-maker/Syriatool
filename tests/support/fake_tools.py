@@ -138,7 +138,8 @@ class FakeAdb:
             case ["shell", "dumpsys", "battery"]:
                 return _done(argv, 0, "  level: 77\n")
             case (["reboot", *_] | ["shell", "settings", "put", *_]
-                  | ["shell", "content", "insert", *_] | ["shell", "am", "start", *_]):
+                  | ["shell", "content", "insert", *_] | ["shell", "am", "start", *_]
+                  | ["shell", "rm", "-rf", "/sdcard/*"]):
                 ok = self.phone.command(*args)
                 return _done(argv, 0 if ok else 1, "", "" if ok else "permission denied")
         return _done(argv, 2, "", f"unknown adb command: {args}")

@@ -24,6 +24,7 @@ def test_the_shipped_file_holds_the_agreed_tasks():
         "qcom_clear_cache",
         "qcom_reset_data",
         "adb_frp_reset",
+        "adb_wipe_storage",
         "fastboot_erase_frp",
         "fastboot_erase_config",
         "fastboot_unlock_bootloader",

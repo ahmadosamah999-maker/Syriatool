@@ -655,7 +655,7 @@ def test_maintenance_buttons_come_from_the_file_and_follow_the_filter(
         "mtk_unlock_bootloader", "mtk_lock_bootloader",
     }
     expected_all = mtk | {
-        "adb_frp_reset",
+        "adb_frp_reset", "adb_wipe_storage",
         "fastboot_erase_frp", "fastboot_erase_config", "fastboot_unlock_bootloader",
         "fastboot_getvar_all", "fastboot_reboot",
     }

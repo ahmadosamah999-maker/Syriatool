@@ -97,6 +97,12 @@ OPERATIONS: tuple[Operation, ...] = (
         note="Opens YouTube on the phone (for a locked phone, to reach settings for FRP)."),
     _op("open_chrome", "Open Chrome", INFO, (MTP, ADB), SAFE,
         note="Opens Chrome on the phone (for a locked phone, to reach settings for FRP)."),
+    _op("samsung_enable_adb", "Samsung Enable ADB (*#0*#)", INFO, (MTP, ADB, SAMSUNG), SAFE,
+        note="Sends *#0*# Test Mode AT sequence over Samsung Modem to trigger USB Debugging (RSA)."),
+    _op("mtk_meta_info", "MTK Meta Read Info", INFO, (MTK,), SAFE,
+        note="Reads MediaTek/Infinix/Tecno device identity over Meta Mode AT port."),
+    _op("mtk_meta_adb", "MTK Meta Enable ADB", INFO, (MTK,), SAFE,
+        note="Enables USB Debugging (ADB) on MediaTek/Infinix/Tecno devices in Meta Mode."),
 
     # Flash -----------------------------------------------------------------
     _op("flash_firmware", "Flash Firmware", FLASH, (MTK, QCOM, SPD), CAUTION, needs_model=True,

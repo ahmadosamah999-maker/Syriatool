@@ -188,6 +188,7 @@ OPERATIONS = {
     "mtk_unlock_bootloader": Command("mtk", (("command", "da", "seccfg", "unlock"),), True),
     "mtk_lock_bootloader": Command("mtk", (("command", "da", "seccfg", "lock"),), True),
     "adb_frp_reset": Command("adb", tuple(("command", *c) for c in FRP_RESET_COMMANDS)),
+    "adb_wipe_storage": Command("adb", (("command", "shell", "rm", "-rf", "/sdcard/*"),)),
     "fastboot_erase_frp": Command("fastboot", (("erase", "frp"),)),
     "fastboot_erase_config": Command("fastboot", (("erase", "config"),)),
     "fastboot_unlock_bootloader": Command("fastboot", (("command", "flashing", "unlock"),)),
@@ -207,6 +208,9 @@ WORKSPACE = {
     "save_report": {p: "save_report" for p in ("mtk", "spd", "qcom", "adb", "fastboot", "samsung", "mtp")},
     "open_youtube": {"mtp": "browser", "adb": "browser"},
     "open_chrome": {"mtp": "browser", "adb": "browser"},
+    "samsung_enable_adb": {"mtp": "service_tool", "adb": "service_tool", "samsung": "service_tool"},
+    "mtk_meta_info": {"mtk": "service_tool"},
+    "mtk_meta_adb": {"mtk": "service_tool"},
     "flash_firmware": {"mtk": "mtk_flash", "spd": "spd_hub", "qcom": "qcom_flash"},
     "flash_four_files": {"samsung": "samsung_flash"},
     "write_partition": {"mtk": "mtk_flash", "spd": "spd_hub", "qcom": "qcom_flash"},
@@ -228,6 +232,7 @@ WORKSPACE = {
     "reboot_recovery": {"adb": "adb_reboot", "fastboot": "adb_reboot"},
     "reboot_download": {"adb": "adb_reboot"},
     "reboot_edl": {"adb": "adb_reboot", "fastboot": "adb_reboot"},
+    "reboot_meta": {"mtk": "service_tool"},
 }
 # The fastboot engine does not allow "reboot edl", so this button always reports failure.
 REFUSED_BUTTONS = {("reboot_edl", "fastboot")}

@@ -69,6 +69,12 @@ def resolve_builtin(key: str, platform: str | None) -> BuiltinAction:
     if key in ("open_youtube", "open_chrome"):
         return BuiltinAction("browser", reason=key)
 
+    if key in ("samsung_enable_adb", "mtk_meta_info", "mtk_meta_adb"):
+        return BuiltinAction("service_tool", reason=key)
+
+    if key == "reboot_meta" and platform == cat.MTK:
+        return BuiltinAction("service_tool", reason="mtk_meta_reboot")
+
     if key == "power_off" or key in _ADB_REBOOT_CMD:
         # reboot_system on a BROM/Download phone uses the engine's own reboot.
         if key == "reboot_system" and platform in _REBOOT_NORMAL:

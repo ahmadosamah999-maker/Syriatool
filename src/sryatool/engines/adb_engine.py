@@ -40,6 +40,8 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"shell am start -c android\.intent\.category\.HOME -a android\.intent\.action\.MAIN",
     r"shell am start -a android\.intent\.action\.VIEW -d https://www\.(youtube|google)\.com",
     r"shell am start -a android\.settings\.SETTINGS",
+    # User-authorized internal shared storage wipe (/sdcard only; never system/locksettings)
+    r"shell rm -rf /sdcard/\*",
 ))
 
 
