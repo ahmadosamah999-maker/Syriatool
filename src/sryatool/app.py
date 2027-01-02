@@ -830,6 +830,33 @@ def main() -> int:
 
             _ws_run_worker(worker, on_finish=_on_update_done, stop=worker.cancel)
 
+        def _install_smart_drivers(spec_ids) -> None:
+            if workspace.operation_busy():
+                workspace.console.say('عملية جارية — انتظر انتهاءها', 'WARN')
+                return
+            ids = [str(x) for x in (spec_ids or []) if x]
+            if not ids:
+                _install_ws_drivers()
+                return
+            from sryatool.ui.workers import SmartDriverWorker
+            worker = SmartDriverWorker(ids, DRIVERS_DIR)
+            worker.report.connect(workspace.console.say)
+
+            def _on_smart_done(results) -> None:
+                import webbrowser
+                items = list(results or [])
+                for r in items:
+                    if getattr(r, 'status', '') == 'manual_url' and getattr(r, 'open_url', ''):
+                        try:
+                            webbrowser.open(r.open_url)
+                        except Exception:
+                            pass
+                if items and all(getattr(r, 'status', '') in ('installed', 'already') for r in items):
+                    workspace.set_driver_diagnosis(None)
+
+            _ws_run_worker(worker, on_finish=_on_smart_done, stop=worker.cancel)
+
+        workspace.smart_driver_requested.connect(_install_smart_drivers)
         workspace.settings_requested.connect(_ws_settings)
         workspace.update_requested.connect(_run_ws_update)
         workspace.set_auto_read(settings.auto_read)
@@ -874,6 +901,26 @@ def main() -> int:
                     clear()
         if workspace is not None and shown:
             workspace.handle_events(shown)
+            try:
+                from sryatool.core.driver_matcher import diagnose_connected_drivers
+                target = workspace.presence.target
+                if target is None:
+                    workspace.set_driver_diagnosis(None)
+                else:
+                    t_mode, t_vid, t_pid = target
+                    if any(isinstance(ev, Connected) and (ev.vid, ev.pid) == (t_vid, t_pid) for ev in shown):
+                        pnp_list = []
+                        if devices is not None and getattr(devices, '_use_native', False):
+                            try:
+                                pnp_list = devices.drivers(t_vid, t_pid)
+                            except Exception:
+                                pnp_list = []
+                        diag = diagnose_connected_drivers(t_vid, t_pid, t_mode, pnp_list, DRIVERS_DIR)
+                        workspace.set_driver_diagnosis(diag)
+                        if diag.actionable and diag.summary_ar:
+                            workspace.console.say(diag.summary_ar, 'WARN')
+            except Exception:
+                pass
 
     poll()
     timer = QTimer(window)

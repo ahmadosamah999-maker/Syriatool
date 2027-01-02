@@ -123,6 +123,7 @@ class WorkspaceWindow(QMainWindow):
     wait_mtk = Signal()
     stop_requested = Signal()
     settings_requested = Signal()
+    smart_driver_requested = Signal(object)
     update_requested = Signal()
     auto_read_changed = Signal(bool)
     busy_changed = Signal(bool)
@@ -153,6 +154,7 @@ class WorkspaceWindow(QMainWindow):
         self._same_phone_until = 0.0
         self._last_problem = None
         self._auto_reading = False
+        self._missing_driver_ids: list[str] = []
 
         self.setWindowTitle(f"Syriatool Pro v{sryatool.__version__}")
         self.resize(1360, 880)
@@ -168,6 +170,7 @@ class WorkspaceWindow(QMainWindow):
         self._pages = QStackedWidget()
         self._pages.addWidget(self._build_connect())
         self._pages.addWidget(self._build_work())
+        column.addWidget(self._build_driver_banner())
         column.addWidget(self._pages, 1)
 
         console_wrap = QFrame()
@@ -530,7 +533,45 @@ class WorkspaceWindow(QMainWindow):
         box.addStretch(1)
         return panel
 
+    def _build_driver_banner(self) -> QFrame:
+        self._driver_banner = QFrame()
+        self._driver_banner.setObjectName("WsDriverBanner")
+        row = QHBoxLayout(self._driver_banner)
+        row.setContentsMargins(16, 8, 16, 8)
+        row.setSpacing(10)
+        self._driver_banner_label = QLabel("")
+        self._driver_banner_label.setObjectName("WsDriverBannerText")
+        self._driver_banner_label.setWordWrap(True)
+        self._driver_fix_button = QPushButton("⬇ تثبيت التعريف المطلوب")
+        self._driver_fix_button.setObjectName("WsAccent")
+        self._driver_fix_button.clicked.connect(
+            lambda: self.smart_driver_requested.emit(list(self._missing_driver_ids))
+        )
+        row.addWidget(self._driver_banner_label, 1)
+        row.addWidget(self._driver_fix_button)
+        self._driver_banner.hide()
+        return self._driver_banner
+
+    @Slot(object)
+    def set_driver_diagnosis(self, diag) -> None:
+        """Show or hide the smart driver banner from a ConnectedDriverReport."""
+        if diag is None or not getattr(diag, "actionable", False):
+            self._missing_driver_ids = []
+            self._driver_banner.hide()
+            return
+        self._missing_driver_ids = list(getattr(diag, "missing_ids", ()))
+        summary = getattr(diag, "summary_ar", "") or "تعريف مطلوب للجهاز المتصل."
+        self._driver_banner_label.setText(f"⚠ {summary}")
+        has_auto = bool(getattr(diag, "local_ready", None) or getattr(diag, "direct_downloadable", None))
+        self._driver_fix_button.setText(
+            "⬇ تثبيت التعريف المطلوب" if has_auto else "🌐 فتح صفحة التعريف الرسمية"
+        )
+        self._driver_banner.show()
+
     def _show_connect(self) -> None:
+        if hasattr(self, "_driver_banner"):
+            self._missing_driver_ids = []
+            self._driver_banner.hide()
         self._platform = None
         self._mode = None
         self._info = None
@@ -935,6 +976,8 @@ class WorkspaceWindow(QMainWindow):
         self._stop_button.setVisible(self._stoppable)
         self._wait_button.setEnabled(not busy)
         self._install_drivers_button.setEnabled(not busy)
+        if hasattr(self, '_driver_fix_button'):
+            self._driver_fix_button.setEnabled(not busy)
         self._update_button.setEnabled(not busy)
         self._console_status.setText("● RUNNING · قيد التنفيذ" if busy else "● READY · جاهز")
         self._console_status.setProperty("busy", busy)
@@ -1073,6 +1116,8 @@ class WorkspaceWindow(QMainWindow):
         #WsProgress {{ background: {t['card']}; border: 1px solid {t['line']}; border-radius: 8px; height: 22px; text-align: center; font-weight: 700; }}
         #WsProgress::chunk {{ background: {t['accent']}; border-radius: 7px; }}
         #WsConfirm {{ color: {t['text']}; font-weight: 600; }}
+        #WsDriverBanner {{ background: {t.get('badge_warn_bg', t['card'])}; border-bottom: 1px solid {t['warn']}; }}
+        #WsDriverBannerText {{ color: {t['warn']}; font-weight: 700; }}
         #WsConsoleWrap {{ background: {t['con']}; border-top: 2px solid {t['line']}; }}
         #WsConsoleBar {{ background: {t['panel']}; border-bottom: 1px solid {t['line']}; }}
         #WsConsoleStatus {{ color: {t['good']}; font-size: 11px; font-weight: 800; }}
