@@ -159,6 +159,7 @@ class MtkBackend:
         self.set_files(loader, preloader)
         self._loaders = loaders  # the index mtk_runner chooses from, if no loader is set
         self._model: str | None = None
+        self._brand: str | None = None
         self._allow_write = allow_write
         self._transport = transport if transport in ("auto", "serial", "usb") else "auto"
         self._run = run or self._run_process
@@ -428,6 +429,19 @@ class MtkBackend:
         """The model of the phone expected next, to choose between files for one chip."""
         self._model = model
 
+    def set_brand(self, brand: str | None) -> None:
+        """The manufacturer expected next, to isolate per-brand DA V5/V6 files."""
+        self._brand = (brand or "").strip() or None
+
+    def clear_session(self) -> None:
+        """Drop stale mtkclient .state / GPT dumps when a phone disconnects."""
+        with contextlib.suppress(OSError):
+            os.unlink(os.path.join(self._work_dir, ".state"))
+        if os.path.isdir(self._work_dir):
+            for path in self._saved_tables():
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+
     def cancel_read(self) -> None:
         """Stop waiting for a phone. Backups, writes and erases are never stopped."""
         with self._lock:
@@ -461,7 +475,8 @@ class MtkBackend:
     def _environment(self) -> dict[str, str]:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
         for name, value in (("SRYATOOL_LOADERS", self._loaders),
-                            ("SRYATOOL_MODEL", self._model)):
+                            ("SRYATOOL_MODEL", self._model),
+                            ("SRYATOOL_BRAND", self._brand)):
             env.pop(name, None)
             if value:
                 env[name] = value
@@ -507,7 +522,17 @@ class MtkBackend:
             if not os.path.isfile(path):
                 raise MtkError(f"file not found, pick it again in the settings: {path}")
         os.makedirs(self._work_dir, exist_ok=True)
-        if self._transport == "serial":
+        prefer_serial = (
+            self._transport == "serial"
+            or (self._transport == "auto"
+                and sys.platform == "win32"
+                and self._run == self._run_process
+                and detect_mtk_com_port() is not None
+                and not _usbdk_ready())
+        )
+        if prefer_serial:
+            if self._transport == "auto":
+                self._trace("(UsbDk not installed; using active MediaTek VCOM COM port directly)")
             result = self._invoke(args, self._serial_extra(), timeout)
         else:
             result = self._invoke(args, [], timeout)
@@ -621,7 +646,9 @@ def detect_mtk_com_port() -> str | None:
     try:
         for port in list_ports.comports():
             desc = f"{port.description or ''} {port.manufacturer or ''}".lower()
-            if port.vid == 0x0E8D or "mediatek" in desc or "preloader" in desc:
+            if port.vid == 0x0E8D or any(
+                k in desc for k in ("mediatek", "preloader", "mtk usb", "da usb vcom", "brom")
+            ):
                 return port.device
     except Exception:
         return None
@@ -646,3 +673,12 @@ def classify_mtk_error(log: str) -> str:
     if "brom" in low and any(k in low for k in ("disabled", "locked", "not allowed", "0x7024")):
         return "التشخيص: BROM مغلق — بدّل وضع الاتصال في Settings إلى Serial COM (Preloader)."
     return ""
+
+
+def _usbdk_ready() -> bool:
+    """True if Windows has the UsbDk driver service installed."""
+    try:
+        from sryatool.core.drivers import usbdk_installed
+        return bool(usbdk_installed())
+    except Exception:
+        return False

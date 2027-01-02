@@ -41,7 +41,7 @@ from sryatool.ui.present import EventFilter, describe_event, reader_for
 from sryatool.ui.strings import is_rtl, set_english_commands, set_language, tr
 from sryatool.ui.theme import RTL_EXTRA, stylesheet
 
-POLL_INTERVAL_MS = 1000
+POLL_INTERVAL_MS = 500
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), "Syriatool", "settings.json")
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(sryatool.__file__)),
                          "assets", "icon.ico")
@@ -185,6 +185,15 @@ def _enumerate_usb(backend=None) -> list[tuple]:
             interfaces = ()
         devices.append(
             (device.idVendor, device.idProduct, device.bDeviceClass, interfaces))
+    # Merge active Windows COM ports so VCOM/SPD/QCOM/Odin devices are never missed.
+    seen = {(d[0], d[1]) for d in devices}
+    try:
+        for port_entry in _enumerate_ports():
+            if (port_entry[0], port_entry[1]) not in seen:
+                devices.append(port_entry)
+                seen.add((port_entry[0], port_entry[1]))
+    except Exception:
+        pass
     return devices
 
 
@@ -346,7 +355,28 @@ def main() -> int:
         except (OSError, ValueError) as exc:
             logbus.log(tr("loader_error") + f": {exc}")
             _ws_profiles = []
-        _ws_service = MaintenanceService(engines)
+        def _has_com_device_for(platform: str) -> bool:
+            """Non-invasive COM port probe while libusb polling is paused."""
+            try:
+                from serial.tools import list_ports
+                ports = list(list_ports.comports())
+            except Exception:
+                return False
+            for port in ports:
+                vid = getattr(port, "vid", None)
+                pid = getattr(port, "pid", None)
+                desc = f"{getattr(port, 'description', '') or ''} {getattr(port, 'manufacturer', '') or ''}".lower()
+                if platform == "mtk" and (vid == 0x0E8D or any(
+                        k in desc for k in ("mediatek", "preloader", "mtk usb", "da usb vcom"))):
+                    return True
+                if platform == "spd" and (vid == 0x1782 or any(
+                        k in desc for k in ("sprd", "unisoc", "spreadtrum", "sci "))):
+                    return True
+                if platform == "qcom" and ((vid == 0x05C6 and pid == 0x9008) or "9008" in desc or "qdloader" in desc):
+                    return True
+            return False
+
+        _ws_service = MaintenanceService(engines, port_probe=_has_com_device_for)
         # Licensing: gate paid operations behind the server when configured.
         _ws_client = None
         _ws_server = os.environ.get("SRYATOOL_LICENSE_SERVER", "")
@@ -803,6 +833,10 @@ def main() -> int:
             window.handle_event(event)
             if workspace is not None:
                 _ws_service.on_event(event)  # SPD and Qualcomm tasks wait for this
+            if not isinstance(event, Connected) and event.vid == 0x0E8D and engines.mtk is not None:
+                clear = getattr(engines.mtk, "clear_session", None)
+                if clear is not None:
+                    clear()
         if workspace is not None and shown:
             workspace.handle_events(shown)
 

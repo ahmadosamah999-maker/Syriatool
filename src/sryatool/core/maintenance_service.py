@@ -77,6 +77,7 @@ class MaintenanceService:
         self, engines, poll_interval: float = 1.0,
         lock_manager: DeviceLockManager | None = None,
         report_store: VerificationReportStore | None = None,
+        port_probe: Callable[[str], bool] | None = None,
     ):
         self._engines = engines
         self._poll_interval = poll_interval
@@ -84,6 +85,7 @@ class MaintenanceService:
         self._usb: dict[tuple[int, int], str] = {}
         self._lock_manager = lock_manager if lock_manager is not None else getattr(engines, 'locks', None)
         self._report_store = report_store if report_store is not None else getattr(engines, 'report_store', None)
+        self._port_probe = port_probe
 
     def on_event(self, event: Event) -> None:
         """Follow the USB monitor; call it for every event."""
@@ -143,7 +145,13 @@ class MaintenanceService:
         for platform in PLATFORMS if wanted is None else (wanted,):
             if platform in ("mtk", "spd", "qcom"):
                 with self._lock:
-                    status = "device" if platform in self._usb.values() else "none"
+                    present = platform in self._usb.values()
+                if not present and self._port_probe is not None:
+                    try:
+                        present = bool(self._port_probe(platform))
+                    except Exception:
+                        present = False
+                status = "device" if present else "none"
             else:
                 # The tools know better than USB descriptors, which can be unreadable.
                 engine = self._engine(platform)

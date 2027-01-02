@@ -540,6 +540,12 @@ class WorkspaceWindow(QMainWindow):
         if self._platform is None:
             return
         self._info = info
+        mtk_eng = getattr(self.engines, "mtk", None) if self.engines is not None else None
+        if mtk_eng is not None:
+            if getattr(info, "brand", None) and hasattr(mtk_eng, "set_brand"):
+                mtk_eng.set_brand(info.brand)
+            if getattr(info, "model", None) and hasattr(mtk_eng, "set_model"):
+                mtk_eng.set_model(info.model)
         self._device_fp = device_fingerprint_for(self._platform, info)
         if self._platform == cat.MTK:
             self._same_phone_until = time.monotonic() + AutoConnect.SETTLE

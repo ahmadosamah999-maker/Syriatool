@@ -40,7 +40,6 @@ _ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"shell am start -c android\.intent\.category\.HOME -a android\.intent\.action\.MAIN",
     r"shell am start -a android\.intent\.action\.VIEW -d https://www\.(youtube|google)\.com",
     r"shell am start -a android\.settings\.SETTINGS",
-    r"shell am start -a android\.settings\.SETTINGS",
 ))
 
 
@@ -222,6 +221,8 @@ class AdbEngine:
         serial, state = devices[0][0], devices[0][1].strip()
         if state == "device":
             return serial, state
+        if state == "authorizing":
+            return None, "unauthorized"
         return None, state if state in ("unauthorized", "offline") else "none"
 
     def _adb(self, *args: str, timeout: float | None = None) -> subprocess.CompletedProcess:

@@ -23,3 +23,8 @@ built for repair technicians across MediaTek (MTK), Unisoc/SPD, Qualcomm EDL 900
 - NEVER implement IMEI modification or NVRAM identity rewriting.
 - Every erase/write must remain verified by post-operation read-back (blank check or SHA-256).
 - Keep all unit and UI tests passing (`QT_QPA_PLATFORM=offscreen PYTHONPATH=src pytest -q`).
+
+## Engineering Delivery Rules (Owner Directives)
+- Full transparency: report every modified file, root cause, and side effect clearly.
+- Finish every task 100% before starting the next: run the full pytest suite (never partial) and verify green GitHub Actions (`build-windows`) before closing a task.
+- Always use the cleanest, highest-reliability engineering solution without weakening hardware safety guards.

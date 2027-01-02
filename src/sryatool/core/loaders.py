@@ -20,10 +20,13 @@ from sryatool.core.chips import (
 )
 
 INDEX_NAME = "compatibility.json"
-ROLES = ("da", "preloader", "auth")
-_FIELDS = {"hw_code", "platform", "models", "note", "sha256", *ROLES}
+ROLES = ("da", "preloader", "auth", "cert")
+_FIELDS = {"hw_code", "platform", "models", "brand", "da_mode", "note", "sha256", *ROLES}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _DA_MAGIC = b"MTK_DOWNLOAD_AGENT"
+_GFH_MAGIC = b"MMM\x01"
+_DA_V6_HINTS = (b"DA_PL", b"DA_BR", b"DA_STAGE", b"MTK_DA", b"DA_INIT", b"<?xml", b"download_agent")
+_PRELOADER_MAGIC = b"MTK_BLOADER_INFO_v"
 
 
 class LoaderError(Exception):
@@ -40,6 +43,8 @@ class LoaderEntry:
     files: dict[str, str]  # role -> absolute path
     models: tuple[str, ...] = ()  # empty: any model with this chip
     sha256: dict[str, str] = field(default_factory=dict)
+    brand: str | None = None  # optional manufacturer scope (e.g. "Samsung", "Tecno")
+    da_mode: str = "auto"  # "auto", "v5", or "v6"
 
 
 def ensure_folder(folder: str, template: str) -> str:
@@ -72,13 +77,17 @@ def load_index(path: str) -> list[LoaderEntry]:
 
 
 def find_entry(entries: list[LoaderEntry], hw_code: int,
-               model: str | None = None) -> LoaderEntry | None:
+               model: str | None = None, brand: str | None = None) -> LoaderEntry | None:
     """The entry for this phone, or None. LoaderError if it can't be told which.
 
-    A phone in BROM mode tells its chip but not its model, and a preloader for another
-    model may have the wrong memory settings, so several candidates are never guessed at.
+    When ``brand`` is known, brand-matching entries are isolated ahead of generic ones.
     """
     fitting = [e for e in entries if hw_code in e.hw_codes]
+    if brand:
+        wanted_brand = brand.strip().casefold()
+        branded = [e for e in fitting if e.brand and e.brand.strip().casefold() == wanted_brand]
+        unbranded = [e for e in fitting if not e.brand]
+        fitting = branded or unbranded
     general = [e for e in fitting if not e.models]
     if model:
         wanted = model.casefold()
@@ -110,7 +119,7 @@ def verify_files(entry: LoaderEntry) -> list[str]:
         wanted = entry.sha256.get(role)
         if not data:
             problems.append(f"{name}: empty")
-        elif role == "da" and not data.startswith(b"MTK_DOWNLOAD_AGENT"):
+        elif role == "da" and not is_valid_da_bytes(data):
             problems.append(f"{name}: not a DA file")
         elif role == "preloader" and b"MTK_BLOADER_INFO_v" not in data:
             problems.append(f"{name}: not a preloader file")
@@ -158,8 +167,15 @@ def _to_entry(number: int, entry, folder: str) -> LoaderEntry:
     check(isinstance(hashes, dict) and set(hashes) <= set(files)
           and all(_SHA256.fullmatch(str(h).lower()) for h in hashes.values()),
           "sha256 must give 64 hex digits for files of this entry")
+    brand = entry.get("brand")
+    check(brand is None or (isinstance(brand, str) and bool(brand.strip())),
+          "brand must be a non-empty text")
+    da_mode = str(entry.get("da_mode", "auto")).strip().lower()
+    check(da_mode in ("auto", "v5", "v6"), "da_mode must be auto, v5 or v6")
     return LoaderEntry(codes, files, tuple(models),
-                       {role: str(h).lower() for role, h in hashes.items()})
+                       {role: str(h).lower() for role, h in hashes.items()},
+                       brand=brand.strip() if isinstance(brand, str) else None,
+                       da_mode=da_mode)
 
 
 def _inside(folder: str, name) -> str | None:
@@ -181,11 +197,30 @@ class ImportResult:
     not_da: int = 0  # files that are not DA files
 
 
+def is_da_v6_bytes(data: bytes) -> bool:
+    """True for standalone signed MediaTek DA V6 (GFH MMM\x01 / XML) binaries; never preloaders."""
+    if len(data) < 64:
+        return False
+    head = data[:65536]
+    if _PRELOADER_MAGIC in head:
+        return False
+    if head.startswith(_GFH_MAGIC) and any(h in head for h in _DA_V6_HINTS):
+        return True
+    if b"MTK_DA" in head[:512] and not head.startswith(_DA_MAGIC):
+        return True
+    return False
+
+
+def is_valid_da_bytes(data: bytes) -> bool:
+    """True for either MediaTek DA V5 (MTK_DOWNLOAD_AGENT) or signed DA V6 binaries."""
+    return data.startswith(_DA_MAGIC) or is_da_v6_bytes(data)
+
+
 def is_da_file(path: str) -> bool:
-    """True if the file begins with the MediaTek DA magic; never raises."""
+    """True if the file is a valid MediaTek DA V5 or DA V6 binary; never raises."""
     try:
         with open(path, "rb") as handle:
-            return handle.read(len(_DA_MAGIC)) == _DA_MAGIC
+            return is_valid_da_bytes(handle.read(65536))
     except OSError:
         return False
 

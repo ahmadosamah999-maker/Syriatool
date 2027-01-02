@@ -16,14 +16,16 @@ from sryatool.core.loaders import (
     LoaderEntry,
     LoaderError,
     find_entry,
+    is_da_v6_bytes,
     load_index,
     verify_files,
 )
 
 
-def choose(index: str, hw_code: int, model: str | None) -> LoaderEntry | None:
-    """The verified entry for this chip, or None if the index has none."""
-    entry = find_entry(load_index(index), hw_code, model)
+def choose(index: str, hw_code: int, model: str | None,
+           brand: str | None = None) -> LoaderEntry | None:
+    """The verified entry for this chip/brand, or None if the index has none."""
+    entry = find_entry(load_index(index), hw_code, model, brand=brand)
     if entry is not None:
         problems = verify_files(entry)
         if problems:
@@ -36,7 +38,7 @@ def fail(code: str, detail: str) -> None:
     raise SystemExit(f"SryaTool error: {code}|{' '.join(detail.split())}")
 
 
-def install(index: str, model: str | None) -> None:
+def install(index: str, model: str | None, brand: str | None = None) -> None:
     """Hook the choice in between the chip's identification and the DA upload."""
     from mtkclient.config.payloads import PathConfig
     from mtkclient.Library.DA.mtk_da_handler import DaHandler
@@ -48,7 +50,7 @@ def install(index: str, model: str | None) -> None:
         if config.loader:
             return
         try:
-            entry = choose(index, hw_code, model)
+            entry = choose(index, hw_code, model, brand=brand)
         except LoaderError as exc:
             fail(exc.code, str(exc))
         if entry is None:
@@ -63,6 +65,8 @@ def install(index: str, model: str | None) -> None:
                 config.preloader = handle.read()
         if "auth" in entry.files and config.auth is None:
             config.auth = entry.files["auth"]
+        if "cert" in entry.files and getattr(config, "cert", None) is None:
+            config.cert = entry.files["cert"]
         names = [os.path.basename(path) for path in entry.files.values()]
         print(f"SryaTool files: {', '.join(names)}")
 
@@ -90,8 +94,17 @@ def install(index: str, model: str | None) -> None:
                 setup.dasetup = {}
                 setup.parse_da_loader(setup.loader, setup.dasetup)
                 if mtk.config.chipconfig.dacode not in setup.dasetup:
-                    fail("unsupported", f"{os.path.basename(setup.loader)} "
-                                        f"({mtk.config.hwcode:#x})")
+                    try:
+                        with open(setup.loader, "rb") as _h:
+                            _is_v6 = is_da_v6_bytes(_h.read(65536))
+                    except OSError:
+                        _is_v6 = False
+                    if _is_v6:
+                        if hasattr(setup, "damode"):
+                            setup.damode = 6
+                    else:
+                        fail("unsupported", f"{os.path.basename(setup.loader)} "
+                                            f"({mtk.config.hwcode:#x})")
         return configure_da(self, mtk)
 
     Preloader.init, DaHandler.configure_da = init, configure
@@ -104,7 +117,8 @@ def main() -> None:
         stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     index = os.environ.get("SRYATOOL_LOADERS")
     if index:
-        install(index, os.environ.get("SRYATOOL_MODEL") or None)
+        install(index, os.environ.get("SRYATOOL_MODEL") or None,
+                os.environ.get("SRYATOOL_BRAND") or None)
     sys.exit(mtk_main() or 0)
 
 

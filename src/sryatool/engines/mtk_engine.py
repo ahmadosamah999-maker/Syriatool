@@ -156,6 +156,18 @@ class MtkEngine:
         if set_model is not None:
             set_model(model)
 
+    def set_brand(self, brand: str | None) -> None:
+        """Tell the backend the brand expected next, for per-brand DA isolation."""
+        setter = getattr(self._backend, "set_brand", None)
+        if setter is not None:
+            setter(brand)
+
+    def clear_session(self) -> None:
+        """Reset stale DA session state when a phone disconnects."""
+        clear = getattr(self._backend, "clear_session", None)
+        if clear is not None:
+            clear()
+
     def set_transport(self, transport: str) -> None:
         """Switch MTK transport mode (auto / serial / usb) for BROM vs Preloader sections."""
         setter = getattr(self._backend, "set_transport", None)

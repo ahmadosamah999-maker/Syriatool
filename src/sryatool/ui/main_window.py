@@ -605,6 +605,9 @@ class MainWindow(QMainWindow):
         self._tabs["spd_hub"].setVisible(has_spd)
         if not has_spd and self.current_page_name() == "spd_hub" and not self._busy():
             self.goto("device_info")
+        set_brand = getattr(self.engines.mtk, "set_brand", None)
+        if set_brand is not None:
+            set_brand(brand)
         self.page("device_info").set_brand(brand)
         self.page("device_info").set_brand_models(
             self.page("models").catalog.search(brand=brand)
