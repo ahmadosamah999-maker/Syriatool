@@ -285,3 +285,39 @@ class AppUpdateWorker(QObject):
             self.report.emit(f"تعذّر التحديث: {msg}", "WARN")
             result = AppUpdateResult("error", self._current_version, message=msg)
         self.finished.emit(result)
+
+
+class SmartDriverWorker(QObject):
+    """Download (when verified) and install ONLY the missing driver(s) for the connected phone."""
+
+    report = Signal(str, str)  # text, console level
+    progress = Signal(int)
+    finished = Signal(object)  # list[SmartDriverResult]
+
+    def __init__(self, spec_ids: list[str], drivers_dir: str):
+        super().__init__()
+        import threading
+        self._spec_ids = list(spec_ids)
+        self._drivers_dir = drivers_dir
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> bool:
+        self._cancel_event.set()
+        return True
+
+    @Slot()
+    def run(self) -> None:
+        from sryatool.core.driver_matcher import SmartDriverResult, ensure_connected_drivers
+        try:
+            results = ensure_connected_drivers(
+                self._spec_ids,
+                self._drivers_dir,
+                cancel_event=self._cancel_event,
+                on_line=self.report.emit,
+                on_progress=self.progress.emit,
+            )
+        except Exception as exc:
+            msg = str(exc) or type(exc).__name__
+            self.report.emit(f"تعذّر تثبيت التعريف المطلوب: {msg}", "WARN")
+            results = [SmartDriverResult(spec_id="?", status="error", message=msg)]
+        self.finished.emit(results)
