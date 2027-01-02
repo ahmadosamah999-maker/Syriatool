@@ -51,6 +51,7 @@ USER_CONFIG_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "config")
 LOADERS_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "loaders")
 DRIVERS_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "drivers")
 SESSION_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "session")
+UPDATES_DIR = os.path.join(os.path.expanduser("~"), "Syriatool", "updates")
 # PyInstaller unpacks data under _MEIPASS; from source it is the repository root.
 BUNDLE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -796,7 +797,38 @@ def main() -> int:
         workspace.read_requested.connect(_ws_read)
         workspace.wait_mtk.connect(_ws_wait_mtk)
         workspace.stop_requested.connect(_ws_stop)
+        def _run_ws_update() -> None:
+            """Fast multi-connection in-app update with resume & SHA-256 verification."""
+            if workspace.operation_busy():
+                workspace.console.say("عملية جارية — انتظر انتهاءها قبل التحديث", "WARN")
+                return
+            from sryatool.ui.workers import AppUpdateWorker
+            worker = AppUpdateWorker(sryatool.__version__, UPDATES_DIR)
+            worker.report.connect(workspace.console.say)
+
+            def _on_update_done(res) -> None:
+                if getattr(res, "status", "") != "downloaded":
+                    return
+                from sryatool.ui.confirm import confirm
+                from sryatool.core.app_updater import launch_installer
+                if not confirm(
+                    workspace, "تثبيت التحديث الجديد",
+                    f"تم تنزيل الإصدار v{res.latest_version} بنجاح.\n"
+                    "سيُغلق البرنامج الآن لتثبيت التحديث ثم يُعاد تشغيله تلقائياً.\nمتابعة؟",
+                    "تثبيت الآن",
+                ):
+                    workspace.console.say("تم حفظ المثبّت ويمكنك تثبيته لاحقاً من مجلد updates.", "INFO")
+                    return
+                try:
+                    launch_installer(res.installer_path)
+                    QApplication.quit()
+                except Exception as exc:
+                    workspace.console.say(f"تعذّر تشغيل المثبّت: {exc}", "WARN")
+
+            _ws_run_worker(worker, on_finish=_on_update_done, stop=worker.cancel)
+
         workspace.settings_requested.connect(_ws_settings)
+        workspace.update_requested.connect(_run_ws_update)
         workspace.set_auto_read(settings.auto_read)
         workspace.auto_read_changed.connect(
             lambda on: window.page("settings").change(auto_read=on))

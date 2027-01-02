@@ -105,6 +105,7 @@ class WorkspaceWindow(QMainWindow):
     wait_mtk = Signal()  # start mtk before the phone is plugged in
     stop_requested = Signal()
     settings_requested = Signal()
+    update_requested = Signal()
     auto_read_changed = Signal(bool)
     busy_changed = Signal(bool)
     closed = Signal()
@@ -187,6 +188,11 @@ class WorkspaceWindow(QMainWindow):
         self._mtp_button.setToolTip("Read a running phone that has USB debugging off "
                                     "(File transfer / MTP).")
         self._mtp_button.clicked.connect(self.mtp_scan.emit)
+        self._update_button = QPushButton("تحديث · Update")
+        self._update_button.setObjectName("WsGhost")
+        self._update_button.setToolTip(
+            "Check & download the newest Syriatool release at max speed (8 connections + resume).")
+        self._update_button.clicked.connect(self.update_requested.emit)
         self._settings_button = QPushButton("Settings")
         self._settings_button.setObjectName("WsGhost")
         self._settings_button.clicked.connect(self.settings_requested.emit)
@@ -231,6 +237,7 @@ class WorkspaceWindow(QMainWindow):
         row.addWidget(self._com_button)
         row.addWidget(self._mtp_button)
         row.addLayout(theme_row)
+        row.addWidget(self._update_button)
         row.addWidget(self._settings_button)
         return header
 
@@ -763,6 +770,7 @@ class WorkspaceWindow(QMainWindow):
         self._stop_button.setVisible(self._stoppable)
         self._wait_button.setEnabled(not busy)
         self._install_drivers_button.setEnabled(not busy)
+        self._update_button.setEnabled(not busy)
         self._refresh_start()  # still locked if the model or the ownership is missing
         self.busy_changed.emit(busy)
         if not busy:

@@ -230,8 +230,17 @@ jobs:
           name: Syriatool-Setup
           path: installer
 
+      - name: Generate SHA-256 checksum for fast in-app updater
+        run: |
+          for f in installer/Syriatool-Setup-*.exe; do
+            sha256sum "$f" > "${f}.sha256"
+            cat "${f}.sha256"
+          done
+
       - name: Publish the GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
         with:
-          files: installer/Syriatool-Setup-*.exe
+          files: |
+            installer/Syriatool-Setup-*.exe
+            installer/Syriatool-Setup-*.exe.sha256
           fail_on_unmatched_files: true

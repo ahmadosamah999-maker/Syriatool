@@ -246,3 +246,42 @@ class InfoWorker(QObject):
             info = DeviceInfo(mode=self._mode, extra={
                 "status": "error", "error": str(exc) or type(exc).__name__})
         self.finished.emit(info)
+
+
+class AppUpdateWorker(QObject):
+    """Check and download the latest Syriatool installer off the UI thread."""
+
+    report = Signal(str, str)  # text, console level
+    finished = Signal(object)  # AppUpdateResult
+
+    def __init__(self, current_version: str, updates_dir: str,
+                 api_url: str | None = None, connections: int = 8):
+        super().__init__()
+        import threading
+        self._current_version = current_version
+        self._updates_dir = updates_dir
+        self._api_url = api_url
+        self._connections = connections
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> bool:
+        self._cancel_event.set()
+        return True
+
+    @Slot()
+    def run(self) -> None:
+        from sryatool.core.app_updater import AppUpdateResult, check_and_download_update
+        try:
+            result = check_and_download_update(
+                self._current_version,
+                self._updates_dir,
+                api_url=self._api_url,
+                connections=self._connections,
+                cancel_event=self._cancel_event,
+                on_line=self.report.emit,
+            )
+        except Exception as exc:
+            msg = str(exc) or type(exc).__name__
+            self.report.emit(f"تعذّر التحديث: {msg}", "WARN")
+            result = AppUpdateResult("error", self._current_version, message=msg)
+        self.finished.emit(result)
