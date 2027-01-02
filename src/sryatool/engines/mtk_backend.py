@@ -655,8 +655,12 @@ def detect_mtk_com_port() -> str | None:
     return None
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
 def _tail(log: str | None) -> str:
-    return "\n".join((log or "").strip().splitlines()[-5:])
+    clean = _ANSI_RE.sub("", log or "")
+    return "\n".join(clean.strip().splitlines()[-5:])
 
 
 def classify_mtk_error(log: str) -> str:
@@ -664,6 +668,11 @@ def classify_mtk_error(log: str) -> str:
     low = (log or "").lower()
     if not low:
         return ""
+    if any(k in low for k in ("error on sending payload", "kamakiri", "payload.bin")):
+        return (
+            "التشخيص: فشل إرسال حمولة BROM (Kamakiri) — افصل الكابل وأعد التوصيل مطفأً؛ "
+            "ثبّت UsbDk وأعد تشغيل ويندوز، أو أضف ملف DA + Preloader مطابقين واستخدم وضع Serial COM."
+        )
     if any(k in low for k in ("0x1d18", "sla_challenge", "status_sla", "sla required", "daa_sig_verify")):
         return "التشخيص: الهاتف يطلب مصادقة SLA/DAA — استخدم ملف DA V6 الموقّع للشركة أو Auth معتمد."
     if any(k in low for k in ("emi_cfg", "dram init", "status_emi", "ext_ram", "c0050003")):

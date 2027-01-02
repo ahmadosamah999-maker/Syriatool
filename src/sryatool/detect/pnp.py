@@ -13,11 +13,11 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
-TIMEOUT = 25  # seconds; PowerShell fallback timeout
+TIMEOUT = 25
 
-_PRESENT = 0x100 | 0x1  # CM_GETIDLIST_FILTER_PRESENT | ..._ENUMERATOR
+_PRESENT = 0x100 | 0x1
 _STARTED, _HAS_PROBLEM = 0x8, 0x400
-_TEXT = 0x12  # DEVPROP_TYPE_STRING
+_TEXT = 0x12
 _DEVICE = "a45c254e-df1c-4efd-8020-67d146a850e0"
 _DRIVER = "a8b865dd-2e3d-4094-ad97-e593a70c75d6"
 _KEYS = {
@@ -25,7 +25,6 @@ _KEYS = {
     "maker": (_DEVICE, 13), "provider": (_DRIVER, 9), "version": (_DRIVER, 3),
 }
 
-# {match} is filled in by this module only, never with text from a device.
 _SCRIPT = """
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -48,11 +47,11 @@ ConvertTo-Json -Compress -InputObject $found
 class UsbDevice:
     name: str
     maker: str
-    kind: str  # Windows device class: "WPD" for MTP, "Ports" for COM, "USB", ...
+    kind: str
     provider: str
     version: str
-    working: bool  # it has a driver, and the driver started
-    ids: str  # "04E8:6860"
+    working: bool
+    ids: str
 
 
 class _PropertyKey(ctypes.Structure):
@@ -103,7 +102,7 @@ def read_devices_native(enumerator: str = "USB") -> list[tuple[str, UsbDevice]]:
         _check_cm(api.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), enumerator, _PRESENT))
         buf = ctypes.create_unicode_buffer(size.value + 1)
         result = api.CM_Get_Device_ID_ListW(enumerator, buf, size.value, _PRESENT)
-        if result != 0x1A:  # CR_BUFFER_SMALL
+        if result != 0x1A:
             break
     _check_cm(result)
     devices: list[tuple[str, UsbDevice]] = []
@@ -131,7 +130,6 @@ class PnpDevices:
             return None
 
     def drivers(self, vid: int, pid: int) -> list[UsbDevice]:
-        """The device with these ids and each of its interfaces."""
         native = self._native_all()
         if native is not None:
             wanted = f"{vid:04X}:{pid:04X}"
@@ -139,14 +137,12 @@ class PnpDevices:
         return self._query(f"USB\\VID_{vid:04X}&PID_{pid:04X}*")
 
     def portable(self) -> list[UsbDevice]:
-        """The phones (and cameras) connected over MTP; not USB drives."""
         native = self._native_all()
         if native is not None:
             return [d for d in native if d.kind == "WPD"]
         return self._query("USB\\VID_*", "-and $_.Class -eq 'WPD' ")
 
     def ports(self) -> list[UsbDevice]:
-        """COM-port devices: MediaTek VCOM and preloader, SPD diag, and Qualcomm EDL."""
         native = self._native_all()
         if native is not None:
             return [d for d in native
@@ -158,7 +154,6 @@ class PnpDevices:
             "-or $_.InstanceId -like '*VID_05C6*') ")
 
     def _query(self, match: str, also: str = "") -> list[UsbDevice]:
-        """Raises OSError, TimeoutExpired or RuntimeError if Windows can't be asked."""
         result = self._run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",
              _SCRIPT.format(match=match, also=also)],
