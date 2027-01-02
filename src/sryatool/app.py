@@ -370,6 +370,8 @@ def main() -> int:
             # and invoke on_finish from _done, which runs on the main thread.
             if hasattr(worker, "line"):
                 worker.line.connect(workspace.console.say)
+            if hasattr(worker, "progress"):
+                worker.progress.connect(workspace.show_progress)
             result: dict = {}
             if hasattr(worker, "finished"):
                 worker.finished.connect(
@@ -408,12 +410,20 @@ def main() -> int:
             from sryatool.ui.workers import AuthorizeWorker
             workspace.set_operation_busy(True)  # locked across the network call too
             auth = AuthorizeWorker(_ws_client, op, device)
-            auth.ok.connect(on_ok)              # on_ok starts a worker -> stays busy
-            auth.failed.connect(lambda reason: (
-                workspace.set_operation_busy(False),
-                say(f"License refused ({reason})", "WARN")))
+            outcome: dict = {}
+            auth.ok.connect(lambda v: outcome.__setitem__("voucher", v))
+            auth.failed.connect(lambda r: outcome.__setitem__("reason", r))
             workspace._ws_auth = auth
-            workspace._ws_auth_thread = start_in_thread(auth, workspace, lambda: None)
+
+            def _auth_done() -> None:
+                workspace._ws_auth = None
+                if "voucher" in outcome:
+                    on_ok(outcome["voucher"])
+                else:
+                    workspace.set_operation_busy(False)
+                    say(f"License refused ({outcome.get('reason', 'unauthorized')})", "WARN")
+
+            workspace._ws_auth_thread = start_in_thread(auth, workspace, _auth_done)
 
         def _open_ws_page(name: str):
             from sryatool.ui.pages.mtk_flash import MtkFlashPage
@@ -556,7 +566,7 @@ def main() -> int:
             @_Slot()
             def run(self):
                 try:
-                    self._call()
+                    self._call(self.line.emit)
                 except Exception as exc:  # the console already has the detail lines
                     self.line.emit(str(exc) or type(exc).__name__)
                 self.finished.emit(None)
@@ -605,13 +615,47 @@ def main() -> int:
             action = resolve_builtin(key, workspace.current_platform())
             if action.kind == "info":
                 _ws_read(workspace.current_mode())
+            elif action.kind == "partition_map":
+                from sryatool.ui.present import size_text
+                engine = getattr(engines, action.engine_attr, None)
+                if engine is None or not hasattr(engine, "list_partitions"):
+                    say("Partition Map: محرّك هذا الوضع غير متاح.", "WARN")
+                    return
+                say("جارٍ قراءة جدول الأقسام…")
+
+                def _list_parts(emit):
+                    parts = engine.list_partitions()
+                    if not parts:
+                        emit("لم يتم العثور على أقسام.")
+                        return
+                    emit(f"عدد الأقسام: {len(parts)}")
+                    for part in parts:
+                        emit(f"  {part.name:<22} {size_text(part.size)}")
+
+                _ws_run_worker(_CallWorker(_list_parts), stop=getattr(engine, "cancel_read", None))
+            elif action.kind == "save_report":
+                from datetime import datetime as _dt
+                from PySide6.QtWidgets import QFileDialog
+                from sryatool.ui.present import device_report, info_lines, report_file_name
+                info = workspace.current_info()
+                now = _dt.now()
+                default_name = report_file_name(info, now) if info else f"Syriatool-report-{now:%Y%m%d-%H%M}.txt"
+                dest, _flt = QFileDialog.getSaveFileName(
+                    workspace, "حفظ تقرير الجهاز", default_name, "Text (*.txt);;All files (*)")
+                if not dest:
+                    return
+                lines = info_lines(info) if info else [f"Mode: {workspace.current_mode()}"]
+                try:
+                    write_text(dest, device_report(lines, now))
+                    say(f"تم حفظ التقرير: {dest}", "OK")
+                except OSError as exc:
+                    say(f"تعذّر حفظ التقرير: {exc}", "WARN")
             elif action.kind == "browser":
                 from sryatool.engines.service_tools import (
                     CHROME_URL, YOUTUBE_URL, open_youtube_or_chrome)
                 url = YOUTUBE_URL if action.reason == "open_youtube" else CHROME_URL
                 worker = _CallWorker(
-                    lambda: open_youtube_or_chrome(url, engines.adb, say))
-                worker.line.connect(say)
+                    lambda emit: open_youtube_or_chrome(url, engines.adb, emit))
                 _ws_run_worker(worker)
             elif action.kind == "reboot":
                 engine = getattr(engines, action.engine_attr, None)
@@ -633,7 +677,7 @@ def main() -> int:
                 say("إرسال أمر إعادة التشغيل…")
                 worker = TaskWorker(engine, AdbTask(key, "", (tuple(action.args),), timeout=30))
                 _ws_run_worker(worker, on_finish=lambda res: say(
-                    "تم" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'message', res)}",
+                    "تم" if getattr(res, "ok", False) else f"فشل: {getattr(res, 'error', None) or getattr(res, 'status', None) or res}",
                     "OK" if getattr(res, "ok", False) else "WARN"))
             elif action.kind == "samsung_flash":
                 _run_samsung_flash()

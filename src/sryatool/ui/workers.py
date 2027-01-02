@@ -128,6 +128,7 @@ class AuthorizeWorker(QObject):
 
     ok = Signal(object)      # token/voucher
     failed = Signal(str)     # reason
+    finished = Signal()      # ensures start_in_thread quits cleanly
 
     def __init__(self, client, op: str, device: str):
         super().__init__()
@@ -143,6 +144,8 @@ class AuthorizeWorker(QObject):
         except Exception as exc:
             reason = getattr(exc, "reason", None) or (str(exc) or type(exc).__name__)
             self.failed.emit(str(reason))
+        finally:
+            self.finished.emit()
 
 
 class QcomFlashWorker(QObject):

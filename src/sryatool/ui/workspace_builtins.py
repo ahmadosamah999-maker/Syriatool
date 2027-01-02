@@ -53,8 +53,18 @@ def resolve_builtin(key: str, platform: str | None) -> BuiltinAction:
         return BuiltinAction("unavailable", reason="no_device",
                              message="لا يوجد جهاز متصل.")
 
-    if key == "read_info":
+    if key in ("read_info", "bootloader_status", "read_imei", "battery_health"):
         return BuiltinAction("info")
+
+    if key == "partition_map":
+        if platform in (cat.MTK, cat.QCOM, cat.SPD):
+            return BuiltinAction("partition_map", engine_attr=platform)
+        return BuiltinAction(
+            "unavailable", reason="no_partition_map",
+            message="قراءة خريطة الأقسام متوفرة لوضع MTK وQualcomm EDL وSPD.")
+
+    if key == "save_report":
+        return BuiltinAction("save_report")
 
     if key in ("open_youtube", "open_chrome"):
         return BuiltinAction("browser", reason=key)

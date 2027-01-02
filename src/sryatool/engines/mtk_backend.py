@@ -60,7 +60,11 @@ _LOADER_ERROR = re.compile(r"^SryaTool error: (\w+)\|(.*)$", re.MULTILINE)
 _CHUNK = 1024 * 1024
 _SAMPLE = 1024 * 1024  # a multiple of any sector size
 _ACCESS_VIOLATION_CODES = frozenset({3221225477, -1073741819})
-_USB_DRIVER_HINTS = ("usbdk", "libusb", "no backend", "access denied", "entity not found")
+_USB_DRIVER_HINTS = (
+    "usbdk", "libusb", "no backend", "access denied", "entity not found",
+    "not supported", "could not claim", "could not open", "pipe error",
+    "permission denied", "winerror", "usb error",
+)
 _SOURCE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -528,8 +532,10 @@ class MtkBackend:
                     f"mtk {args[0]} crashed (0xC0000005 / {result.returncode}): "
                     "USB/UsbDk driver conflict. Install UsbDk x64 and reboot, or switch "
                     "MTK connection mode to Serial COM in Settings.")
+            hint = classify_mtk_error(result.stdout or "")
+            extra_hint = f"\n{hint}" if hint else ""
             raise MtkError(
-                f"mtk {args[0]} exited with {result.returncode}\n{_tail(result.stdout)}")
+                f"mtk {args[0]} exited with {result.returncode}{extra_hint}\n{_tail(result.stdout)}")
         return result.stdout or ""
 
 
@@ -624,3 +630,19 @@ def detect_mtk_com_port() -> str | None:
 
 def _tail(log: str | None) -> str:
     return "\n".join((log or "").strip().splitlines()[-5:])
+
+
+def classify_mtk_error(log: str) -> str:
+    """Turn common MediaTek handshake failures into an actionable Arabic hint."""
+    low = (log or "").lower()
+    if not low:
+        return ""
+    if any(k in low for k in ("0x1d18", "sla_challenge", "status_sla", "sla required", "daa_sig_verify")):
+        return "التشخيص: الهاتف يطلب مصادقة SLA/DAA — استخدم ملف DA V6 الموقّع للشركة أو Auth معتمد."
+    if any(k in low for k in ("emi_cfg", "dram init", "status_emi", "ext_ram", "c0050003")):
+        return "التشخيص: فشل تهيئة الذاكرة (EMI/DRAM) — أرفق ملف Preloader مطابقاً للموديل والحماية."
+    if any(k in low for k in ("sec_img_type_mismatch", "da signature", "pk_hash", "0xc0020029")):
+        return "التشخيص: توقيع ملف DA لا يطابق الشركة (PK_HASH) — اختر DA الصحيح من Settings."
+    if "brom" in low and any(k in low for k in ("disabled", "locked", "not allowed", "0x7024")):
+        return "التشخيص: BROM مغلق — بدّل وضع الاتصال في Settings إلى Serial COM (Preloader)."
+    return ""

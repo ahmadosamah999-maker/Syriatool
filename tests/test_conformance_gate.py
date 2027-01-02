@@ -200,6 +200,11 @@ UNVERIFIED_ERASES = {"fastboot_erase_frp", "fastboot_erase_config"}
 # What each wired Workspace button does. Unwired ones only show a message.
 WORKSPACE = {
     "read_info": {p: "info" for p in ("mtk", "spd", "qcom", "adb", "fastboot", "samsung", "mtp")},
+    "partition_map": {"mtk": "partition_map", "qcom": "partition_map", "spd": "partition_map"},
+    "bootloader_status": {p: "info" for p in ("mtk", "qcom", "fastboot", "adb")},
+    "read_imei": {p: "info" for p in ("mtk", "qcom", "spd", "adb")},
+    "battery_health": {"adb": "info"},
+    "save_report": {p: "save_report" for p in ("mtk", "spd", "qcom", "adb", "fastboot", "samsung", "mtp")},
     "open_youtube": {"mtp": "browser", "adb": "browser"},
     "open_chrome": {"mtp": "browser", "adb": "browser"},
     "flash_firmware": {"mtk": "mtk_flash", "spd": "spd_hub", "qcom": "qcom_flash"},
@@ -469,6 +474,14 @@ def test_browser_button_opens_the_url_over_adb(tmp_path):
                 wpd_send_fn=lambda _u, _emit: (False, ""))  # never touch real WPD
             assert result.ok == (fault is None)
             assert bench.phone.changes == [view]
+
+
+@pytest.mark.parametrize("platform", ["mtk", "spd", "qcom"])
+def test_partition_map_is_read_only(platform, tmp_path):
+    bench = make_bench(tmp_path, platform, writing=False)
+    parts = bench.engine.list_partitions()
+    assert parts and all(p.size > 0 for p in parts)
+    assert bench.phone.changes == []
 
 
 def test_mtk_reboot_button(tmp_path):

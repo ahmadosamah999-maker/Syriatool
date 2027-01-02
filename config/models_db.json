@@ -5630,7 +5630,10 @@
         "XT2345-2",
         "XT2345-3",
         "Moto E13",
-        "sabahl"
+        "sabahl",
+        "XT2345",
+        "moto e13",
+        "XT2345-1"
       ],
       "platform": "spd",
       "soc": "T606",
@@ -6273,13 +6276,14 @@
     {
       "id": "infinix_note_11",
       "brand": "Infinix",
-      "model": "X663",
+      "model": "X663B",
       "name": "Infinix Note 11 / 11 Pro (Helio G88/G96)",
       "aliases": [
         "X663B",
         "X697",
         "Note 11",
-        "Note 11 Pro"
+        "Note 11 Pro",
+        "X663"
       ],
       "platform": "mtk",
       "soc": "MT6768",
@@ -8099,45 +8103,6 @@
         "adb_frp_reset",
         "fastboot_erase_frp",
         "fastboot_unlock_bootloader"
-      ],
-      "test_status": "untested",
-      "technician_notes": "أُضيف للكتالوج ولم يُختبَر على عتاد بعد — أكّد المعالج وhw_code على الجهاز قبل أي كتابة."
-    },
-    {
-      "id": "motorola_moto_e13",
-      "brand": "Motorola",
-      "model": "XT2345",
-      "name": "Moto E13 (Unisoc T606)",
-      "aliases": [
-        "moto e13",
-        "XT2345-3",
-        "XT2345-1"
-      ],
-      "platform": "spd",
-      "soc": "T606",
-      "hw_code": null,
-      "storage": "eMMC",
-      "security": {
-        "brom_status": "signed_fdl",
-        "auth_mode": "signed_fdl",
-        "max_supported_bit": null,
-        "secure_boot": true,
-        "notes_ar": "Unisoc T606 بحماية Secure Boot. يتطلب FDL1/FDL2 موقّعة مستخرجة من فلاشة الجهاز.",
-        "notes_en": "Unisoc T606 with Secure Boot. Requires signed FDL1/FDL2 from official firmware."
-      },
-      "connect_hint_ar": "أطفئ الهاتف تمامًا، اضغط مطولًا (خفض الصوت) ثم صِل الكابل.",
-      "connect_hint_en": "Power off completely, hold Volume Down, then plug USB.",
-      "loader": {
-        "fdl1_addr": "0x65000800",
-        "fdl2_addr": "0x9efffe00"
-      },
-      "operations": [
-        "read_info",
-        "backup_partitions",
-        "spd_erase_frp",
-        "spd_clear_cache",
-        "spd_reset_data",
-        "adb_frp_reset"
       ],
       "test_status": "untested",
       "technician_notes": "أُضيف للكتالوج ولم يُختبَر على عتاد بعد — أكّد المعالج وhw_code على الجهاز قبل أي كتابة."
